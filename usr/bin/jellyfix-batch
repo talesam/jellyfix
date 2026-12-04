@@ -21,7 +21,13 @@ NC='\033[0m' # No Color
 MAX_JOBS=5
 DRY_RUN=false
 VERBOSE=false
-LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/jellyfix/logs"
+# A especificação XDG manda ignorar um XDG_STATE_HOME relativo
+STATE_HOME="${XDG_STATE_HOME:-}"
+if [[ "$STATE_HOME" != /* ]]; then
+    STATE_HOME="$HOME/.local/state"
+fi
+LOG_DIR="$STATE_HOME/jellyfix/logs"
+DEFAULT_LOG_DIR="$LOG_DIR"
 USE_FFPROBE=false
 
 # O jellyfix ao lado deste script, como nos outros lançadores; senão o do PATH
@@ -124,8 +130,11 @@ if [ $# -eq 0 ]; then
     exit 1
 fi
 
-# Criar diretório de logs
+# Criar diretório de logs; o padrão fica privado, pois os logs listam a biblioteca
 mkdir -p "$LOG_DIR"
+if [[ "$LOG_DIR" == "$DEFAULT_LOG_DIR" ]]; then
+    chmod 700 "$LOG_DIR"
+fi
 
 # Banner
 echo -e "${BOLD}${CYAN}"

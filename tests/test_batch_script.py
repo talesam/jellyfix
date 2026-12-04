@@ -113,7 +113,9 @@ def test_batch_logs_default_to_state_dir(tmp_path, runner_path):
     result = _run_batch(bin_dir, runner_path, "-n", str(media_dir), env={"XDG_STATE_HOME": str(state_dir)})
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert len(list((state_dir / "jellyfix" / "logs").glob("*_show.log"))) == 1
+    log_dir = state_dir / "jellyfix" / "logs"
+    assert len(list(log_dir.glob("*_show.log"))) == 1
+    assert log_dir.stat().st_mode & 0o777 == 0o700
 
 
 def test_batch_runs_jellyfix_beside_it(tmp_path, runner_path):
