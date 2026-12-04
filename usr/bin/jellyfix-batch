@@ -268,14 +268,20 @@ if command -v parallel &> /dev/null; then
     printf '%s\0' "${VALID_DIRS[@]}" | \
         parallel -0 -j "$MAX_JOBS" --line-buffer --termseq TERM,600000,KILL,25 process_dir '{}' '{#}' &
     PARALLEL_PID=$!
-    # O GNU Parallel só termina depois que os jobs desfazem o que mudaram.
+    # O GNU Parallel só termina depois que os jobs desfazem o que mudaram. O
+    # Ctrl+C do terminal já chega a ele; repassar outro pedido o faria parar
+    # os jobs duas vezes.
     stop_parallel() {
-        kill -TERM "$PARALLEL_PID" 2>/dev/null || true
+        trap '' INT TERM
+        if [[ $1 == TERM ]]; then
+            kill -TERM "$PARALLEL_PID" 2>/dev/null || true
+        fi
         wait "$PARALLEL_PID" || true
         echo -e "\n${RED}Operação cancelada${NC}" >&2
         exit 130
     }
-    trap stop_parallel INT TERM
+    trap 'stop_parallel INT' INT
+    trap 'stop_parallel TERM' TERM
 
     if wait "$PARALLEL_PID"; then
         FAIL_COUNT=0
@@ -298,14 +304,19 @@ else
     # Jobs em segundo plano ignoram SIGINT: sem isto, Ctrl+C encerraria só o
     # script e cada jellyfix seguiria renomeando. jobs -p lista só filhos
     # ainda não colhidos, cujo PID não pode ter sido reutilizado. Cada
-    # jellyfix desfaz o que mudou antes de sair, e o prompt só volta depois.
+    # jellyfix desfaz o que mudou antes de sair, e o prompt só volta depois;
+    # o tail herda o INT ignorado, então outro Ctrl+C não encurta a espera.
+    # Parados, os jobs não iniciam um jellyfix entre o pgrep e o kill.
     stop_jobs() {
+        trap '' INT TERM
         local pid pids workers=()
         mapfile -t pids < <(jobs -p)
+        kill -STOP "${pids[@]}" 2>/dev/null || true
         for pid in "${pids[@]}"; do
             mapfile -t -O "${#workers[@]}" workers < <(pgrep -P "$pid")
         done
         kill -TERM "${workers[@]}" "${pids[@]}" 2>/dev/null || true
+        kill -CONT "${pids[@]}" 2>/dev/null || true
         for pid in "${workers[@]}"; do
             tail --pid="$pid" -f /dev/null
         done

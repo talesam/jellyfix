@@ -152,7 +152,13 @@ def test_batch_log_holds_jellyfix_output(tmp_path, runner_path):
     assert "Traceback: boom" in text
 
 
-def test_batch_interrupt_waits_for_rollback(tmp_path):
+def _press_ctrl_c(process: subprocess.Popen) -> None:
+    """Send SIGINT to the whole foreground group, as a terminal's Ctrl+C does."""
+    os.killpg(process.pid, signal.SIGINT)
+
+
+@pytest.mark.parametrize("presses", [1, 2])
+def test_batch_interrupt_waits_for_rollback(tmp_path, presses):
     media_dir = tmp_path / "show"
     media_dir.mkdir()
     marks = tmp_path / "marks"
@@ -170,11 +176,14 @@ def test_batch_interrupt_waits_for_rollback(tmp_path):
         env={**os.environ, "PATH": _bash_jobs_path(tmp_path), "MARKS": str(marks)},
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
+        start_new_session=True,
     )
     deadline = time.monotonic() + 10
     while not marks.exists() and time.monotonic() < deadline:
         time.sleep(0.05)
-    batch.send_signal(signal.SIGINT)
+    for _ in range(presses):
+        _press_ctrl_c(batch)
+        time.sleep(0.3)
 
     assert batch.wait(timeout=10) == 130
     assert marks.read_text(encoding="utf-8") == "started\nrolled-back\n"
@@ -221,8 +230,7 @@ def test_batch_summary_ignores_environment_label(tmp_path):
     assert "Pastas com erro: 1" in re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
 
 
-@pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGINT], ids=["TERM", "INT"])
-def test_batch_interrupt_terminates_parallel(tmp_path, sig):
+def test_batch_term_stops_parallel_once(tmp_path):
     media_dir = tmp_path / "show"
     media_dir.mkdir()
     marks = tmp_path / "marks"
@@ -231,7 +239,8 @@ def test_batch_interrupt_terminates_parallel(tmp_path, sig):
     fake_parallel = Path(path) / "parallel"
     fake_parallel.write_text(
         "#!/bin/sh\n"
-        "trap 'sleep 1; echo term >> \"$MARKS\"; exit 143' TERM\n"
+        'stop() { echo stop >> "$MARKS"; sleep 1; echo term >> "$MARKS"; exit 143; }\n'
+        "trap stop INT TERM\n"
         'echo started >> "$MARKS"\n'
         "sleep 5 &\n"
         "wait $!\n"
@@ -245,14 +254,15 @@ def test_batch_interrupt_terminates_parallel(tmp_path, sig):
         env={**os.environ, "PATH": path, "MARKS": str(marks)},
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
+        start_new_session=True,
     )
     deadline = time.monotonic() + 10
     while not marks.exists() and time.monotonic() < deadline:
         time.sleep(0.05)
-    batch.send_signal(sig)
+    batch.send_signal(signal.SIGTERM)
 
     assert batch.wait(timeout=10) == 130
-    assert marks.read_text(encoding="utf-8") == "started\nterm\n"
+    assert marks.read_text(encoding="utf-8") == "started\nstop\nterm\n"
 
 
 @pytest.mark.parametrize(
@@ -306,3 +316,37 @@ def test_batch_skips_missing_folders(tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert seen.read_text(encoding="utf-8").split() == [str(media_dir)]
+
+
+def test_batch_ctrl_c_stops_parallel_jobs_once(tmp_path):
+    """Guards: data loss: a second stop request can cut a job's rollback short."""
+    if shutil.which("parallel") is None:
+        pytest.skip("GNU Parallel is not installed")
+    media_dir = tmp_path / "show"
+    media_dir.mkdir()
+    marks = tmp_path / "marks"
+    bin_dir = _install(
+        tmp_path,
+        "trap 'echo term >> \"$MARKS\"' TERM\n"
+        'echo started >> "$MARKS"\n'
+        "sleep 3 & wait $!\n"
+        "sleep 1 & wait $!\n"
+        'echo rolled-back >> "$MARKS"\n'
+        "exit 143\n",
+    )
+
+    batch = subprocess.Popen(
+        [str(bin_dir / "jellyfix-batch"), "-n", "-l", str(tmp_path / "logs"), str(media_dir)],
+        env={**os.environ, "MARKS": str(marks)},
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    deadline = time.monotonic() + 10
+    while not marks.exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    time.sleep(0.2)
+    _press_ctrl_c(batch)
+
+    assert batch.wait(timeout=30) == 130
+    assert marks.read_text(encoding="utf-8") == "started\nterm\nrolled-back\n"

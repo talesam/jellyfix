@@ -254,6 +254,17 @@ def parse_args():
     return parser.parse_args()
 
 
+def _cancel_once(_signum, _frame):
+    """Cancel like Ctrl+C; later stop requests must not interrupt the revert the first one starts.
+
+    A Ctrl+C under jellyfix-batch reaches a job through both the batch script and
+    GNU Parallel, so two requests can arrive within a millisecond.
+    """
+    for signum in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(signum, signal.SIG_IGN)
+    raise KeyboardInterrupt
+
+
 def main():
     """Main entry point"""
     # Parse arguments
@@ -308,7 +319,8 @@ def main():
 
     # A stop request (jellyfix-batch, a service manager) cancels like Ctrl+C,
     # so execute_operations can revert a half-applied plan.
-    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    for signum in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(signum, _cancel_once)
 
     # Run CLI
     try:

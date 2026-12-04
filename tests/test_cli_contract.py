@@ -86,6 +86,44 @@ def test_sigterm_cancels_like_ctrl_c(tmp_path, library):
     assert "cancelled" in result.stdout
 
 
+SECOND_SIGTERM_DURING_ROLLBACK = """
+import os, runpy, signal, sys, time
+namespace = runpy.run_path(sys.argv[1], run_name="jellyfix_main")
+
+def run_cli():
+    try:
+        os.kill(os.getpid(), signal.SIGTERM)
+        time.sleep(10)
+    except KeyboardInterrupt:
+        os.kill(os.getpid(), signal.SIGTERM)
+        time.sleep(0.1)
+        print("rolled back")
+        raise
+    return 0
+
+namespace["main"].__globals__["run_cli"] = run_cli
+sys.argv = ["jellyfix", "--workdir", sys.argv[2], "--no-metadata", "-q"]
+sys.exit(namespace["main"]())
+"""
+
+
+def test_second_sigterm_spares_rollback(tmp_path, library):
+    """Guards: data loss: jellyfix-batch and GNU Parallel can both pass on one Ctrl+C."""
+    home = tmp_path / "home"
+    home.mkdir()
+    result = subprocess.run(
+        [sys.executable, "-c", SECOND_SIGTERM_DURING_ROLLBACK, str(MAIN), str(library)],
+        env={**os.environ, "HOME": str(home)},
+        capture_output=True,
+        encoding="utf-8",
+        timeout=60,
+        check=False,
+    )
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "rolled back" in result.stdout
+
+
 @pytest.mark.parametrize("mode", [["--yes"], ["--non-interactive"]], ids=["interactive", "non-interactive"])
 def test_linked_workdir_keeps_link(tmp_path, mode):
     real = tmp_path / "downloads" / "Avatar.2009"
