@@ -38,15 +38,20 @@ def test_switch_settings_are_saved(tmp_path, monkeypatch):
     assert ConfigManager().get("kept_languages") == ["por", "eng"]
 
 
-def test_unsaved_setting_is_reported(tmp_path, monkeypatch):
+def test_unsaved_setting_switches_back(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setattr(config_module, "_config", Config())
+    monkeypatch.setattr(config_module, "_config", Config(fetch_metadata=True))
     error = PermissionError(13, "Permission denied")
     monkeypatch.setattr(ConfigManager, "set", Mock(side_effect=error))
     report = Mock()
     monkeypatch.setattr(preferences_window, "report_save_failure", report)
+    monkeypatch.setattr(preferences_window.GLib, "idle_add", lambda run: run())
     row = Mock(**{"get_active.return_value": False})
 
     _store_setting(row, None, "fetch_metadata")
 
     report.assert_called_once_with(row.get_ancestor.return_value, error)
+    assert get_config().fetch_metadata is True
+    restore = [name for name, *_ in row.mock_calls if name.startswith(("handler_", "set_active"))]
+    assert restore == ["handler_block_by_func", "set_active", "handler_unblock_by_func"]
+    row.set_active.assert_called_once_with(True)

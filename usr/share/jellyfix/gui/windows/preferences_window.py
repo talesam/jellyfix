@@ -33,33 +33,78 @@ def _show_image_cache_size(image_cache, row, clear_button):
     clear_button.set_sensitive(size > 0)
 
 
-def _save(row, write):
-    """Run ``write`` on the settings file, telling the person when config.json stays unsaved."""
+def _save(row, write) -> bool:
+    """Run ``write`` on the settings file; when config.json stays unsaved, tell the person and return False.
+
+    A setting takes effect only once saved, as in the CLI menu, so the row goes
+    back to the value still in use.
+    """
     try:
         write(ConfigManager())
     except OSError as e:
         report_save_failure(row.get_ancestor(Adw.PreferencesDialog), e)
+        return False
+    return True
+
+
+def _restore(row, handler, restore):
+    """Put ``row`` back without ``handler`` saving the value it returns to.
+
+    Runs once the change's own signal emission ends: a Gtk.Switch set back from
+    inside it applies the click again, and the handler fails over and over.
+    """
+
+    def run():
+        row.handler_block_by_func(handler)
+        try:
+            restore()
+        finally:
+            row.handler_unblock_by_func(handler)
+        return GLib.SOURCE_REMOVE
+
+    GLib.idle_add(run)
+
+
+def _switch_back(row, handler):
+    previous = not row.get_active()
+    _restore(row, handler, lambda: row.set_active(previous))
 
 
 def _store_setting(row, _param, key):
-    """Keep a switch row's setting for this run and in the settings file."""
-    setattr(get_config(), key, row.get_active())
-    _save(row, lambda manager: manager.set(key, row.get_active()))
+    """Keep a switch row's setting in the settings file and for this run."""
+    active = row.get_active()
+    if _save(row, lambda manager: manager.set(key, active)):
+        setattr(get_config(), key, active)
+    else:
+        _switch_back(row, _store_setting)
 
 
 def _store_min_pt_words(row, _param):
     config = get_config()
-    config.min_pt_words = int(row.get_value())
-    _save(row, lambda manager: manager.set("min_pt_words", config.min_pt_words))
+    value = int(row.get_value())
+    if _save(row, lambda manager: manager.set("min_pt_words", value)):
+        config.min_pt_words = value
+    else:
+        _restore(row, _store_min_pt_words, lambda: row.set_value(config.min_pt_words))
 
 
 def _store_kept_language(row, _param, lang_code):
-    kept = get_config().kept_languages
+    config = get_config()
+    kept = list(config.kept_languages)
     if row.get_active() and lang_code not in kept:
         kept.append(lang_code)
     elif not row.get_active() and lang_code in kept:
         kept.remove(lang_code)
-    _save(row, lambda manager: manager.set("kept_languages", kept))
+    if _save(row, lambda manager: manager.set("kept_languages", kept)):
+        config.kept_languages = kept
+    else:
+        _switch_back(row, _store_kept_language)
+
+
+def _store_keep_recent(row, _param):
+    active = row.get_active()
+    if not _save(row, lambda manager: manager.set_keep_recent_libraries(active)):
+        _switch_back(row, _store_keep_recent)
 
 
 def _on_clear_image_cache(button, image_cache):
@@ -237,10 +282,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
             title=_("Keep Recent Libraries"), subtitle=_("Remember recently scanned libraries between sessions")
         )
         self.keep_recent_row.set_active(self.config_manager.get_keep_recent_libraries())
-        self.keep_recent_row.connect(
-            "notify::active",
-            lambda row, _param: _save(row, lambda manager: manager.set_keep_recent_libraries(row.get_active())),
-        )
+        self.keep_recent_row.connect("notify::active", _store_keep_recent)
         app_group.add(self.keep_recent_row)
 
         general_page.add(app_group)
