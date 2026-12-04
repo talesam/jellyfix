@@ -324,6 +324,8 @@ def _save_downloaded(manager, sub, video, path):
         # latin-1 maps each byte to the code point of the same value.
         (SRT_HEADER + UNDETECTABLE + b"\n", "Movie.por.srt", (SRT_HEADER + UNDETECTABLE + b"\n").decode("latin-1")),
         (ASS_SUBTITLE, "Movie.por.ass", ASS_SUBTITLE.decode("utf-8")),
+        # MPL2 times are deciseconds ([10] = 1 s); Jellyfin reads no .mpl, so it is stored as SRT.
+        ("[10][40]Olá, mundo\n".encode("utf-8"), "Movie.por.srt", "1\n00:00:01,000 --> 00:00:04,000\nOlá, mundo\n\n"),
     ],
 )
 def test_downloaded_subtitle_written_as_its_format(monkeypatch, tmp_path, path, content, file_name, text):

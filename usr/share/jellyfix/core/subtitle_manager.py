@@ -1638,12 +1638,18 @@ class SubtitleManager:
         """Write a downloaded subtitle beside its video as <video>.<language><format extension>."""
         from subliminal.subtitle import FORMAT_TO_EXTENSION, get_subtitle_format
 
-        from ..utils.helpers import language_code_for_filename
+        from ..utils.helpers import SUBTITLE_EXTENSIONS, language_code_for_filename
 
         text = self._subtitle_text(sub)
         # Providers also return ASS or MicroDVD; the extension must name the format.
         subtitle_format = getattr(sub, 'subtitle_format', None) or get_subtitle_format(text)
         extension = FORMAT_TO_EXTENSION.get(subtitle_format, '.srt') if subtitle_format else '.srt'
+        if extension not in SUBTITLE_EXTENSIONS:
+            # Jellyfin reads neither MPL2 (.mpl) nor TMP (.txt): store them as SRT.
+            import pysubs2
+
+            text = pysubs2.SSAFile.from_string(text, format_=subtitle_format).to_string('srt')
+            extension = '.srt'
         # language_code_for_filename writes por-pt as pt-PT, which Jellyfin resolves.
         subtitle_path = video_path.with_suffix(f".{language_code_for_filename(language)}{extension}")
         subtitle_path.write_text(text, encoding='utf-8')
