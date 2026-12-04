@@ -5,6 +5,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import pytest
+
 from jellyfix.core.renamer import RenameOperation
 from jellyfix.gui.windows.main_window import JellyfixMainWindow, execution_problems
 from jellyfix.gui.windows.operation_confirmation_window import count_operations
@@ -193,10 +195,11 @@ def test_confirmed_list_is_executed():
     )
 
 
-def _busy_window(*, confirming=False, loading=False):
+def _busy_window(*, confirming=False, loading=False, dialog=None):
     window = SimpleNamespace(
         _confirming=confirming,
         split_view=SimpleNamespace(get_sensitive=lambda: not loading),
+        get_visible_dialog=lambda: dialog,
         _report_open_failure=Mock(),
         _start_scan=Mock(),
         _scan=Mock(),
@@ -209,8 +212,9 @@ def _busy_window(*, confirming=False, loading=False):
     return window
 
 
-def test_open_is_refused_while_confirming(tmp_path):
-    window = _busy_window(confirming=True)
+@pytest.mark.parametrize("busy", [{"confirming": True}, {"loading": True}, {"dialog": object()}])
+def test_open_is_refused_while_busy(tmp_path, busy):
+    window = _busy_window(**busy)
 
     JellyfixMainWindow.load_paths(window, [str(tmp_path)])
 
@@ -239,6 +243,14 @@ def test_rescan_during_run_waits():
     JellyfixMainWindow._run_deferred_rescan(window)
 
     window._scan.assert_called_once_with(Path("/library"))
+    assert window._rescan_pending is False
+
+
+def test_success_drops_deferred_rescan():
+    window = Mock(_rescan_pending=True)
+
+    JellyfixMainWindow._reset_to_welcome(window)
+
     assert window._rescan_pending is False
 
 

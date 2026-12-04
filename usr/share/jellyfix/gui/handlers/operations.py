@@ -253,7 +253,9 @@ class OperationsHandler:
 
         return False  # Remove from GLib idle queue
 
-    def correct_operations(self, operations: List, corrections: dict, complete_callback: Callable):
+    def correct_operations(
+        self, operations: List, corrections: dict, complete_callback: Callable, failed_callback: Callable
+    ):
         """
         Replan a copy of ``operations`` with the metadata the user chose, in a worker.
 
@@ -262,6 +264,7 @@ class OperationsHandler:
             corrections: Metadata to apply, by video path
             complete_callback: Called with the corrected plan and, for each video
                 the correction could name, its new operations
+            failed_callback: Called before the failure is reported, when the correction raised
         """
         self._plan_generation += 1
         generation = self._plan_generation
@@ -274,7 +277,7 @@ class OperationsHandler:
                 GLib.idle_add(self._on_correction_complete, operations, replanned, generation, complete_callback)
             except Exception as e:
                 self.logger.error(f"Correction failed: {e}")
-                GLib.idle_add(self._on_task_failed, _("Operation Generation Failed"), str(e), generation)
+                GLib.idle_add(self._on_correction_failed, str(e), generation, failed_callback)
 
         threading.Thread(target=correct_task, daemon=True).start()
 
@@ -282,6 +285,11 @@ class OperationsHandler:
         if generation == self._plan_generation:
             callback(operations, replanned)
         return GLib.SOURCE_REMOVE
+
+    def _on_correction_failed(self, error, generation, callback):
+        if generation == self._plan_generation:
+            callback()
+        return self._on_task_failed(_("Operation Generation Failed"), error, generation)
 
     def _correct(self, operations: List, corrections: dict, work_dir) -> dict:
         """Replan each corrected video of ``operations`` in place; runs in a worker.

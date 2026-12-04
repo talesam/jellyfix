@@ -424,7 +424,8 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         Args:
             paths: List of file/folder paths to process
         """
-        if self._is_busy():
+        # An open dialog (a title search) holds the current plan; another library would replace it.
+        if self._is_busy() or self.get_visible_dialog() is not None:
             self._report_open_failure(
                 _("Jellyfix Is Busy"),
                 _("Open the items again when the current task ends."),
@@ -751,6 +752,8 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         overlay de progresso ainda aberto e o estado do handler, e mostra de
         novo a tela de boas-vindas com as bibliotecas recentes atualizadas.
         """
+        # The run replaced the plan a deferred rescan was waiting to refresh.
+        self._rescan_pending = False
         self.hide_loading()
 
         self._close_batch_progress()
@@ -1358,7 +1361,18 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             complete_callback=lambda corrected, replanned: self._on_correction_planned(
                 operation.source, metadata, previous, corrected, replanned
             ),
+            failed_callback=lambda: self._restore_manual_choices(previous, keep={}),
         )
+
+    def _restore_manual_choices(self, previous, keep):
+        """Put back each video's earlier manual choice, except for the videos in ``keep``."""
+        for video, earlier in previous.items():
+            if video in keep:
+                continue
+            if earlier is None:
+                self._manual_metadata.pop(video, None)
+            else:
+                self._manual_metadata[video] = earlier
 
     def _on_correction_planned(self, video_source, metadata, previous, operations, replanned):
         """
@@ -1372,13 +1386,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             replanned: Each video the correction could name, with its new operations
         """
         applied = replanned if video_source in replanned else {}
-        for video, earlier in previous.items():
-            if video in applied:
-                continue
-            if earlier is None:
-                self._manual_metadata.pop(video, None)
-            else:
-                self._manual_metadata[video] = earlier
+        self._restore_manual_choices(previous, keep=applied)
         self.hide_loading()
         if not applied:
             # Typically a file without SxxExx in its name chosen as a series.

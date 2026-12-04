@@ -103,7 +103,9 @@ def test_correction_keeps_linked_folder(tmp_path):
 
 
 def _opening_window():
-    return SimpleNamespace(_start_scan=Mock(), _report_open_failure=Mock(), _is_busy=lambda: False)
+    return SimpleNamespace(
+        _start_scan=Mock(), _report_open_failure=Mock(), _is_busy=lambda: False, get_visible_dialog=lambda: None
+    )
 
 
 def test_open_paths_scans_common_folder(tmp_path):
@@ -153,12 +155,33 @@ def test_choice_planned_in_worker(tmp_path):
     assert corrections == {video.source: ALIEN}
 
 
+def test_failed_correction_drops_choice(tmp_path):
+    video = RenameOperation(tmp_path / "Alien.1979.mkv", tmp_path / "Aliens (1986)" / "Aliens.mkv", "move", "")
+    window = SimpleNamespace(
+        logger=Mock(),
+        show_loading=Mock(),
+        _manual_metadata={},
+        operations_handler=SimpleNamespace(operations=[video], correct_operations=Mock()),
+    )
+    window._restore_manual_choices = lambda *args, **kwargs: JellyfixMainWindow._restore_manual_choices(
+        window, *args, **kwargs
+    )
+    JellyfixMainWindow._on_metadata_changed(window, video, ALIEN)
+
+    window.operations_handler.correct_operations.call_args.kwargs["failed_callback"]()
+
+    assert window._manual_metadata == {}
+
+
 def test_unusable_choice_keeps_plan(tmp_path):
     clip = tmp_path / "clip.mkv"
     window = SimpleNamespace(
         hide_loading=Mock(), _show_toast=Mock(), _manual_metadata={clip: ALIEN}, operations_list=Mock()
     )
 
+    window._restore_manual_choices = lambda *args, **kwargs: JellyfixMainWindow._restore_manual_choices(
+        window, *args, **kwargs
+    )
     JellyfixMainWindow._on_correction_planned(window, clip, HEAT, {clip: ALIENS}, [], {})
 
     window._show_toast.assert_called_once()
