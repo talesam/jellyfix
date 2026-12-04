@@ -76,7 +76,11 @@ class CacheManager:
         except (ValueError, OSError) as e:
             _log.warning("Cache index %s unreadable (%s) — starting fresh", self.index_file, e)
             index = {}
-        self.index = {key: entry for key, entry in index.items() if isinstance(entry, dict)}
+        self.index = {
+            key: entry for key, entry in index.items()
+            if isinstance(entry, dict) and isinstance(entry.get('path'), str)
+            and 'timestamp' in entry
+        }
 
     def _save_index(self):
         """Atomically replace the index file; the caller holds ``_lock``."""

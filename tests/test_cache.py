@@ -168,6 +168,14 @@ class TestCorruptedIndex:
         cache = CacheManager(cache_dir=tmp_path, expiration_days=30)
         assert cache.index == {}
 
+    @pytest.mark.parametrize("entry", [{}, {"path": 5}, {"path": None}])
+    def test_entry_without_path_dropped(self, tmp_path, entry):
+        entry = {**entry, "timestamp": datetime.now().isoformat(), "size": 1}
+        (tmp_path / "index.json").write_text(json.dumps({"k": entry}))
+        cache = CacheManager(cache_dir=tmp_path, expiration_days=30)
+        assert cache.get("k") is None
+        assert cache.index == {}
+
     def test_index_with_invalid_timestamp_is_dropped(self, tmp_path):
         index_path = tmp_path / "index.json"
         index_path.write_text(json.dumps({
