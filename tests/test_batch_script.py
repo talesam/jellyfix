@@ -240,3 +240,48 @@ def test_batch_interrupt_terminates_parallel(tmp_path, sig):
     while marks.read_text(encoding="utf-8") == "started\n" and time.monotonic() < deadline:
         time.sleep(0.05)
     assert marks.read_text(encoding="utf-8") == "started\nterm\n"
+
+
+@pytest.mark.parametrize(
+    ("args", "answer", "expected"),
+    [
+        (("-n",), "", ["--dry-run"]),
+        ((), "n", []),
+        ((), "s", ["--execute"]),
+    ],
+)
+def test_batch_mode_reaches_jellyfix(tmp_path, args, answer, expected):
+    calls = tmp_path / "calls"
+    bin_dir = _install(tmp_path, f'for arg; do case "$arg" in --dry-run|--execute) echo "$arg" >> "{calls}";; esac; done\n')
+    media_dir = tmp_path / "media"
+    media_dir.mkdir()
+
+    result = subprocess.run(
+        [str(bin_dir / "jellyfix-batch"), *args, "-l", str(tmp_path / "logs"), str(media_dir)],
+        env={**os.environ, "PATH": _bash_jobs_path(tmp_path)},
+        input=answer,
+        text=True,
+        capture_output=True,
+        timeout=60,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert (calls.read_text(encoding="utf-8").split() if calls.exists() else []) == expected
+
+
+def test_batch_skips_missing_folders(tmp_path):
+    seen = tmp_path / "seen"
+    bin_dir = _install(tmp_path, f'echo "$2" >> "{seen}"\n')
+    media_dir = tmp_path / "media"
+    media_dir.mkdir()
+    not_a_folder = tmp_path / "movie.mkv"
+    not_a_folder.write_bytes(b"x")
+
+    result = _run_batch(
+        bin_dir, _bash_jobs_path(tmp_path), "-n", "-l", str(tmp_path / "logs"),
+        str(not_a_folder), str(tmp_path / "missing"), str(media_dir),
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert seen.read_text(encoding="utf-8").split() == [str(media_dir)]
