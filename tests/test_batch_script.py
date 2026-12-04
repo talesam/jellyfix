@@ -58,3 +58,35 @@ def test_batch_rejects_invalid_jobs(tmp_path):
 
     assert result.returncode == 1
     assert "--jobs" in result.stderr
+
+
+def test_batch_fails_when_a_folder_fails(tmp_path):
+    good_dir = tmp_path / "good"
+    bad_dir = tmp_path / "bad"
+    good_dir.mkdir()
+    bad_dir.mkdir()
+
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    fake_jellyfix = fake_bin / "jellyfix"
+    fake_jellyfix.write_text(
+        "#!/bin/sh\n"
+        'case "$2" in */bad) exit 3 ;; esac\n',
+        encoding="utf-8",
+    )
+    fake_jellyfix.chmod(0o755)
+
+    env = os.environ.copy()
+    env["PATH"] = f"{fake_bin}:{env['PATH']}"
+
+    result = subprocess.run(
+        [str(SCRIPT), "-n", "-l", str(tmp_path / "logs"), str(good_dir), str(bad_dir)],
+        env=env,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        timeout=60,
+        check=False,
+    )
+
+    assert result.returncode == 1, result.stdout + result.stderr

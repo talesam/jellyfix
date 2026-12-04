@@ -241,34 +241,38 @@ echo ""
 
 # Verificar se GNU Parallel está disponível
 if command -v parallel &> /dev/null; then
-    # Usar GNU Parallel
+    # Usar GNU Parallel; o status de saída é o número de jobs que falharam
     echo -e "${CYAN}ℹ${NC}  Usando GNU Parallel"
 
-    printf '%s\0' "${VALID_DIRS[@]}" | \
-        parallel -0 -j "$MAX_JOBS" --line-buffer process_dir
-
-    PARALLEL_EXIT=$?
+    if printf '%s\0' "${VALID_DIRS[@]}" | \
+        parallel -0 -j "$MAX_JOBS" --line-buffer process_dir; then
+        FAIL_COUNT=0
+    else
+        FAIL_COUNT=$?
+    fi
 else
     # Fallback: usar jobs do bash
     echo -e "${CYAN}ℹ${NC}  GNU Parallel não encontrado, usando jobs do bash"
 
-    FAILED=0
-    TOTAL=${#VALID_DIRS[@]}
-    COMPLETED=0
+    FAIL_COUNT=0
+    RUNNING=0
 
     for dir in "${VALID_DIRS[@]}"; do
-        # Aguardar se já tem MAX_JOBS rodando
-        while [ $(jobs -r | wc -l) -ge $MAX_JOBS ]; do
-            sleep 0.5
-        done
+        # Aguardar uma vaga se já tem MAX_JOBS rodando
+        if (( RUNNING >= MAX_JOBS )); then
+            wait -n || FAIL_COUNT=$((FAIL_COUNT + 1))
+            RUNNING=$((RUNNING - 1))
+        fi
 
-        # Processar em background
         process_dir "$dir" &
+        RUNNING=$((RUNNING + 1))
     done
 
     # Aguardar todos terminarem
-    wait
-    PARALLEL_EXIT=$?
+    while (( RUNNING > 0 )); do
+        wait -n || FAIL_COUNT=$((FAIL_COUNT + 1))
+        RUNNING=$((RUNNING - 1))
+    done
 fi
 
 # Hora de fim
@@ -282,26 +286,13 @@ echo -e "${BOLD}📊 Resumo${NC}"
 echo -e "${BOLD}${CYAN}════════════════════════════════════════════════════════════${NC}"
 echo ""
 
-# Contar sucessos e falhas nos logs
-SUCCESS_COUNT=0
-FAIL_COUNT=0
-
-shopt -s nullglob  # Evita problemas se não houver logs
-for log in "$LOG_DIR"/*.log; do
-    if [ -f "$log" ] && grep -q "operações planejadas" "$log" 2>/dev/null; then
-        ((SUCCESS_COUNT++)) || true
-    elif [ -f "$log" ]; then
-        ((FAIL_COUNT++)) || true
-    fi
-done
-shopt -u nullglob
-
 echo -e "  Pastas processadas: ${CYAN}${#VALID_DIRS[@]}${NC}"
+echo -e "  Pastas com erro: ${CYAN}${FAIL_COUNT}${NC}"
 echo -e "  Tempo total: ${CYAN}${DURATION}s${NC}"
 echo -e "  Logs salvos em: ${CYAN}$LOG_DIR${NC}"
 echo ""
 
-if [ $PARALLEL_EXIT -eq 0 ]; then
+if [ "$FAIL_COUNT" -eq 0 ]; then
     echo -e "${GREEN}${BOLD}🎉 Processamento concluído com sucesso!${NC}"
 else
     echo -e "${YELLOW}${BOLD}⚠️  Processamento concluído com alguns erros${NC}"
@@ -314,4 +305,6 @@ echo -e "   ${CYAN}ls -lh $LOG_DIR/${NC}"
 echo -e "   ${CYAN}tail -f $LOG_DIR/*.log${NC}"
 echo ""
 
-exit $PARALLEL_EXIT
+if [ "$FAIL_COUNT" -ne 0 ]; then
+    exit 1
+fi
