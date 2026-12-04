@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 from gettext import ngettext
 from pathlib import Path
 
-from gi.repository import Gtk, Adw, Gdk, GLib
+from gi.repository import Gtk, Adw, GLib
 
 from ...utils.i18n import _
 from ...utils.config_manager import ConfigManager
@@ -40,7 +40,7 @@ class DashboardView(Gtk.Box):
 
         Args:
             on_add_library: Called with no argument to choose a folder
-            on_open_paths: Called with the list of Paths a drop or a recent library opens
+            on_open_paths: Called with the list of Paths a recent library opens
         """
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
 
@@ -58,7 +58,6 @@ class DashboardView(Gtk.Box):
 
         # Build UI
         self._build_ui()
-        self._setup_drag_drop()
 
     def _build_ui(self):
         """Build dashboard UI with Welcome Screen"""
@@ -223,34 +222,12 @@ class DashboardView(Gtk.Box):
             return ngettext("%d minute ago", "%d minutes ago", minutes) % minutes
         return _("Just now")
 
-    def _setup_drag_drop(self):
-        """Setup drag and drop for folder"""
-        # Create drop target for multiple files
-        drop_target = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
-        drop_target.connect("drop", self._on_drop)
-        drop_target.connect("enter", self._on_drag_enter)
-        drop_target.connect("leave", self._on_drag_leave)
-
-        self.drop_zone.add_controller(drop_target)
-
-    def _on_drag_enter(self, drop_target, x, y):
-        """Handle drag enter"""
-        self.drop_zone.add_css_class("drop-active")
-        return Gdk.DragAction.COPY
-
-    def _on_drag_leave(self, drop_target):
-        """Handle drag leave"""
-        self.drop_zone.remove_css_class("drop-active")
-
-    def _on_drop(self, drop_target, value, x, y):
-        """Open the dropped files and folders; items without a local path are skipped."""
-        self.drop_zone.remove_css_class("drop-active")
-
-        paths = [Path(file.get_path()) for file in value.get_files() if file.get_path()]
-        if not paths:
-            return False
-        self.on_open_paths(paths)
-        return True
+    def highlight_drop_zone(self, active: bool):
+        """Show that a drag over the window will open what it carries."""
+        if active:
+            self.drop_zone.add_css_class("drop-active")
+        else:
+            self.drop_zone.remove_css_class("drop-active")
 
     def _on_add_library_clicked(self, button):
         """Handle add library button click"""

@@ -23,7 +23,7 @@ import threading
 from gettext import ngettext
 from pathlib import Path
 
-from gi.repository import Adw, GLib, Gtk, Pango
+from gi.repository import Adw, Gdk, GLib, Gtk, Pango
 
 from ...core.subtitle_manager import SubtitleManager
 from ...utils.helpers import is_subtitle_file
@@ -106,6 +106,29 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         self._build_ui()
 
         self.connect("close-request", self._on_close_request)
+
+        # A folder dropped anywhere on the window opens, whichever page shows.
+        drop_target = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
+        drop_target.connect("enter", self._on_drag_enter)
+        drop_target.connect("leave", self._on_drag_leave)
+        drop_target.connect("drop", self._on_drop)
+        self.add_controller(drop_target)
+
+    def _on_drag_enter(self, _drop_target, _x, _y):
+        self.dashboard.highlight_drop_zone(True)
+        return Gdk.DragAction.COPY
+
+    def _on_drag_leave(self, _drop_target):
+        self.dashboard.highlight_drop_zone(False)
+
+    def _on_drop(self, _drop_target, value, _x, _y):
+        """Open the dropped files and folders; items without a local path are skipped."""
+        self.dashboard.highlight_drop_zone(False)
+        paths = [Path(file.get_path()) for file in value.get_files() if file.get_path()]
+        if not paths:
+            return False
+        self.load_paths(paths)
+        return True
 
     def _on_close_request(self, *_args):
         """Mark window as destroyed so background threads can short-circuit."""
