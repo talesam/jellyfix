@@ -86,6 +86,16 @@ def _move_file(source: Path, destination: Path) -> None:
             destination.unlink(missing_ok=True)
             raise
         return
+    if _case_only_rename(source, destination):
+        # A case-insensitive filesystem can take a rename to its own name as a no-op.
+        staging = source.with_name(f".{source.name}.jellyfix-{os.getpid()}")
+        source.rename(staging)
+        try:
+            staging.rename(destination)
+        except BaseException:
+            staging.rename(source)
+            raise
+        return
     try:
         source.rename(destination)
         return
@@ -2084,7 +2094,7 @@ class Renamer:
                             completed_ops.append(operation)
 
                         elif operation.operation_type == 'rename':
-                            operation.source.rename(operation.destination)
+                            _move_file(operation.source, operation.destination)
                             self.logger.action(
                                 _("Renamed: %(source)s → %(target)s") % {
                                     'source': operation.source.name, 'target': operation.destination.name,

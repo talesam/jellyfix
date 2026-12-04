@@ -3,7 +3,10 @@
 import errno
 import os
 import signal
+import shutil
 import stat
+import subprocess
+import sys
 import threading
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -497,6 +500,46 @@ def test_case_only_folder_rename(tmp_path, config, monkeypatch):
     assert ops[-1].source == root and ops[-1].destination == titled
     assert not ops[-1].will_overwrite
     assert _destination(ops, root / "Avatar.2009.mkv") == root / "Avatar (2009).mkv"
+
+
+_CASEFOLD_RUN = """
+import sys
+from pathlib import Path
+from jellyfix.core.renamer import Renamer
+from jellyfix.core.scanner import scan_library
+from jellyfix.utils.config import Config, set_config
+
+root = Path(sys.argv[1]) / "avatar (2009)"
+root.mkdir()
+(root / "Avatar.2009.mkv").write_bytes(b"x")
+set_config(Config(work_dir=root, fetch_metadata=False, dry_run=False))
+renamer = Renamer()
+renamer.plan_operations(root, scan_library(root))
+assert renamer.execute_operations(dry_run=False)["failed"] == 0
+print(sorted(path.name for path in root.parent.rglob("*")))
+"""
+
+
+def test_case_only_rename_on_casefold(tmp_path):
+    """A casefold tmpfs in a user namespace stands in for exFAT and NTFS, which take the rename as a no-op."""
+    if shutil.which("unshare") is None:
+        pytest.skip("unshare is not installed")
+    mount = tmp_path / "casefold"
+    mount.mkdir()
+    script = (
+        'mount -t tmpfs -o casefold tmpfs "$1" || exit 77; mkdir "$1/library" && chattr +F "$1/library" || exit 77; '
+        'exec "$2" -c "$3" "$1/library"'
+    )
+    result = subprocess.run(
+        ["unshare", "-Urm", "sh", "-c", script, "sh", str(mount), sys.executable, _CASEFOLD_RUN],
+        env={**os.environ, "PYTHONPATH": str(Path(renamer_module.__file__).parents[2])},
+        capture_output=True, text=True, timeout=60, check=False,
+    )
+    if result.returncode == 77 or "unshare: " in result.stderr:
+        pytest.skip(f"no casefold tmpfs in a user namespace: {result.stderr.strip()}")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split("\n")[-2] == "['Avatar (2009)', 'Avatar (2009).mkv']"
 
 
 @pytest.mark.parametrize(
