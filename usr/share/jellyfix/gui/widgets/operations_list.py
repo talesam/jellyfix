@@ -25,6 +25,7 @@ from typing import Optional, Callable, List
 from ...utils.i18n import _
 from ...utils.config import get_config
 from ...core.renamer import RenameOperation
+from ...utils.helpers import is_image_file, is_subtitle_file, is_video_file
 
 
 def _markup_escape(value) -> str:
@@ -59,23 +60,13 @@ class OperationRow(Adw.ActionRow):
 
         self.set_subtitle(f"→ {_markup_escape(dest_name)}")
 
-        # Determine file type and icon based on extension
-        ext = operation.source.suffix.lower()
-        
-        # Video extensions
-        video_exts = {'.mp4', '.mkv', '.avi', '.mov', '.wmv', '.flv', '.webm', '.m4v', '.ts', '.mpg', '.mpeg'}
-        # Subtitle extensions
-        subtitle_exts = {'.srt', '.sub', '.ass', '.ssa', '.vtt'}
-        # Image extensions
-        image_exts = {'.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp'}
-        
-        if ext in video_exts:
+        if is_video_file(operation.source):
             icon_name = 'video-x-generic-symbolic'
             self.add_css_class('video-row')
-        elif ext in subtitle_exts:
+        elif is_subtitle_file(operation.source):
             icon_name = 'text-x-generic-symbolic'
             self.add_css_class('subtitle-row')
-        elif ext in image_exts:
+        elif is_image_file(operation.source):
             icon_name = 'image-x-generic-symbolic'
         elif operation.operation_type == 'delete':
             icon_name = 'user-trash-symbolic'
@@ -325,17 +316,8 @@ class OperationsListView(Gtk.Box):
     def _on_download_batch_clicked(self, button):
         """Handle download batch button click"""
         if self.on_download_subs_clicked and self.operations:
-            # Pass all operations, or maybe just filtered ones?
-            # User probably expects what they see to be processed, or all available.
-            # Let's pass filtered operations to be consistent with "what I see is what I get"
-            # BUT, we only want video operations.
-            video_exts = {'.mp4', '.mkv', '.avi', '.mov', '.wmv', '.flv', '.webm', '.m4v', '.ts', '.mpg', '.mpeg'}
-            
-            videos = [
-                op for op in self.filtered_operations 
-                if op.source.suffix.lower() in video_exts
-            ]
-            
+            # The videos the filters show, as the user sees them.
+            videos = [op for op in self.filtered_operations if is_video_file(op.source)]
             self.on_download_subs_clicked(videos)
 
     def set_operations(self, operations: List[RenameOperation]):
@@ -420,19 +402,14 @@ class OperationsListView(Gtk.Box):
         self.empty_state.set_visible(False)
         self.operations_group.set_visible(True)
 
-        # Separate videos from subtitles and other files
-        video_exts = {'.mp4', '.mkv', '.avi', '.mov', '.wmv', '.flv', '.webm', '.m4v', '.ts', '.mpg', '.mpeg'}
-        subtitle_exts = {'.srt', '.sub', '.ass', '.ssa', '.vtt'}
-        
         videos = []
         subtitles = []
         others = []
         
         for op in operations:
-            ext = op.source.suffix.lower()
-            if ext in video_exts:
+            if is_video_file(op.source):
                 videos.append(op)
-            elif ext in subtitle_exts:
+            elif is_subtitle_file(op.source):
                 subtitles.append(op)
             else:
                 others.append(op)
@@ -450,16 +427,7 @@ class OperationsListView(Gtk.Box):
             for idx, sub in enumerate(subtitles):
                 if idx in used_subtitle_indices:
                     continue
-                # Check if subtitle matches video (starts with video name)
-                sub_stem = sub.source.stem
-                # Remove language codes like .por, .eng from subtitle stem
-                base_sub = sub_stem
-                for lang in ['.por', '.eng', '.spa', '.fre', '.ger', '.ita', '.jpn', '.chi', '.kor']:
-                    if base_sub.lower().endswith(lang):
-                        base_sub = base_sub[:-4]
-                        break
-                
-                if base_sub == video_stem or sub_stem.startswith(video_stem):
+                if sub.source.stem.startswith(video_stem):
                     grouped_operations.append((sub, True))
                     used_subtitle_indices.add(idx)
         

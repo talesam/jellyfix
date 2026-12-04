@@ -25,6 +25,7 @@ from pathlib import Path
 from gi.repository import Adw, GLib, Gtk, Pango
 
 from ...core.subtitle_manager import SubtitleManager
+from ...utils.helpers import is_subtitle_file
 from ...utils.i18n import _
 from ...utils.logger import get_logger
 from ..handlers import OperationsHandler
@@ -537,7 +538,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
 
                     # Include subtitles whose stem starts with a selected video's stem
                     # e.g. "movie.mkv" selected → include "movie.por.srt", "movie.eng.srt"
-                    if file_path.suffix.lower() in (".srt", ".ass", ".ssa", ".sub", ".vtt"):
+                    if is_subtitle_file(file_path):
                         file_stem = file_path.stem
                         for stem in selected_stems:
                             if file_stem == stem or file_stem.startswith(stem + "."):
@@ -1059,8 +1060,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
                     existing_subs = set(
                         f.name
                         for f in op.source.parent.iterdir()
-                        if f.is_file()
-                        and f.suffix.lower() in (".srt", ".ass", ".ssa", ".sub", ".vtt")
+                        if f.is_file() and is_subtitle_file(f)
                     )
 
                     # Download with TMDB metadata
@@ -1083,9 +1083,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
                                 set(
                                     f.name
                                     for f in op.source.parent.iterdir()
-                                    if f.is_file()
-                                    and f.suffix.lower()
-                                    in (".srt", ".ass", ".ssa", ".sub", ".vtt")
+                                    if f.is_file() and is_subtitle_file(f)
                                 )
                                 - existing_subs
                             )

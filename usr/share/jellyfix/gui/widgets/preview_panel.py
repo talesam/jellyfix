@@ -21,6 +21,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, Pango
 from pathlib import Path
 
+from ...utils.helpers import is_video_file
 from ...utils.i18n import _
 
 
@@ -261,11 +262,7 @@ class PreviewPanel(Gtk.Box):
         op_type = getattr(operation, 'operation_type', 'rename')
         self.search_button.set_visible(op_type != 'delete')
         
-        # Show download subs button for video files (all operations except 'delete')
-        # Check extensions
-        video_exts = {'.mp4', '.mkv', '.avi', '.mov', '.wmv', '.flv', '.webm', '.m4v', '.ts', '.mpg', '.mpeg'}
-        is_video = operation.source.suffix.lower() in video_exts
-        self.download_subs_button.set_visible(is_video and op_type != 'delete')
+        self.download_subs_button.set_visible(is_video_file(operation.source) and op_type != 'delete')
 
         # Set operation type
         op_type = getattr(operation, 'operation_type', 'rename')
