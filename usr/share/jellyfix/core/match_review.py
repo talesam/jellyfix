@@ -32,50 +32,52 @@ def _label(result: Any, fields: TmdbFields) -> str:
     return label
 
 
+class ChoiceUnavailable(Exception):
+    """The interactive prompt could not run, so nobody chose a result."""
+
+
 def choose_candidate(results, fields: TmdbFields, search_title: str, year: Optional[int]) -> Optional[Any]:
-    """Ask which of the first ten TMDB results is the searched title; None when skipped."""
+    """Ask which of the first ten TMDB results is the searched title; None when skipped.
+
+    Raises ChoiceUnavailable when questionary is missing or there is no terminal.
+    """
     try:
         import questionary
         from rich.console import Console
 
         from ..cli.interactive import custom_style
+    except ImportError as e:
+        raise ChoiceUnavailable(str(e)) from e
 
-        console = Console()
-        search_info = f"{search_title} ({year})" if year else search_title
-        console.print(f"\n[yellow]⚠️  {_('Several results found for:')}[/yellow] [cyan]{search_info}[/cyan]")
-        console.print(f"[dim]💡 {_('Your choice applies to every file with this title')}[/dim]\n")
+    console = Console()
+    search_info = f"{search_title} ({year})" if year else search_title
+    console.print(f"\n[yellow]⚠️  {_('Several results found for:')}[/yellow] [cyan]{search_info}[/cyan]")
+    console.print(f"[dim]💡 {_('Your choice applies to every file with this title')}[/dim]\n")
 
-        choices = []
-        # tmdbv3api result pages iterate but do not slice.
-        for index, result in enumerate(results):
-            if index >= 10:
-                break
-            choices.append(questionary.Choice(title=_label(result, fields), value=result))
-        choices.append(questionary.Choice(title="❌ " + _("None of these / Skip"), value=_SKIP))
+    choices = []
+    # tmdbv3api result pages iterate but do not slice.
+    for index, result in enumerate(results):
+        if index >= 10:
+            break
+        choices.append(questionary.Choice(title=_label(result, fields), value=result))
+    choices.append(questionary.Choice(title="❌ " + _("None of these / Skip"), value=_SKIP))
 
+    try:
         answer = questionary.select(
             _("Choose the correct result:"),
             choices=choices,
             style=custom_style,
             instruction=_("(Use ↑↓ to move, ENTER to confirm)"),
         ).ask()
+    except (EOFError, OSError) as e:
+        raise ChoiceUnavailable(str(e)) from e
 
-        # questionary answers None when the user presses Ctrl+C.
-        if answer is None or answer is _SKIP:
-            return None
-        console.print(f"\n[green]✓ {_('Selected:')}[/green] {getattr(answer, fields.title)}")
-        console.print(f"[dim]🔗 {_('Link:')} https://www.themoviedb.org/{fields.path}/{answer.id}[/dim]\n")
-        return answer
-
-    except ImportError:
-        get_logger().warning(_("Interactive mode unavailable; using the first result."))
-        for result in results:
-            return result
-    except Exception as e:
-        get_logger().error(_("Interactive choice failed: %s") % e)
-        for result in results:
-            return result
+    # questionary answers None when the user presses Ctrl+C.
+    if answer is None or answer is _SKIP:
         return None
+    console.print(f"\n[green]✓ {_('Selected:')}[/green] {getattr(answer, fields.title)}")
+    console.print(f"[dim]🔗 {_('Link:')} https://www.themoviedb.org/{fields.path}/{answer.id}[/dim]\n")
+    return answer
 
 
 def record_low_confidence(query_title: str, query_year, candidate: Any, score: float, fields: TmdbFields) -> None:

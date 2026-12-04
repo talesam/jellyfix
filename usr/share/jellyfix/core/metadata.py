@@ -10,7 +10,7 @@ from ..utils.config import get_config
 from ..utils.i18n import _
 from ..utils.logger import get_logger
 from .detector import MediaType
-from .match_review import TmdbFields, choose_candidate, record_low_confidence
+from .match_review import ChoiceUnavailable, TmdbFields, choose_candidate, record_low_confidence
 
 TMDB_FIELDS = {
     MediaType.MOVIE: TmdbFields("title", "original_title", "release_date", "movie"),
@@ -416,7 +416,13 @@ class MetadataFetcher:
                 return None
 
             if interactive and len(results) > 1 and self.config.ask_on_multiple_results:
-                result = choose_candidate(results, TMDB_FIELDS[media_type], clean_title, year)
+                try:
+                    result = choose_candidate(results, TMDB_FIELDS[media_type], clean_title, year)
+                except ChoiceUnavailable as e:
+                    self.logger.warning(
+                        _("Interactive choice unavailable (%s); keeping only a confident match") % e
+                    )
+                    result = self._confident_candidate(tmdb, results, media_type, clean_title, year)
             else:
                 result = self._confident_candidate(tmdb, results, media_type, clean_title, year)
 

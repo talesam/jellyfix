@@ -1,5 +1,6 @@
 """TMDB client lifetime and match selection in MetadataFetcher."""
 
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -139,6 +140,31 @@ def test_interactive_choice_table(stub_fetcher, monkeypatch, index, expected_id)
         _movie(603, "The Matrix", "1999-03-31"),
         _movie(604, "The Matrix Reloaded", "2003-05-15"),
     ])
+
+    metadata = fetcher.search_movie("The Matrix", 1999, interactive=True)
+
+    assert (metadata.tmdb_id if metadata else None) == expected_id
+
+
+def _prompt_fails(message, choices, **kwargs):
+    raise EOFError("Input is not a terminal")
+
+
+@pytest.mark.parametrize("unavailable", ["no questionary", "no terminal"])
+@pytest.mark.parametrize(
+    ("movies", "expected_id"),
+    [
+        ([_movie(11, "Star Wars", "1977-05-25"), _movie(603, "The Matrix", "1999-03-31")], 603),
+        ([_movie(11, "Star Wars", "1977-05-25"), _movie(1891, "The Empire Strikes Back", "1980-05-20")], None),
+    ],
+)
+def test_unavailable_prompt_uses_gate(stub_fetcher, monkeypatch, unavailable, movies, expected_id):
+    if unavailable == "no questionary":
+        monkeypatch.setitem(sys.modules, "questionary", None)
+    else:
+        monkeypatch.setattr("questionary.select", _prompt_fails)
+    config_module.get_config().ask_on_multiple_results = True
+    fetcher = stub_fetcher(movies=movies)
 
     metadata = fetcher.search_movie("The Matrix", 1999, interactive=True)
 
