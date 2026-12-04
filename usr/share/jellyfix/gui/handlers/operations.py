@@ -142,7 +142,7 @@ class OperationsHandler:
                 self.logger.error(f"Scan failed: {e}")
                 import traceback
                 traceback.print_exc()
-                GLib.idle_add(self._on_scan_error, str(e))
+                GLib.idle_add(self._on_task_failed, _("Scan Failed"), str(e))
 
         # Run scan in background thread
         thread = threading.Thread(target=scan_task, daemon=True)
@@ -162,26 +162,6 @@ class OperationsHandler:
 
         if callback:
             callback(scan_result)
-
-        return False  # Remove from GLib idle queue
-
-    def _on_scan_error(self, error: str):
-        """
-        Handle scan error.
-
-        Args:
-            error: Error message
-        """
-        if hasattr(self.window, "hide_loading"):
-            self.window.hide_loading()
-
-        # Show error dialog
-        dialog = Adw.AlertDialog(
-            heading=_("Scan Failed"),
-            body=error
-        )
-        dialog.add_response("ok", _("OK"))
-        dialog.present(self.window)
 
         return False  # Remove from GLib idle queue
 
@@ -216,7 +196,7 @@ class OperationsHandler:
                 self.logger.error(f"Operation generation failed: {e}")
                 import traceback
                 traceback.print_exc()
-                GLib.idle_add(self._on_operations_error, str(e))
+                GLib.idle_add(self._on_task_failed, _("Operation Generation Failed"), str(e))
 
         # Run in background thread
         thread = threading.Thread(target=generate_task, daemon=True)
@@ -237,24 +217,13 @@ class OperationsHandler:
 
         return False  # Remove from GLib idle queue
 
-    def _on_operations_error(self, error: str):
-        """
-        Handle operations error.
-
-        Args:
-            error: Error message
-        """
-        if hasattr(self.window, "hide_loading"):
-            self.window.hide_loading()
-
-        dialog = Adw.AlertDialog(
-            heading=_("Operation Generation Failed"),
-            body=error
-        )
+    def _on_task_failed(self, heading: str, error: str):
+        """Report a scan or planning failure; the window leaves its loading state."""
+        self.window.hide_loading()
+        dialog = Adw.AlertDialog(heading=heading, body=error)
         dialog.add_response("ok", _("OK"))
         dialog.present(self.window)
-
-        return False  # Remove from GLib idle queue
+        return GLib.SOURCE_REMOVE
 
     def execute_operations(self, operations: Optional[List] = None,
                           complete_callback: Optional[Callable] = None):

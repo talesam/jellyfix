@@ -25,6 +25,20 @@ from ...utils.i18n import _
 from ...utils.config import get_config
 
 
+def _show_image_cache_size(image_cache, row, clear_button):
+    """Show what the poster cache holds; subtitle sessions live elsewhere."""
+    size = image_cache.get_cache_size()
+    row.set_subtitle(GLib.markup_escape_text(
+        _("Posters downloaded from TMDB: %s") % GLib.format_size(size)
+    ))
+    clear_button.set_sensitive(size > 0)
+
+
+def _on_clear_image_cache(button, image_cache):
+    image_cache.clear_all()
+    _show_image_cache_size(image_cache, button.get_ancestor(Adw.ActionRow), button)
+
+
 class PreferencesDialog(Adw.PreferencesDialog):
     """Preferences dialog"""
 
@@ -253,28 +267,16 @@ class PreferencesDialog(Adw.PreferencesDialog):
         general_page.add(cleanup_group)
 
         storage_group = Adw.PreferencesGroup(title=_("Storage"))
-        self.image_cache_row = Adw.ActionRow(title=_("Image Cache"))
-        self.clear_cache_button = Gtk.Button(label=_("Clear"), valign=Gtk.Align.CENTER)
-        self.clear_cache_button.connect("clicked", self._on_clear_image_cache)
-        self.image_cache_row.add_suffix(self.clear_cache_button)
-        storage_group.add(self.image_cache_row)
-        self._show_image_cache_size()
+        image_cache_row = Adw.ActionRow(title=_("Image Cache"))
+        clear_cache_button = Gtk.Button(label=_("Clear"), valign=Gtk.Align.CENTER)
+        image_cache_row.add_suffix(clear_cache_button)
+        storage_group.add(image_cache_row)
+        clear_cache_button.connect("clicked", _on_clear_image_cache, self.image_cache)
+        _show_image_cache_size(self.image_cache, image_cache_row, clear_cache_button)
 
         general_page.add(storage_group)
 
         self.add(general_page)
-
-    def _show_image_cache_size(self):
-        """Show what the poster cache holds; subtitle sessions live elsewhere."""
-        size = self.image_cache.get_cache_size()
-        self.image_cache_row.set_subtitle(
-            _("Posters downloaded from TMDB: %s") % GLib.format_size(size)
-        )
-        self.clear_cache_button.set_sensitive(size > 0)
-
-    def _on_clear_image_cache(self, _button):
-        self.image_cache.clear_all()
-        self._show_image_cache_size()
 
     def _on_rename_variants_changed(self, switch, param):
         """Handle rename variants toggle"""

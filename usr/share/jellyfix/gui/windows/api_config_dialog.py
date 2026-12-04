@@ -390,18 +390,20 @@ class APIConfigDialog(Adw.Dialog):
 
             manager = SubtitleManager()
             failures = []
-            for account in accounts:
-                ok, message = manager.test_opensubtitles_login(
-                    account['username'], account['password']
-                )
-                if not ok:
-                    failures.append(f"{account['username']}: {message}")
-            GLib.idle_add(self._on_opensubtitles_tested, button, accounts, failures)
+            try:
+                for account in accounts:
+                    ok, message = manager.test_opensubtitles_login(
+                        account['username'], account['password']
+                    )
+                    if not ok:
+                        failures.append(f"{account['username']}: {message}")
+            finally:
+                GLib.idle_add(button.set_sensitive, True)
+            GLib.idle_add(self._on_opensubtitles_tested, accounts, failures)
 
         threading.Thread(target=test, daemon=True).start()
 
-    def _on_opensubtitles_tested(self, button, accounts, failures):
-        button.set_sensitive(True)
+    def _on_opensubtitles_tested(self, accounts, failures):
         if not failures:
             self.os_status_row.set_subtitle(self._opensubtitles_status(accounts))
             self._toast(_("✓ All OpenSubtitles accounts are valid"))
@@ -451,26 +453,20 @@ class APIConfigDialog(Adw.Dialog):
         button.set_sensitive(False)
         self._toast(_("Testing connection…"))
 
+        # MetadataFetcher reports TMDB and network errors as no result.
         def test():
             from ...core.metadata import MetadataFetcher
 
             try:
                 result = MetadataFetcher().search_movie("The Matrix", 1999)
-            except Exception as e:
-                GLib.idle_add(self._on_tmdb_tested, button, None, str(e))
-            else:
-                GLib.idle_add(self._on_tmdb_tested, button, result, None)
+            finally:
+                GLib.idle_add(button.set_sensitive, True)
+            GLib.idle_add(self._on_tmdb_tested, result)
 
         threading.Thread(target=test, daemon=True).start()
 
-    def _on_tmdb_tested(self, button, result, error):
-        button.set_sensitive(True)
-        if error is not None:
-            dialog = Adw.AlertDialog(
-                heading=_("✗ Connection Error"),
-                body=_("Error testing connection: {}").format(error)
-            )
-        elif result:
+    def _on_tmdb_tested(self, result):
+        if result:
             dialog = Adw.AlertDialog(
                 heading=_("✓ Connection Successful"),
                 # O placeholder fica FORA da string traduzível: o fluxo de

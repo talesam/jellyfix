@@ -377,9 +377,10 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         missing = [p for p in path_objects if not p.exists()]
         present = [p for p in path_objects if p.exists()]
         if missing:
-            self.toast_overlay.add_toast(Adw.Toast(
-                title=_("Not found: %s") % ", ".join(p.name or str(p) for p in missing)
-            ))
+            self._report_open_failure(
+                ngettext("Item Not Found", "Items Not Found", len(missing)),
+                "\n".join(str(p) for p in missing),
+            )
         if not present:
             return
 
@@ -390,11 +391,17 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         directory = Path(os.path.commonpath([p if p.is_dir() else p.parent for p in present]))
         if directory.parent == directory:
             # Scanning the filesystem root to reach items on separate trees is never meant.
-            self.toast_overlay.add_toast(Adw.Toast(
-                title=_("The selected items share no folder; open them separately")
-            ))
+            self._report_open_failure(
+                _("No Common Folder"),
+                _("The selected items share no folder; open them separately."),
+            )
             return
         self._start_scan(directory, present)
+
+    def _report_open_failure(self, heading, body):
+        dialog = Adw.AlertDialog(heading=heading, body=body)
+        dialog.add_response("ok", _("OK"))
+        dialog.present(self)
 
     def on_scan_complete(self, files):
         """
@@ -625,8 +632,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
 
         problems = execution_problems(stats)
         if problems:
-            # Files moved or not: the list in memory no longer matches the
-            # disk, so it is planned again from what is there now.
+            # Part of the plan ran, so it is planned again from the disk.
             dialog = Adw.AlertDialog(
                 heading=_("Some changes were not applied"),
                 body="\n".join(problems),
@@ -983,20 +989,16 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
                         if f.is_file() and is_subtitle_file(f)
                     }
 
-                    try:
-                        results = self.subtitle_manager.download_subtitles(
-                            op.source,
-                            tmdb_title=search_titles[0] if search_titles else None,
-                            search_titles=search_titles,
-                            tmdb_year=parsed['year'],
-                            tmdb_id=tmdb_id,
-                            is_episode=is_episode,
-                            season=parsed['season'],
-                            episode=parsed['episode'],
-                        )
-                    except Exception as e:
-                        self.logger.error(f"Error downloading for {op.source.name}: {e}")
-                        results = None
+                    results = self.subtitle_manager.download_subtitles(
+                        op.source,
+                        tmdb_title=search_titles[0] if search_titles else None,
+                        search_titles=search_titles,
+                        tmdb_year=parsed['year'],
+                        tmdb_id=tmdb_id,
+                        is_episode=is_episode,
+                        season=parsed['season'],
+                        episode=parsed['episode'],
+                    )
 
                     if results:
                         new_subs = {

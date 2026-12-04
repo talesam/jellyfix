@@ -17,7 +17,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from datetime import datetime
+from datetime import UTC, datetime
 from gettext import ngettext
 from pathlib import Path
 
@@ -205,7 +205,8 @@ class DashboardView(Gtk.Box):
     def _format_time_ago(self, timestamp_str: str) -> str:
         """Format timestamp as time ago string"""
         try:
-            diff = datetime.now() - datetime.fromisoformat(timestamp_str)
+            # A timestamp without an offset was written in local time.
+            diff = datetime.now(UTC) - datetime.fromisoformat(timestamp_str).astimezone(UTC)
         except (TypeError, ValueError):
             return ""
 

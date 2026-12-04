@@ -2,7 +2,7 @@
 
 import threading
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from jellyfix.gui.windows.api_config_dialog import APIConfigDialog
 from jellyfix.utils.config import Config, set_config
@@ -23,7 +23,8 @@ def test_account_test_leaves_main_loop_free():
     button = Mock()
     with patch("jellyfix.core.subtitle_manager.SubtitleManager.test_opensubtitles_login", slow_login), \
          patch("jellyfix.gui.windows.api_config_dialog.GLib.idle_add",
-               side_effect=lambda *args: finished.set()) as idle_add:
+               side_effect=lambda callback, *args: callback is dialog._on_opensubtitles_tested
+               and finished.set()) as idle_add:
         APIConfigDialog._on_test_opensubtitles(dialog, button)
 
         button.set_sensitive.assert_called_once_with(False)
@@ -31,6 +32,7 @@ def test_account_test_leaves_main_loop_free():
         release.set()
         assert finished.wait(5)
 
-    idle_add.assert_called_once_with(
-        dialog._on_opensubtitles_tested, button, config.opensubtitles_accounts, []
-    )
+    assert idle_add.call_args_list[-2:] == [
+        call(button.set_sensitive, True),
+        call(dialog._on_opensubtitles_tested, config.opensubtitles_accounts, []),
+    ]

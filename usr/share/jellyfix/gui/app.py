@@ -150,8 +150,9 @@ class JellyfixApplication(Adw.Application):
     
     def _on_preferences(self, action, param):
         """Show preferences dialog"""
-        preferences = PreferencesDialog(self.window.operations_handler.image_manager.cache)
-        preferences.present(self.window)
+        assert self.window is not None, "the menu holding this action belongs to the window"
+        image_cache = self.window.operations_handler.image_manager.cache
+        PreferencesDialog(image_cache).present(self.window)
 
     def _on_configure_api(self, action, param):
         """Show API configuration dialog"""

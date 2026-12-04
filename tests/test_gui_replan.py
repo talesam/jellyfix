@@ -72,7 +72,7 @@ def test_rescan_keeps_manual_choice(tmp_path):
 
 
 def _opening_window():
-    return SimpleNamespace(_start_scan=Mock(), toast_overlay=Mock())
+    return SimpleNamespace(_start_scan=Mock(), _report_open_failure=Mock())
 
 
 def test_open_paths_scans_common_folder(tmp_path):
@@ -85,7 +85,7 @@ def test_open_paths_scans_common_folder(tmp_path):
     JellyfixMainWindow.load_paths(window, [first, second, tmp_path / "gone.mkv"])
 
     window._start_scan.assert_called_once_with(tmp_path / "Movies", [first, second])
-    window.toast_overlay.add_toast.assert_called_once()
+    window._report_open_failure.assert_called_once()
 
 
 def test_open_paths_refuses_missing_only(tmp_path):
@@ -94,7 +94,7 @@ def test_open_paths_refuses_missing_only(tmp_path):
     JellyfixMainWindow.load_paths(window, [tmp_path / "gone"])
 
     window._start_scan.assert_not_called()
-    window.toast_overlay.add_toast.assert_called_once()
+    window._report_open_failure.assert_called_once()
 
 
 def test_open_paths_scans_one_folder_whole(tmp_path):
