@@ -325,6 +325,17 @@ def test_season_pack_files_follow_episodes(tmp_path, config):
     assert destination == root / "Dark" / "Season 01" / "folder.jpg"
 
 
+def _rename_across_devices(self, target):
+    raise OSError(errno.EXDEV, os.strerror(errno.EXDEV))
+
+
+def _execute_move(tmp_path: Path, source: Path, destination: Path) -> dict:
+    renamer = Renamer()
+    renamer.work_dir = tmp_path
+    renamer.operations = [RenameOperation(source, destination, "move_rename", "test")]
+    return renamer.execute_operations(dry_run=False)
+
+
 @pytest.mark.skipif(os.geteuid() == 0, reason="root ignores directory permissions")
 @pytest.mark.parametrize("cross_device", [False, True], ids=["same-fs", "cross-fs"])
 def test_failed_move_leaves_no_copy(tmp_path, config, monkeypatch, cross_device):
@@ -334,15 +345,9 @@ def test_failed_move_leaves_no_copy(tmp_path, config, monkeypatch, cross_device)
     source.parent.chmod(0o555)
     destination = tmp_path / "Alien (1979)" / "Alien (1979) - 1080p.mkv"
     if cross_device:
-        def rename_across_devices(self, target):
-            raise OSError(errno.EXDEV, os.strerror(errno.EXDEV))
-        monkeypatch.setattr(Path, "rename", rename_across_devices)
-    renamer = Renamer()
-    renamer.work_dir = tmp_path
-    renamer.operations = [RenameOperation(source, destination, "move_rename", "test")]
-
+        monkeypatch.setattr(Path, "rename", _rename_across_devices)
     try:
-        stats = renamer.execute_operations(dry_run=False)
+        stats = _execute_move(tmp_path, source, destination)
     finally:
         source.parent.chmod(0o755)
 
@@ -545,3 +550,50 @@ def test_symlinked_container_keeps_unrelated_files(tmp_path, config):
 
     assert moves["Alien.1979.mkv"] == real / "Alien (1979)" / "Alien (1979).mkv"
     assert "folder.jpg" not in moves
+
+
+def test_cross_fs_move_syncs_first(tmp_path, config, monkeypatch):
+    source = tmp_path / "Alien.1979.mkv"
+    source.write_bytes(b"video")
+    destination = tmp_path / "Alien (1979)" / "Alien (1979).mkv"
+    events = []
+    real_fsync, real_unlink = os.fsync, Path.unlink
+
+    def record_fsync(fd):
+        events.append(("fsync", os.readlink(f"/proc/self/fd/{fd}")))
+        real_fsync(fd)
+
+    def record_unlink(self, missing_ok=False):
+        events.append(("unlink", str(self)))
+        real_unlink(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "rename", _rename_across_devices)
+    monkeypatch.setattr(os, "fsync", record_fsync)
+    monkeypatch.setattr(Path, "unlink", record_unlink)
+
+    stats = _execute_move(tmp_path, source, destination)
+
+    assert stats["moved"] == 1
+    assert destination.read_bytes() == b"video"
+    assert events == [
+        ("fsync", str(destination.resolve())),
+        ("fsync", str(destination.parent.resolve())),
+        ("unlink", str(source)),
+    ]
+
+
+def test_cross_filesystem_move_keeps_symlink(tmp_path, config, monkeypatch):
+    target = tmp_path / "store" / "Alien.1979.mkv"
+    target.parent.mkdir()
+    target.write_bytes(b"video")
+    source = tmp_path / "Alien.1979.mkv"
+    source.symlink_to(target)
+    destination = tmp_path / "Alien (1979)" / "Alien (1979).mkv"
+    monkeypatch.setattr(Path, "rename", _rename_across_devices)
+
+    stats = _execute_move(tmp_path, source, destination)
+
+    assert stats["moved"] == 1
+    assert destination.readlink() == target
+    assert not os.path.lexists(source)
+    assert target.read_bytes() == b"video"

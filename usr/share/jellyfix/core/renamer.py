@@ -5,6 +5,7 @@ from typing import Optional, List, Dict
 from dataclasses import dataclass
 from gettext import ngettext
 import errno
+import os
 import re
 import shutil
 
@@ -54,7 +55,11 @@ def _operation_type(source: Path, destination: Path) -> str:
 
 
 def _move_file(source: Path, destination: Path) -> None:
-    """Move a file, copying only across filesystems and never leaving two copies."""
+    """Move a file, copying only across filesystems and never leaving two copies.
+
+    A copy and its directory entry reach the disk before the source is
+    removed, so a power cut cannot lose both. A symbolic link moves as a link.
+    """
     try:
         source.rename(destination)
         return
@@ -62,7 +67,14 @@ def _move_file(source: Path, destination: Path) -> None:
         if e.errno != errno.EXDEV:
             raise
     try:
-        shutil.copy2(source, destination)
+        shutil.copy2(source, destination, follow_symlinks=False)
+        if not destination.is_symlink():
+            for path in (destination, destination.parent):
+                fd = os.open(path, os.O_RDONLY)
+                try:
+                    os.fsync(fd)
+                finally:
+                    os.close(fd)
         source.unlink()
     except BaseException:
         destination.unlink(missing_ok=True)
