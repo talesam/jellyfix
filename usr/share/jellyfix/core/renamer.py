@@ -1676,8 +1676,6 @@ class Renamer:
             allowed_files.update(scan_result.kept_subtitles)
             allowed_files.update(scan_result.unwanted_images)
 
-        # Cria mapa de vídeos: pasta_original -> (nova_pasta, video_stem_antigo, video_stem_novo)
-        video_folder_map = {}
         video_moves: Dict[Path, List[tuple]] = {}  # old_folder -> [(old_stem, new_folder)]
         renamed_in_place: Dict[Path, Dict[str, str]] = {}  # folder -> {old_stem: new_stem}
         video_rename_map = {}  # old_stem -> new_stem para renomear NFO
@@ -1692,8 +1690,6 @@ class Renamer:
                 
                 # Mapeia pastas
                 if old_folder != new_folder:
-                    if old_folder not in video_folder_map:
-                        video_folder_map[old_folder] = new_folder
                     video_moves.setdefault(old_folder, []).append((old_stem, new_folder))
                 elif old_stem != new_stem:
                     renamed_in_place.setdefault(old_folder, {})[old_stem] = new_stem
@@ -1705,8 +1701,33 @@ class Renamer:
                     # Mesmo stem mas pasta diferente
                     video_rename_map[old_stem] = (old_stem, new_folder)
 
-        # Files beside a moved or renamed video follow it.
         planned_sources = {op.source for op in self.operations}
+
+        # tvshow.nfo belongs to the show folder: it follows the show, never
+        # into a Season folder.
+        def show_folder(folder: Path) -> Path:
+            return folder.parent if folder.name.lower().startswith('season') else folder
+
+        for old_folder, moves in video_moves.items():
+            tvshow_nfo = show_folder(old_folder) / 'tvshow.nfo'
+            new_show_folders = {show_folder(folder) for _stem, folder in moves}
+            if len(new_show_folders) != 1 or tvshow_nfo in planned_sources or not tvshow_nfo.is_file():
+                continue
+            new_tvshow_path = new_show_folders.pop() / 'tvshow.nfo'
+            if new_tvshow_path.resolve() == tvshow_nfo.resolve():
+                continue
+            if new_tvshow_path.exists():
+                self.logger.warning(_("tvshow.nfo already at the destination, skipped"))
+                continue
+            self.operations.append(RenameOperation(
+                source=tvshow_nfo,
+                destination=new_tvshow_path,
+                operation_type='move',
+                reason=_("Move tvshow.nfo to the new show folder")
+            ))
+            planned_sources.add(tvshow_nfo)
+
+        # Files beside a moved or renamed video follow it.
         for old_folder in dict.fromkeys([*video_moves, *renamed_in_place]):
             entries = list(old_folder.iterdir())
             new_folder_of = dict(video_moves.get(old_folder, ()))
@@ -1858,44 +1879,6 @@ class Renamer:
 
         for old_folder, new_folder in media_folder_map.items():
             self._plan_extras_following_video(old_folder, new_folder, planned_sources)
-
-        # Processar tvshow.nfo de séries
-        # Para séries, o tvshow.nfo fica na pasta raiz (ex: /Serie/tvshow.nfo)
-        # Precisamos movê-lo quando a pasta da série é renomeada
-        series_root_map = {}  # old_series_root -> new_series_root
-
-        for old_folder, new_folder in video_folder_map.items():
-            # Detecta se é uma pasta de temporada (Season XX)
-            if 'season' in old_folder.name.lower():
-                old_series_root = old_folder.parent
-                new_series_root = new_folder.parent
-
-                if old_series_root != new_series_root:
-                    series_root_map[old_series_root] = new_series_root
-
-        # Mover tvshow.nfo da raiz da série
-        for old_series_root, new_series_root in series_root_map.items():
-            tvshow_nfo = old_series_root / 'tvshow.nfo'
-
-            if tvshow_nfo.exists() and tvshow_nfo.is_file():
-                # Verifica se já tem operação planejada
-                if tvshow_nfo in planned_sources:
-                    continue
-
-                new_tvshow_path = new_series_root / 'tvshow.nfo'
-
-                # Verifica conflito
-                if new_tvshow_path.exists() and new_tvshow_path != tvshow_nfo:
-                    self.logger.warning(_("tvshow.nfo already at the destination, skipped"))
-                    continue
-
-                self.operations.append(RenameOperation(
-                    source=tvshow_nfo,
-                    destination=new_tvshow_path,
-                    operation_type='move',
-                    reason=_("Move tvshow.nfo to the new show folder")
-                ))
-                planned_sources.add(tvshow_nfo)
 
     def _plan_non_media_removal(self, non_media_files: List[Path]):
         """

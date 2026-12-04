@@ -344,6 +344,20 @@ def test_files_follow_longest_owner(tmp_path, config):
     assert "Alien 3.nfo" not in moves
 
 
+@pytest.mark.parametrize("season_folder", ["", "Season 01"], ids=["loose", "season"])
+def test_tvshow_nfo_stays_at_show_root(tmp_path, config, season_folder):
+    root = tmp_path / "Series"
+    show = root / "Dark.Complete"
+    (show / season_folder).mkdir(parents=True)
+    (show / "tvshow.nfo").write_bytes(b"x")
+    for name in ("Dark.S01E01.mkv", "Dark.S01E02.mkv"):
+        (show / season_folder / name).write_bytes(b"x")
+
+    moves = {op.source.name: op.destination for op in _plan(root)}
+
+    assert moves["tvshow.nfo"] == root / "Dark" / "tvshow.nfo"
+
+
 def test_season_pack_files_follow_episodes(tmp_path, config):
     root = tmp_path / "Series"
     pack = root / "Dark.S01.1080p"
