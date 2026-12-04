@@ -35,11 +35,15 @@ from ...utils.helpers import is_image_file, is_subtitle_file, is_video_file
 class OperationItem(GObject.Object):
     """One planned operation in the list model."""
 
-    def __init__(self, operation: RenameOperation, follows_video: bool):
+    # A subtitle shown right under its video is indented.
+    indented = GObject.Property(type=bool, default=False)
+
+    def __init__(self, operation: RenameOperation, video: Optional["OperationItem"] = None):
         super().__init__()
         self.operation = operation
-        # A subtitle listed right under its video is indented.
-        self.follows_video = follows_video
+        # The video this subtitle is grouped under, if any.
+        self.video = video
+        self.indented = video is not None
         self.search_key = f"{operation.source.name}\n{operation.destination.name}".lower()
 
 
@@ -55,7 +59,8 @@ def _grouped(operations: List[RenameOperation]) -> List[OperationItem]:
     claimed = set()
     items = []
     for video in videos:
-        items.append(OperationItem(video, False))
+        video_item = OperationItem(video)
+        items.append(video_item)
         stem = video.source.stem
         matches = []
         position = bisect_left(stems, stem)
@@ -64,10 +69,20 @@ def _grouped(operations: List[RenameOperation]) -> List[OperationItem]:
                 matches.append(by_stem[position])
             position += 1
         claimed.update(matches)
-        items.extend(OperationItem(subtitles[index], True) for index in sorted(matches))
-    items.extend(OperationItem(sub, False) for index, sub in enumerate(subtitles) if index not in claimed)
-    items.extend(OperationItem(other, False) for other in others)
+        items.extend(OperationItem(subtitles[index], video_item) for index in sorted(matches))
+    items.extend(OperationItem(sub) for index, sub in enumerate(subtitles) if index not in claimed)
+    items.extend(OperationItem(other) for other in others)
     return items
+
+
+def _mark_indented(visible) -> None:
+    """Indent a subtitle only where the row shown above it is its video."""
+    previous = None
+    for item in visible:
+        indented = item.video is not None and item.video is previous
+        if item.indented != indented:
+            item.indented = indented
+        previous = item
 
 
 def _matches(item: OperationItem, shown) -> bool:
@@ -90,6 +105,17 @@ def _setup_row(_factory, list_item):
     texts.append(row.subtitle)
     row.append(texts)
     list_item.set_child(row)
+
+
+def _on_indent_changed(item, _param, row):
+    if item.indented:
+        row.add_css_class('follows-video')
+    else:
+        row.remove_css_class('follows-video')
+
+
+def _unbind_row(_factory, list_item):
+    list_item.get_item().disconnect(list_item.get_child().indent_handler)
 
 
 def _bind_row(_factory, list_item):
@@ -124,10 +150,11 @@ def _bind_row(_factory, list_item):
         classes.append('error')
     elif operation.will_overwrite:
         classes.append('warning')
-    if item.follows_video:
+    if item.indented:
         classes.append('follows-video')
 
     row.set_css_classes(classes)
+    row.indent_handler = item.connect("notify::indented", _on_indent_changed, row)
     row.icon.set_from_icon_name(icon_name)
     row.title.set_label(operation.source.name)
     row.subtitle.set_label(subtitle)
@@ -266,11 +293,13 @@ class OperationsListView(Gtk.Box):
         self._filter = Gtk.CustomFilter.new(_matches, self._shown)
         self._visible = Gtk.FilterListModel(model=self._store, filter=self._filter)
         self._selection = Gtk.SingleSelection(model=self._visible, autoselect=False, can_unselect=True)
+        self._selected_item = None
         self._selection.connect("notify::selected", self._on_selection_changed)
 
         factory = Gtk.SignalListItemFactory()
         factory.connect("setup", _setup_row)
         factory.connect("bind", _bind_row)
+        factory.connect("unbind", _unbind_row)
         list_view = Gtk.ListView(model=self._selection, factory=factory, show_separators=True)
         list_view.add_css_class("operations")
         list_view.update_property([Gtk.AccessibleProperty.LABEL], [_("Operations")])
@@ -430,12 +459,19 @@ class OperationsListView(Gtk.Box):
         self.status_label.set_text(status_text)
 
     def _on_selection_changed(self, selection, _param):
+        # Filtering moves the selected row and notifies again; the preview only follows a new item.
         item = selection.get_selected_item()
-        if item is not None and self.on_operation_selected:
+        if item is self._selected_item:
+            return
+        self._selected_item = item
+        if item is None:
+            return
+        if self.on_operation_selected:
             self.on_operation_selected(item.operation, selection.get_selected())
 
     def _refilter(self, change):
         self._filter.changed(change)
+        _mark_indented(self._visible)
         self._update_status()
 
     def _on_search_changed(self, entry: Gtk.SearchEntry):

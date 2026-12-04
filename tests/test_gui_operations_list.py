@@ -4,7 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from jellyfix.core.renamer import RenameOperation
-from jellyfix.gui.widgets.operations_list import _FILTER_KINDS, _grouped, _matches
+from jellyfix.gui.widgets.operations_list import OperationsListView, _FILTER_KINDS, _grouped, _mark_indented, _matches
 
 
 def _op(name, operation_type="rename", destination=None):
@@ -22,7 +22,7 @@ def test_subtitles_follow_their_video():
         _op("Alien.eng.srt"),
     ]
 
-    order = [(item.operation.source.name, item.follows_video) for item in _grouped(operations)]
+    order = [(item.operation.source.name, item.indented) for item in _grouped(operations)]
 
     assert order == [
         ("Heat.mkv", False),
@@ -33,6 +33,16 @@ def test_subtitles_follow_their_video():
         ("Orphan.eng.srt", False),
         ("poster.jpg", False),
     ]
+
+
+def test_filtered_subtitle_not_indented():
+    video, subtitle, other = _grouped([_op("Heat.mkv"), _op("Heat.por.srt"), _op("poster.jpg", "delete")])
+
+    _mark_indented([subtitle, other])
+    assert subtitle.indented is False
+
+    _mark_indented([video, subtitle, other])
+    assert subtitle.indented is True
 
 
 def test_subtitle_joins_first_video():
@@ -66,3 +76,16 @@ def test_type_filter_counts_both():
     assert shown("rename") == ["a.mkv", "c.mkv"]
     assert shown("move") == ["b.mkv", "c.mkv"]
     assert shown("delete") == ["d.nfo"]
+
+
+def test_moved_selection_keeps_preview():
+    item = _grouped([_op("Heat.mkv")])[0]
+    shown = []
+    widget = SimpleNamespace(_selected_item=None, on_operation_selected=lambda operation, position: shown.append(position))
+
+    # A search moves the selected row from position 6 to 0 and back.
+    for position in (6, 0, 6):
+        selection = SimpleNamespace(get_selected_item=lambda: item, get_selected=lambda p=position: p)
+        OperationsListView._on_selection_changed(widget, selection, None)
+
+    assert shown == [6]
