@@ -2036,14 +2036,15 @@ class Renamer:
 
                     # Rollback reversible operations on failure. Deletes are last and
                     # cannot be restored, so a delete failure only aborts the tail.
-                    if operation.operation_type != "delete" and completed_ops and not dry_run:
-                        self.logger.warning(
-                            ngettext(
-                                "Failure detected, reverting %d completed operation...",
-                                "Failure detected, reverting %d completed operations...",
-                                len(completed_ops),
-                            ) % len(completed_ops)
-                        )
+                    if operation.operation_type != "delete" and not dry_run:
+                        if completed_ops:
+                            self.logger.warning(
+                                ngettext(
+                                    "Failure detected, reverting %d completed operation...",
+                                    "Failure detected, reverting %d completed operations...",
+                                    len(completed_ops),
+                                ) % len(completed_ops)
+                            )
                         reverted = self._rollback(completed_ops, created_folders)
                         # Estatísticas refletem o estado FINAL: o que foi revertido
                         # não conta como concluído (antes as reversões eram somadas
@@ -2064,7 +2065,7 @@ class Renamer:
                 and os.path.lexists(operation.destination)
             ):
                 completed_ops.append(operation)
-            if completed_ops and not dry_run:
+            if completed_ops:
                 self.logger.warning(
                     ngettext(
                         "Interrupted, reverting %d completed operation...",
@@ -2072,7 +2073,7 @@ class Renamer:
                         len(completed_ops),
                     ) % len(completed_ops)
                 )
-                self._rollback(completed_ops, created_folders)
+            self._rollback(completed_ops, created_folders)
             raise
 
         # Remove pastas vazias após mover arquivos.

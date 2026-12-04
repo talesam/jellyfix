@@ -627,6 +627,19 @@ def test_failure_reverts_earlier_moves(tmp_path, config):
     assert list(library.iterdir()) == []
 
 
+def test_failed_first_move_leaves_no_folder(tmp_path, config):
+    renamer = Renamer()
+    renamer.work_dir = tmp_path
+    renamer.operations = [
+        RenameOperation(tmp_path / "missing.mkv", tmp_path / "New" / "missing.mkv", "move", "test"),
+    ]
+
+    stats = renamer.execute_operations(dry_run=False)
+
+    assert stats["failed"] == 1
+    assert not (tmp_path / "New").exists()
+
+
 def test_foreign_forced_never_deleted(tmp_path, config):
     root = tmp_path / "Library"
     movie = root / "Movie.2000"
