@@ -269,3 +269,65 @@ def test_subtitle_language_uses_bibliographic_code(monkeypatch, language, code, 
 
     assert manager._subtitle_language_code(sub) == code
     assert manager._get_language_display_info(sub)[0] == name
+
+
+class DownloadedSubtitle(DummySubtitle):
+    """A subtitle whose content the provider already returned."""
+
+    provider_name = "podnapisi"
+    encoding = None
+    subtitle_format = None
+
+    def __init__(self, language, content):
+        super().__init__(language)
+        self.content = content
+
+
+SRT_HEADER = b"1\n00:00:01,000 --> 00:00:04,000\n"
+# Bytes chardet finds no encoding for (it answers None).
+UNDETECTABLE = bytes([0x81, 0x8D, 0x8F, 0x90, 0x9D]) * 20
+ASS_SUBTITLE = (
+    "[Script Info]\nScriptType: v4.00+\n\n[V4+ Styles]\n"
+    "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+    "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
+    "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+    "Style: Default,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,2,2,10,10,10,1\n\n"
+    "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+    "Dialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,Olá, mundo\n"
+).encode("utf-8")
+
+
+def _save_downloaded(manager, sub, video, path):
+    """Save sub next to video through the manual or the hash-search path."""
+    if path == "manual":
+        from jellyfix.core.subtitle_manager import SubtitleResult
+
+        result = SubtitleResult(
+            id="1", language="por", provider=sub.provider_name, release_name="",
+            score=0, subtitle_obj=sub,
+        )
+        return manager.download_selected_subtitle(result, video)
+    saved = manager._save_subtitles(None, video, [sub])
+    return saved["por"][0] if saved.get("por") else None
+
+
+@pytest.mark.parametrize("path", ["manual", "hash"])
+@pytest.mark.parametrize(
+    ("content", "file_name", "text"),
+    [
+        # latin-1 maps each byte to the code point of the same value.
+        (SRT_HEADER + UNDETECTABLE + b"\n", "Movie.por.srt", (SRT_HEADER + UNDETECTABLE + b"\n").decode("latin-1")),
+        (ASS_SUBTITLE, "Movie.por.ass", ASS_SUBTITLE.decode("utf-8")),
+    ],
+)
+def test_downloaded_subtitle_written_as_its_format(monkeypatch, tmp_path, path, content, file_name, text):
+    monkeypatch.setattr("jellyfix.core.subtitle_manager.get_config", lambda: DummyConfig())
+    monkeypatch.setattr("subliminal.download_subtitles", lambda subtitles, provider_configs: None)
+    manager = SubtitleManager()
+    video = tmp_path / "Movie.mkv"
+    video.write_bytes(b"video")
+
+    saved = _save_downloaded(manager, DownloadedSubtitle(Language("por"), content), video, path)
+
+    assert saved == tmp_path / file_name
+    assert saved.read_text(encoding="utf-8") == text

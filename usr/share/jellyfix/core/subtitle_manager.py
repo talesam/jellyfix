@@ -31,6 +31,7 @@ try:
     from subliminal import download_best_subtitles, scan_video  # noqa: F401
     from subliminal import list_subtitles, AsyncProviderPool  # noqa: F401
     from subliminal import compute_score
+    from subliminal.subtitle import FORMAT_TO_EXTENSION, get_subtitle_format
     from subliminal.video import Video, Movie  # noqa: F401
     from babelfish import Language, LanguageConvertError, LanguageReverseError
     HAS_SUBLIMINAL = True
@@ -1692,22 +1693,7 @@ class SubtitleManager:
                     self.logger.error("Failed to download subtitle content")
                 return None
 
-            # Save to file (por-pt vira pt-PT no disco — ver helpers)
-            from ..utils.helpers import language_code_for_filename
-            lang = language_code_for_filename(subtitle_result.language)
-            subtitle_path = video_path.with_suffix(f".{lang}.srt")
-            
-            # Handle encoding
-            encoding = getattr(sub, 'encoding', None) or 'utf-8'
-            try:
-                content = sub.content.decode(encoding)
-            except (UnicodeDecodeError, LookupError):
-                # Fallback to chardet
-                import chardet
-                detected = chardet.detect(sub.content)
-                content = sub.content.decode(detected.get('encoding', 'utf-8'), errors='replace')
-            
-            subtitle_path.write_text(content, encoding='utf-8')
+            subtitle_path = self._write_subtitle(sub, video_path, subtitle_result.language)
             self.logger.info(_("Downloaded subtitle: %s") % subtitle_path.name)
             
             return subtitle_path
@@ -1717,6 +1703,37 @@ class SubtitleManager:
             import traceback
             traceback.print_exc()
             return None
+
+    @staticmethod
+    def _subtitle_text(sub: Any) -> str:
+        """Downloaded subtitle content as text.
+
+        Tries the provider's encoding, UTF-8, then chardet's guess. chardet finds
+        no encoding for some content; latin-1 maps every byte, so the download
+        is still written instead of lost.
+        """
+        for encoding in (getattr(sub, 'encoding', None), 'utf-8'):
+            if encoding:
+                try:
+                    return sub.content.decode(encoding)
+                except (UnicodeDecodeError, LookupError):
+                    pass
+        import chardet
+        detected = chardet.detect(sub.content).get('encoding')
+        return sub.content.decode(detected or 'latin-1', errors='replace')
+
+    def _write_subtitle(self, sub: Any, video_path: Path, language: str) -> Path:
+        """Write a downloaded subtitle beside its video as <video>.<language><format extension>."""
+        from ..utils.helpers import language_code_for_filename
+
+        text = self._subtitle_text(sub)
+        # Providers also return ASS or MicroDVD; the extension must name the format.
+        subtitle_format = getattr(sub, 'subtitle_format', None) or get_subtitle_format(text)
+        extension = FORMAT_TO_EXTENSION.get(subtitle_format, '.srt')
+        # language_code_for_filename writes por-pt as pt-PT, which Jellyfin resolves.
+        subtitle_path = video_path.with_suffix(f".{language_code_for_filename(language)}{extension}")
+        subtitle_path.write_text(text, encoding='utf-8')
+        return subtitle_path
 
     def _save_subtitles(self, video, video_path: Path, 
                         downloaded_subs: List) -> Dict[str, List[Path]]:
@@ -1774,35 +1791,9 @@ class SubtitleManager:
                         self.logger.warning(f"Failed to download subtitle content for {sub}")
                     continue
                 
-                # Keep 3-letter codes, preserving pt-PT as Jellyfix's por-pt.
-                if lang_alpha3 not in result:
-                    result[lang_alpha3] = []
-
-                # Save directly to video_path location with 3-letter code.
-                # language_code_for_filename() aplica a única exceção do
-                # projeto (por-pt → pt-PT), que o Jellyfin sabe resolver.
-                from ..utils.helpers import language_code_for_filename
-                file_lang = language_code_for_filename(lang_alpha3)
-                subtitle_path = video_path.with_suffix(f".{file_lang}.srt")
-                
-                # Handle encoding
-                encoding = getattr(sub, 'encoding', None) or 'utf-8'
-                try:
-                    content = sub.content.decode(encoding)
-                except (UnicodeDecodeError, LookupError):
-                    # Fallback to chardet
-                    try:
-                        import chardet
-                        detected = chardet.detect(sub.content)
-                        content = sub.content.decode(detected.get('encoding', 'utf-8'), errors='replace')
-                    except Exception:
-                        content = sub.content.decode('utf-8', errors='replace')
-                
-                # Write to file
-                subtitle_path.write_text(content, encoding='utf-8')
+                subtitle_path = self._write_subtitle(sub, video_path, lang_alpha3)
                 self.logger.info(f"Saved subtitle: {subtitle_path.name}")
-                
-                result[lang_alpha3].append(subtitle_path)
+                result.setdefault(lang_alpha3, []).append(subtitle_path)
                 
             except Exception as e:
                 self.logger.error(f"Failed to save subtitle: {e}")
