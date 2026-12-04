@@ -18,6 +18,8 @@ from ..utils.logger import get_logger
 from .detector import detect_media_type
 from .metadata import MetadataFetcher
 
+# Subtitle flags that build_subtitle_name writes under another name.
+_ALIAS_FLAGS = frozenset({"cc", "hi", "foreign"})
 _RE_PROVIDER_ID_TAG = re.compile(r"\[(?:tmdb|tvdb|imdb)id-[^\]]*\]", re.IGNORECASE)
 # What may follow a title in a media folder name: year, season, resolution or a tag.
 _RE_RELEASE_INFO_START = re.compile(
@@ -1063,7 +1065,12 @@ class Renamer:
         # Legenda que já leva o nome de um vídeo não é "avulsa".
         video_stems = {normalize_spaces(video.stem) for video in video_files}
 
-        # Processa cada legenda
+        # Processa cada legenda. A subtitle already written with the canonical
+        # flags claims its name before an alias (.cc, .hi) that maps to it.
+        subtitle_files = sorted(
+            subtitle_files,
+            key=lambda p: bool(parse_subtitle_name(p.stem)['flags'] & _ALIAS_FLAGS),
+        )
         for subtitle_path in subtitle_files:
             # Verifica se é arquivo Mirabel (já identificado em _plan_mirabel_fixes)
             mirabel_data = getattr(self, 'mirabel_info', {}).get(subtitle_path)
@@ -1172,12 +1179,13 @@ class Renamer:
                     # Destino é na mesma pasta do novo vídeo
                     new_subtitle_path = matching_video_op.destination.parent / new_subtitle_name
 
-                    # VERIFICA CONFLITO: se o destino já foi planejado (ex.: .hi,
-                    # .cc e .sdh normalizam para o mesmo nome), leva o arquivo
-                    # para a pasta do vídeo com o NOME ORIGINAL. Antes ele era
-                    # simplesmente ignorado e ficava órfão na pasta antiga.
+                    # VERIFICA CONFLITO: .hi, .cc and .sdh map to one name; the
+                    # later one keeps its original language and flags after the
+                    # video's new name, so Jellyfin still associates it.
                     if new_subtitle_path in self.planned_destinations:
-                        fallback_path = matching_video_op.destination.parent / subtitle_path.name
+                        fallback_path = matching_video_op.destination.parent / (
+                            new_video_stem + subtitle_path.name[len(subtitle_base):]
+                        )
                         self.logger.warning(
                             f"Conflito de destino: {subtitle_path.name} → {new_subtitle_name} "
                             f"(destino já em uso; mantendo nome original)"

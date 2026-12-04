@@ -418,3 +418,22 @@ def test_rename_variants_off_keeps_names(tmp_path, config):
     assert moves["Movie.2000.eng2.srt"] == folder / "Movie (2000).eng2.srt"
     assert moves["Movie.2000.srt"] == folder / "Movie (2000).eng.srt"
     assert moves["Movie.2000.por2.srt"] == folder / "Movie (2000).por2.srt"
+
+
+@pytest.mark.parametrize("names", [("sdh", "cc"), ("cc", "sdh")], ids=["sdh-first", "cc-first"])
+def test_competing_sdh_names_follow_video(tmp_path, config, names):
+    root = tmp_path / "Filmes"
+    root.mkdir()
+    (root / "Movie.2000.mkv").write_bytes(b"x")
+    subtitles = [root / f"Movie.2000.eng.{flag}.srt" for flag in names]
+    for subtitle in subtitles:
+        subtitle.write_text(SRT, encoding="utf-8")
+    scan = scan_library(root)
+    scan.subtitle_files = subtitles
+
+    ops = Renamer().plan_operations(root, scan)
+
+    moves = {op.source.name: op.destination.name for op in ops}
+
+    assert moves["Movie.2000.eng.sdh.srt"] == "Movie (2000).eng.sdh.srt"
+    assert moves["Movie.2000.eng.cc.srt"] == "Movie (2000).eng.cc.srt"
