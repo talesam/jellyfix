@@ -124,6 +124,12 @@ class TestRecentLibraries:
             config_manager.add_recent_library(f"/path/{i}")
         assert len(config_manager.get_recent_libraries(max_count=3)) == 3
 
+    def test_remove_one(self, config_manager):
+        config_manager.add_recent_library("/path/a")
+        config_manager.add_recent_library("/path/b")
+        config_manager.remove_recent_library("/path/a")
+        assert [lib["path"] for lib in config_manager.get_recent_libraries()] == ["/path/b"]
+
     def test_clear(self, config_manager):
         config_manager.add_recent_library("/path/one")
         config_manager.clear_recent_libraries()

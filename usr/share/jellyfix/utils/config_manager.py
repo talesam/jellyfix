@@ -301,6 +301,11 @@ class ConfigManager:
 
         self.set('recent_libraries', libraries)
 
+    def remove_recent_library(self, path: str):
+        """Drop one library from the recent libraries list."""
+        libraries = self.get('recent_libraries', [])
+        self.set('recent_libraries', [lib for lib in libraries if lib.get('path') != path])
+
     def clear_recent_libraries(self):
         """Clear all recent libraries"""
         self.set('recent_libraries', [])

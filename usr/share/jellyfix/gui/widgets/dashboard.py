@@ -47,6 +47,7 @@ class DashboardView(Gtk.Box):
         self.on_add_library = on_add_library
         self.on_open_paths = on_open_paths
         self.config_manager = ConfigManager()
+        self.recent_group = None
 
         # Set expansion
         self.set_vexpand(True)
@@ -136,9 +137,13 @@ class DashboardView(Gtk.Box):
         content.append(self.drop_zone)
 
         # Recent libraries section
+        self._content = content
         self._build_recent_libraries(content)
 
-        self.append(content)
+        # Scrolled, so the recent list never raises the window's minimum height.
+        scrolled = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
+        scrolled.set_child(content)
+        self.append(scrolled)
 
     def _build_recent_libraries(self, parent):
         """Build recent libraries section"""
@@ -252,17 +257,32 @@ class DashboardView(Gtk.Box):
 
     def _on_recent_library_clicked(self, row):
         """Handle recent library click"""
-        self.on_open_paths([Path(row.library_path)])
+        path = Path(row.library_path)
+        if path.is_dir():
+            self.on_open_paths([path])
+            return
+
+        dialog = Adw.AlertDialog(
+            heading=_("Folder Not Found"),
+            body=_("“%s” no longer exists. Remove it from the recent libraries?") % path,
+        )
+        dialog.add_response("cancel", _("Cancel"))
+        dialog.add_response("remove", _("Remove from List"))
+        dialog.set_response_appearance("remove", Adw.ResponseAppearance.DESTRUCTIVE)
+        dialog.set_default_response("cancel")
+        dialog.set_close_response("cancel")
+
+        def on_response(_dialog, response):
+            if response == "remove":
+                self.config_manager.remove_recent_library(row.library_path)
+                self.refresh_recent_libraries()
+
+        dialog.connect("response", on_response)
+        dialog.present(self)
 
     def refresh_recent_libraries(self):
         """Refresh the recent libraries list"""
-        # Remove old recent group if exists
-        if hasattr(self, 'recent_group'):
-            parent = self.recent_group.get_parent()
-            if parent:
-                parent.remove(self.recent_group)
-
-        # Rebuild
-        content = self.get_first_child()
-        if content:
-            self._build_recent_libraries(content)
+        if self.recent_group is not None:
+            self._content.remove(self.recent_group)
+            self.recent_group = None
+        self._build_recent_libraries(self._content)

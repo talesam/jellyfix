@@ -90,7 +90,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
 
         # Window properties
         self.set_title(_("Jellyfix"))
-        self.set_default_size(1200, 800)
+        self.set_default_size(1200, 720)
 
         # Initialize operations handler
         self.operations_handler = OperationsHandler(self)
