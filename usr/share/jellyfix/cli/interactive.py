@@ -442,23 +442,34 @@ class InteractiveCLI:
             choice = questionary.select(
                 _("What would you like to configure?"),
                 choices=[
-                    "📝 " + _("Subtitle Options"),
-                    "🎬 " + _("Metadata Options"),
-                    "📂 " + _("File Organization"),
-                    "← " + _("Back"),
+                    questionary.Choice("📝 " + _("Subtitle Options"), value="subtitles"),
+                    questionary.Choice("🎬 " + _("Metadata Options"), value="metadata"),
+                    questionary.Choice("📂 " + _("File Organization"), value="files"),
+                    questionary.Choice("← " + _("Back"), value="back"),
                 ],
                 style=custom_style,
                 instruction=_("(Use ↑↓ and ENTER to select)"),
             ).ask()
 
-            if not choice or _("Back") in choice:
+            if choice in (None, "back"):
                 break
-            elif _("Subtitle Options") in choice:
+            elif choice == "subtitles":
                 self._subtitle_settings_menu()
-            elif _("Metadata Options") in choice:
+            elif choice == "metadata":
                 self._metadata_settings_menu()
-            elif _("File Organization") in choice:
+            elif choice == "files":
                 self._file_org_settings_menu()
+
+    def _toggle_choice(self, key: str, label: str) -> questionary.Choice:
+        """Menu item for a boolean setting, marked with its current state."""
+        mark = "✓" if getattr(self.config, key) else "✗"
+        return questionary.Choice(f"{mark} {label}", value=key)
+
+    def _toggle_setting(self, key: str):
+        """Flip a boolean setting and save it to config.json."""
+        value = not getattr(self.config, key)
+        setattr(self.config, key, value)
+        self.config_manager.set(key, value)
 
     def _subtitle_settings_menu(self):
         """Subtitle-related settings"""
@@ -472,46 +483,26 @@ class InteractiveCLI:
             choice = questionary.select(
                 _("Subtitle settings:"),
                 choices=[
-                    f"{'✓' if self.config.rename_por2 else '✗'} "
-                    + _("Rename language variants (lang2→lang, lang3→lang)"),
-                    f"{'✓' if self.config.remove_language_variants else '✗'} "
-                    + _("Remove duplicate variants (lang2, lang3)"),
-                    f"{'✓' if self.config.rename_no_lang else '✗'} " + _("Add language code to subtitles"),
-                    f"{'✓' if self.config.remove_foreign_subs else '✗'} " + _("Remove foreign subtitles"),
-                    "🌍 " + _("Kept languages:") + f" {kept_langs_str}",
-                    f"{'✓' if self.config.fix_mirabel_files else '✗'} " + _("Fix Mirabel files (.pt-BR.hi → .por)"),
-                    "📊 " + _("Min Portuguese words:") + f" {self.config.min_pt_words}",
-                    "← " + _("Back"),
+                    self._toggle_choice("rename_por2", _("Rename language variants (lang2→lang, lang3→lang)")),
+                    self._toggle_choice("remove_language_variants", _("Remove duplicate variants (lang2, lang3)")),
+                    self._toggle_choice("rename_no_lang", _("Add language code to subtitles")),
+                    self._toggle_choice("remove_foreign_subs", _("Remove foreign subtitles")),
+                    questionary.Choice("🌍 " + _("Kept languages:") + f" {kept_langs_str}", value="kept_languages"),
+                    self._toggle_choice("fix_mirabel_files", _("Fix Mirabel files (.pt-BR.hi → .por)")),
+                    questionary.Choice(
+                        "📊 " + _("Min Portuguese words:") + f" {self.config.min_pt_words}", value="min_pt_words"
+                    ),
+                    questionary.Choice("← " + _("Back"), value="back"),
                 ],
                 style=custom_style,
                 instruction=_("(Use ↑↓ and ENTER to select)"),
             ).ask()
 
-            if not choice or _("Back") in choice:
+            if choice in (None, "back"):
                 break
-            elif _("Rename language variants") in choice:
-                self.config.rename_por2 = not self.config.rename_por2
-                self.config_manager.set("rename_por2", self.config.rename_por2)
-                show_success(_("Setting saved"))
-            elif _("Remove duplicate variants") in choice:
-                self.config.remove_language_variants = not self.config.remove_language_variants
-                self.config_manager.set("remove_language_variants", self.config.remove_language_variants)
-                show_success(_("Setting saved"))
-            elif _("Add language code") in choice:
-                self.config.rename_no_lang = not self.config.rename_no_lang
-                self.config_manager.set("rename_no_lang", self.config.rename_no_lang)
-                show_success(_("Setting saved"))
-            elif _("Remove foreign") in choice:
-                self.config.remove_foreign_subs = not self.config.remove_foreign_subs
-                self.config_manager.set("remove_foreign_subs", self.config.remove_foreign_subs)
-                show_success(_("Setting saved"))
-            elif _("Kept languages") in choice:
+            elif choice == "kept_languages":
                 self._language_selection_menu()
-            elif _("Fix Mirabel files") in choice:
-                self.config.fix_mirabel_files = not self.config.fix_mirabel_files
-                self.config_manager.set("fix_mirabel_files", self.config.fix_mirabel_files)
-                show_success(_("Setting saved"))
-            elif _("Min Portuguese words") in choice:
+            elif choice == "min_pt_words":
                 new_value = questionary.text(
                     _("Minimum number of Portuguese words:"), default=str(self.config.min_pt_words), style=custom_style
                 ).ask()
@@ -523,6 +514,8 @@ class InteractiveCLI:
                 except ValueError:
                     show_error(_("Invalid value!"))
                 questionary.press_any_key_to_continue().ask()
+            else:
+                self._toggle_setting(choice)
 
     def _metadata_settings_menu(self):
         """Metadata and API settings"""
@@ -534,27 +527,21 @@ class InteractiveCLI:
             choice = questionary.select(
                 _("Metadata settings:"),
                 choices=[
-                    f"{'✓' if self.config.fetch_metadata else '✗'} " + _("Fetch metadata (TMDB/TVDB)"),
-                    f"{'✓' if self.config.ask_on_multiple_results else '✗'} " + _("Ask when multiple TMDB results"),
-                    "🔑 " + _("Configure APIs (TMDB/TVDB)"),
-                    "← " + _("Back"),
+                    self._toggle_choice("fetch_metadata", _("Fetch metadata (TMDB/TVDB)")),
+                    self._toggle_choice("ask_on_multiple_results", _("Ask when multiple TMDB results")),
+                    questionary.Choice("🔑 " + _("Configure APIs (TMDB/TVDB)"), value="apis"),
+                    questionary.Choice("← " + _("Back"), value="back"),
                 ],
                 style=custom_style,
                 instruction=_("(Use ↑↓ and ENTER to select)"),
             ).ask()
 
-            if not choice or _("Back") in choice:
+            if choice in (None, "back"):
                 break
-            elif _("Fetch metadata") in choice:
-                self.config.fetch_metadata = not self.config.fetch_metadata
-                self.config_manager.set("fetch_metadata", self.config.fetch_metadata)
-                show_success(_("Setting saved"))
-            elif _("Ask when multiple TMDB results") in choice:
-                self.config.ask_on_multiple_results = not self.config.ask_on_multiple_results
-                self.config_manager.set("ask_on_multiple_results", self.config.ask_on_multiple_results)
-                show_success(_("Setting saved"))
-            elif _("Configure APIs") in choice:
+            elif choice == "apis":
                 self._api_settings_menu()
+            else:
+                self._toggle_setting(choice)
 
     def _file_org_settings_menu(self):
         """File organization settings"""
@@ -566,40 +553,20 @@ class InteractiveCLI:
             choice = questionary.select(
                 _("File organization settings:"),
                 choices=[
-                    f"{'✓' if self.config.organize_folders else '✗'} " + _("Organize in folders (Season XX)"),
-                    f"{'✓' if self.config.add_quality_tag else '✗'} " + _("Add quality tags (1080p, 720p, etc)"),
-                    f"{'✓' if self.config.use_ffprobe else '✗'} " + _("Use ffprobe for quality detection"),
-                    f"{'✓' if self.config.rename_nfo else '✗'} " + _("Rename NFO files to match video"),
-                    f"{'✓' if self.config.remove_non_media else '✗'} "
-                    + _("Remove non-media files (keep only videos/subtitles)"),
-                    "← " + _("Back"),
+                    self._toggle_choice("organize_folders", _("Organize in folders (Season XX)")),
+                    self._toggle_choice("add_quality_tag", _("Add quality tags (1080p, 720p, etc)")),
+                    self._toggle_choice("use_ffprobe", _("Use ffprobe for quality detection")),
+                    self._toggle_choice("rename_nfo", _("Rename NFO files to match video")),
+                    self._toggle_choice("remove_non_media", _("Remove non-media files (keep only videos/subtitles)")),
+                    questionary.Choice("← " + _("Back"), value="back"),
                 ],
                 style=custom_style,
                 instruction=_("(Use ↑↓ and ENTER to select)"),
             ).ask()
 
-            if not choice or _("Back") in choice:
+            if choice in (None, "back"):
                 break
-            elif _("Organize in folders") in choice:
-                self.config.organize_folders = not self.config.organize_folders
-                self.config_manager.set("organize_folders", self.config.organize_folders)
-                show_success(_("Setting saved"))
-            elif _("Add quality tags") in choice:
-                self.config.add_quality_tag = not self.config.add_quality_tag
-                self.config_manager.set("add_quality_tag", self.config.add_quality_tag)
-                show_success(_("Setting saved"))
-            elif _("Use ffprobe for quality detection") in choice:
-                self.config.use_ffprobe = not self.config.use_ffprobe
-                self.config_manager.set("use_ffprobe", self.config.use_ffprobe)
-                show_success(_("Setting saved"))
-            elif _("Rename NFO files to match video") in choice:
-                self.config.rename_nfo = not self.config.rename_nfo
-                self.config_manager.set("rename_nfo", self.config.rename_nfo)
-                show_success(_("Setting saved"))
-            elif _("Remove non-media files") in choice:
-                self.config.remove_non_media = not self.config.remove_non_media
-                self.config_manager.set("remove_non_media", self.config.remove_non_media)
-                show_success(_("Setting saved"))
+            self._toggle_setting(choice)
 
     def _language_selection_menu(self):
         """Language selection menu with checkbox"""
@@ -659,30 +626,30 @@ class InteractiveCLI:
             choice = questionary.select(
                 _("What would you like to do?"),
                 choices=[
-                    "🔑 " + _("Configure TMDB API Key"),
-                    "📋 " + _("View current key (TMDB)"),
-                    "✓ " + _("Test TMDB connection"),
-                    "🗑️  " + _("Remove TMDB key"),
-                    "ℹ️  " + _("How to get TMDB key"),
-                    "🎬 " + _("Add OpenSubtitles account"),
-                    "🔌 " + _("Test OpenSubtitles accounts"),
-                    "🗑️  " + _("Remove OpenSubtitles accounts"),
-                    "← " + _("Back")
+                    questionary.Choice("🔑 " + _("Configure TMDB API Key"), value="tmdb_set"),
+                    questionary.Choice("📋 " + _("View current key (TMDB)"), value="tmdb_view"),
+                    questionary.Choice("✓ " + _("Test TMDB connection"), value="tmdb_test"),
+                    questionary.Choice("🗑️  " + _("Remove TMDB key"), value="tmdb_remove"),
+                    questionary.Choice("ℹ️  " + _("How to get TMDB key"), value="tmdb_help"),
+                    questionary.Choice("🎬 " + _("Add OpenSubtitles account"), value="opensubtitles_add"),
+                    questionary.Choice("🔌 " + _("Test OpenSubtitles accounts"), value="opensubtitles_test"),
+                    questionary.Choice("🗑️  " + _("Remove OpenSubtitles accounts"), value="opensubtitles_remove"),
+                    questionary.Choice("← " + _("Back"), value="back"),
                 ],
                 style=custom_style,
                 instruction=_("(Use ↑↓ and ENTER to select)")
             ).ask()
 
-            if not choice or _("Back") in choice:
+            if choice in (None, "back"):
                 break
 
-            elif _("Add OpenSubtitles account") in choice:
+            elif choice == "opensubtitles_add":
                 self._configure_opensubtitles_login()
 
-            elif _("Test OpenSubtitles accounts") in choice:
+            elif choice == "opensubtitles_test":
                 self._test_opensubtitles_login()
 
-            elif _("Remove OpenSubtitles accounts") in choice:
+            elif choice == "opensubtitles_remove":
                 confirm = questionary.confirm(
                     _("Remove all stored OpenSubtitles accounts?"),
                     default=False,
@@ -698,7 +665,7 @@ class InteractiveCLI:
                     show_warning(_("Operation cancelled"))
                 questionary.press_any_key_to_continue().ask()
 
-            elif _("Configure TMDB API Key") in choice:
+            elif choice == "tmdb_set":
                 console.print("\n[cyan]" + _("Enter your TMDB API key:") + "[/cyan]")
                 api_key = questionary.text(
                     "TMDB API Key:",
@@ -715,7 +682,7 @@ class InteractiveCLI:
 
                 questionary.press_any_key_to_continue().ask()
 
-            elif _("View current key (TMDB)") in choice:
+            elif choice == "tmdb_view":
                 key = self.config_manager.get_tmdb_api_key()
                 if key:
                     # Show only first and last 4 characters
@@ -727,7 +694,7 @@ class InteractiveCLI:
 
                 questionary.press_any_key_to_continue().ask()
 
-            elif _("Remove TMDB key") in choice:
+            elif choice == "tmdb_remove":
                 confirm = questionary.confirm(
                     _("Are you sure you want to remove the TMDB key?"),
                     default=False,
@@ -743,10 +710,10 @@ class InteractiveCLI:
 
                 questionary.press_any_key_to_continue().ask()
 
-            elif _("Test TMDB connection") in choice:
+            elif choice == "tmdb_test":
                 self._test_tmdb_connection()
 
-            elif _("How to get TMDB key") in choice:
+            elif choice == "tmdb_help":
                 self._show_tmdb_help()
 
     def _configure_opensubtitles_login(self):
