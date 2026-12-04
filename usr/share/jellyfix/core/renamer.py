@@ -1513,9 +1513,11 @@ class Renamer:
             return
 
         # Pasta dedicada = contém no máximo UM vídeo principal (fora extras).
+        # Dot-files (AppleDouble ._Movie.mkv) are not videos.
         main_videos = [
             p for p in candidates
             if is_video_file(p)
+            and not p.name.startswith('.')
             and not is_extras_path(p, old_folder)
             and not in_hidden_folder(p, old_folder)
         ]
@@ -1715,7 +1717,7 @@ class Renamer:
                 or any(
                     p.stem not in moving_stems
                     for p in entries
-                    if is_video_file(p) and not is_extras_path(p, old_folder)
+                    if is_video_file(p) and not p.name.startswith('.') and not is_extras_path(p, old_folder)
                 )
             )
             for file_path in entries:

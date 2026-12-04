@@ -493,6 +493,20 @@ def test_hidden_folders_left_alone(tmp_path, config):
         assert sources == {release / "Zodiac.2007.mkv"}
 
 
+def test_appledouble_files_not_videos(tmp_path, config):
+    root = tmp_path / "Filmes"
+    release = root / "Alien.1979"
+    release.mkdir(parents=True)
+    for name in ("Alien.1979.mkv", "._Alien.1979.mkv", "poster.jpg", "trailer.mp4"):
+        (release / name).write_bytes(b"x")
+
+    moves = {op.source.name: op.destination for op in _plan(root)}
+
+    folder = root / "Alien (1979)"
+    assert moves["poster.jpg"] == folder / "poster.jpg"
+    assert moves["trailer.mp4"] == folder / "trailer.mp4"
+
+
 def test_existing_destination_skipped(tmp_path, config):
     source = tmp_path / "a.mkv"
     destination = tmp_path / "b.mkv"
