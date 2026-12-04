@@ -44,7 +44,7 @@ def test_count_operations_handles_empty_summary():
 def test_reset_clears_operations_and_preview():
     window = SimpleNamespace(
         hide_loading=Mock(),
-        batch_progress=None,
+        _close_batch_progress=Mock(),
         operations_list=SimpleNamespace(clear=Mock()),
         operations_handler=SimpleNamespace(
             operations=[object()],

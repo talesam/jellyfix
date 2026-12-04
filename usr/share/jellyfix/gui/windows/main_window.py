@@ -85,6 +85,8 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         self.selected_folders = []
         self.selected_files = []
         self._manual_metadata = {}
+        # Widgets of the running subtitle batch's progress dialog, None when idle.
+        self.batch_progress = None
 
         # Window properties
         self.set_title(_("Jellyfix"))
@@ -649,20 +651,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         """
         self.hide_loading()
 
-        # Encerra qualquer diálogo/progresso de lote que tenha ficado aberto
-        bp = getattr(self, "batch_progress", None)
-        if bp:
-            try:
-                if bp.get("pulse_id"):
-                    GLib.source_remove(bp["pulse_id"])
-                if bp.get("spinner"):
-                    bp["spinner"].stop()
-                if bp.get("window"):
-                    bp["window"].close()
-            except Exception as e:
-                self.logger.debug(f"Could not close batch progress: {e}")
-            finally:
-                self.batch_progress = None
+        self._close_batch_progress()
 
         # Limpa operações e seleção
         try:
@@ -872,8 +861,8 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
 
     def on_download_batch_subtitles(self, operations):
         """
-        Handle batch subtitle download request.
-        
+        Download subtitles for each video, with a progress dialog that can cancel.
+
         Args:
             operations: List of RenameOperation instances (videos)
         """
@@ -881,7 +870,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             return
 
         self.logger.info(f"Batch subtitle download requested for {len(operations)} videos")
-        
+
         if not self.subtitle_manager.is_available():
             dialog = Adw.AlertDialog(
                 heading=_("Feature Unavailable"),
@@ -891,348 +880,254 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             dialog.present(self)
             return
 
-        # Show progress dialog
-        # Since Adw doesn't have a built-in progress dialog, we can use a custom Gtk.Window 
-        # or use the Toast overlay with a spinner, but for batch operations a modal dialog is better.
-        # Let's creating a simple modal window.
-        
-        progress_window = Gtk.Window(transient_for=self, modal=True)
-        progress_window.set_title("")
-        progress_window.set_titlebar(Gtk.Box())  # Hide title bar
-        progress_window.set_default_size(400, 200)
-        progress_window.set_resizable(False)
-        
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        box.set_margin_top(24)
+        box.set_margin_top(12)
         box.set_margin_bottom(24)
         box.set_margin_start(24)
         box.set_margin_end(24)
-        
-        # Status Label
+
         status_label = Gtk.Label(label=_("Preparing..."))
         status_label.set_wrap(True)
         status_label.set_justify(Gtk.Justification.CENTER)
         box.append(status_label)
 
-        # Spinner for activity indication
-        spinner = Gtk.Spinner()
+        spinner = Adw.Spinner()
         spinner.set_size_request(32, 32)
-        spinner.set_halign(Gtk.Align.CENTER)
-        spinner.start()
         box.append(spinner)
 
-        # Progress bar (only visible for multiple files)
         progress_bar = Gtk.ProgressBar()
-        progress_bar.set_fraction(0.0)
         progress_bar.set_show_text(True)
-        if len(operations) > 1:
-            box.append(progress_bar)
-        
-        # Current file label
-        file_label = Gtk.Label(label="")
-        file_label.set_wrap(True)
+        progress_bar.set_visible(len(operations) > 1)
+        box.append(progress_bar)
+
+        file_label = Gtk.Label()
         file_label.add_css_class("dim-label")
         file_label.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
         box.append(file_label)
-        
-        progress_window.set_child(box)
-        progress_window.present()
-        
-        # Store for updating
-        self._batch_source_files = [op.source for op in operations]
+
+        cancel_button = Gtk.Button(label=_("Cancel"))
+        cancel_button.set_halign(Gtk.Align.CENTER)
+        cancel_button.add_css_class("pill")
+        box.append(cancel_button)
+
+        toolbar = Adw.ToolbarView()
+        toolbar.add_top_bar(Adw.HeaderBar())
+        toolbar.set_content(box)
+
+        progress_dialog = Adw.Dialog(title=_("Downloading Subtitles"), content_width=420)
+        progress_dialog.set_child(toolbar)
+
+        # Closing the dialog (Cancel, Escape, the close button) stops the batch
+        # before its next video; the one being searched finishes first.
+        cancelled = threading.Event()
+
+        def on_progress_closed(dialog):
+            cancelled.set()
+            if self.batch_progress and self.batch_progress["dialog"] is dialog:
+                self.batch_progress = None
+
+        progress_dialog.connect("closed", on_progress_closed)
+        cancel_button.connect("clicked", lambda _button: progress_dialog.close())
+        progress_dialog.present(self)
+
         self.batch_progress = {
-            "window": progress_window,
+            "dialog": progress_dialog,
             "status": status_label,
             "bar": progress_bar,
-            "spinner": spinner,
             "file": file_label,
             "total": len(operations),
-            "current": 0,
+        }
+        # Written by the worker only; read on the main loop once the worker is done.
+        tally = {
             "success": 0,
             "downloaded": 0,
-            "pulse_id": None,
+            "partial_ops": [],
+            "failed_ops": [],
         }
 
         def batch_task():
-            """Background batch download task"""
+            import re
+
+            from ...utils.config import get_config
+            from ...utils.helpers import parse_operation_for_search
+
             try:
-                import re
-
-                from ...utils.config import get_config
-
                 config = get_config()
                 requested_langs = set(config.kept_languages) if config.kept_languages else {'por', 'eng'}
 
                 for i, op in enumerate(operations):
                     if self._destroyed:
                         return
-                    # Update status to show current file being processed
+                    if cancelled.is_set():
+                        break
                     GLib.idle_add(self._update_batch_status, i, op.source.name)
-                    
-                    from ...utils.helpers import parse_operation_for_search
 
-                    # Extract TMDB ID from path
                     tmdb_match = re.search(r'\[tmdbid-(\d+)\]', str(op.destination))
                     tmdb_id = int(tmdb_match.group(1)) if tmdb_match else None
 
                     # Título vem do arquivo de ORIGEM (ver _open_manual_subtitle_search)
                     parsed = parse_operation_for_search(op)
-                    tmdb_title = parsed['title']
-                    tmdb_year = parsed['year']
                     is_episode = parsed['is_episode']
-                    season = parsed['season']
-                    episode_num = parsed['episode']
-                    
+
                     # Original do TMDB primeiro (é como os provedores indexam),
                     # traduzido como fallback — mesma regra da CLI.
                     search_titles = self.subtitle_manager.resolve_search_titles(
-                        op.destination, tmdb_title, is_episode, tmdb_id=tmdb_id
+                        op.destination, parsed['title'], is_episode, tmdb_id=tmdb_id
                     )
-                    self.logger.info(f"TMDB info for subtitle search: titles={search_titles}, year={tmdb_year}, episode={is_episode}")
+                    self.logger.info(f"TMDB info for subtitle search: titles={search_titles}, year={parsed['year']}, episode={is_episode}")
 
-                    # Collect existing subtitle files before download
-                    existing_subs = set(
-                        f.name
-                        for f in op.source.parent.iterdir()
+                    existing_subs = {
+                        f.name for f in op.source.parent.iterdir()
                         if f.is_file() and is_subtitle_file(f)
-                    )
+                    }
 
-                    # Download with TMDB metadata
                     try:
                         results = self.subtitle_manager.download_subtitles(
                             op.source,
                             tmdb_title=search_titles[0] if search_titles else None,
                             search_titles=search_titles,
-                            tmdb_year=tmdb_year,
+                            tmdb_year=parsed['year'],
                             tmdb_id=tmdb_id,
                             is_episode=is_episode,
-                            season=season,
-                            episode=episode_num,
+                            season=parsed['season'],
+                            episode=parsed['episode'],
                         )
-                        if results:
-                            found_langs = set(results.keys())
-
-                            # Count only truly new subtitle files
-                            new_subs = (
-                                set(
-                                    f.name
-                                    for f in op.source.parent.iterdir()
-                                    if f.is_file() and is_subtitle_file(f)
-                                )
-                                - existing_subs
-                            )
-                            bp = getattr(self, "batch_progress", None)
-                            if bp is None:
-                                return  # Window closed mid-batch
-                            bp["downloaded"] += len(new_subs)
-
-                            # Check if we got all requested languages
-                            missing = requested_langs - found_langs
-                            if missing:
-                                # Partial success - save for manual search
-                                bp.setdefault('partial_ops', []).append({
-                                    'op': op,
-                                    'missing': missing,
-                                    'found': found_langs
-                                })
-                                bp['partial'] = bp.get('partial', 0) + 1
-                            else:
-                                # Full success
-                                bp['success'] += 1
-                        else:
-                            # No subtitles found at all
-                            bp = getattr(self, "batch_progress", None)
-                            if bp is None:
-                                return
-                            bp.setdefault('failed_ops', []).append(op)
                     except Exception as e:
                         self.logger.error(f"Error downloading for {op.source.name}: {e}")
+                        results = None
 
-                    # Update progress bar after each file is processed
-                    if self._destroyed:
-                        return
+                    if results:
+                        new_subs = {
+                            f.name for f in op.source.parent.iterdir()
+                            if f.is_file() and is_subtitle_file(f)
+                        } - existing_subs
+                        tally["downloaded"] += len(new_subs)
+                        missing = requested_langs - set(results)
+                        if missing:
+                            tally["partial_ops"].append({'op': op, 'missing': missing})
+                        else:
+                            tally["success"] += 1
+                    else:
+                        tally["failed_ops"].append(op)
+
                     GLib.idle_add(self._update_batch_progress, i + 1)
 
-                # Finish
                 if not self._destroyed:
-                    GLib.idle_add(self._on_batch_complete)
+                    GLib.idle_add(self._on_batch_complete, operations, tally, cancelled.is_set())
 
             except Exception as e:
                 self.logger.error(f"Batch download failed: {e}")
                 if not self._destroyed:
                     GLib.idle_add(self._on_batch_error, str(e))
-                
-        # Run in background thread
-        import threading
-        thread = threading.Thread(target=batch_task, daemon=True)
-        thread.start()
 
-    def _pulse_progress(self):
-        """Pulse progress bar for indeterminate status"""
-        # getattr + checagem de None: o overlay pode ter sido encerrado por
-        # _reset_to_welcome(), que deixa o atributo existindo como None.
-        bp = getattr(self, 'batch_progress', None)
-        if bp and bp.get('bar'):
-            bp['bar'].pulse()
-            return True
-        return False
+        threading.Thread(target=batch_task, daemon=True).start()
+
+    def _close_batch_progress(self):
+        bp = self.batch_progress
+        self.batch_progress = None
+        if bp:
+            bp["dialog"].force_close()
 
     def _update_batch_status(self, index, filename):
-        """Update status text and current file label (before download)"""
-        bp = getattr(self, 'batch_progress', None)
-        if not bp:
-            return
-        try:
-            total = bp["total"]
+        """Show the video being searched."""
+        bp = self.batch_progress
+        if bp:
             bp["status"].set_text(
-                _("Searching subtitles ({}/{})").format(index + 1, total)
+                _("Searching subtitles ({}/{})").format(index + 1, bp["total"])
             )
             bp["file"].set_text(filename)
-        except (KeyError, AttributeError):
-            # Window was closed between idle_add scheduling and execution
-            return
+        return GLib.SOURCE_REMOVE
 
     def _update_batch_progress(self, completed):
-        """Update progress bar after a file has been processed"""
-        bp = getattr(self, "batch_progress", None)
-        if not bp:
-            return
-        try:
-            total = bp['total']
-            fraction = completed / total if total else 0
+        """Advance the progress bar after a video was searched."""
+        bp = self.batch_progress
+        if bp:
+            fraction = completed / bp["total"]
             bp["bar"].set_fraction(fraction)
             bp["bar"].set_text(f"{int(fraction * 100)}%")
-        except (KeyError, AttributeError, ZeroDivisionError):
-            return
+        return GLib.SOURCE_REMOVE
 
-    def _on_batch_complete(self):
-        """Handle batch completion"""
-        bp = getattr(self, 'batch_progress', None)
-        if bp:
-            # Stop spinner
-            try:
-                bp["spinner"].stop()
-            except (KeyError, AttributeError):
-                pass
+    def _on_batch_complete(self, operations, tally, cancelled):
+        """Summarize the batch and offer a manual search for what is missing."""
+        self._close_batch_progress()
 
-            # Stop pulsing if active
-            if bp.get('pulse_id'):
-                try:
-                    GLib.source_remove(bp['pulse_id'])
-                except Exception:
-                    pass
+        total = len(operations)
+        success = tally["success"]
+        downloaded = tally["downloaded"]
+        partial_ops = tally["partial_ops"]
+        failed_ops = tally["failed_ops"]
 
-            try:
-                bp['window'].close()
-            except (KeyError, AttributeError):
-                pass
-            
-            total = bp.get('total', 0)
-            success = bp.get('success', 0)
-            downloaded = bp.get('downloaded', 0)
-            partial = bp.get('partial', 0)
-            partial_ops = bp.get('partial_ops', [])
-            failed_ops = bp.get('failed_ops', [])
+        downloaded_text = ngettext(
+            "Downloaded %d subtitle.", "Downloaded %d subtitles.", downloaded
+        ) % downloaded
 
-            # Store for manual search
-            self._last_partial_ops = partial_ops
-            self._last_failed_ops = failed_ops
-
-            try:
-                del self.batch_progress
-            except AttributeError:
-                pass
-            
-            # Determine message and options based on results
-            sub_word = _("subtitle") if downloaded == 1 else _("subtitles")
-            vid_word = _("video") if success == 1 else _("videos")
-            
-            if downloaded == 0:
-                heading = _("No Subtitles Found")
-                body = _("Could not find any subtitles automatically.\nTry manual search?")
-                show_manual = True
-            elif partial > 0 or failed_ops:
-                # Some languages missing
-                heading = _("Partial Success")
-                
-                # Build detailed message
-                if partial_ops:
-                    missing_langs = set()
-                    for item in partial_ops:
-                        missing_langs.update(item['missing'])
-                    missing_str = ", ".join(sorted(missing_langs))
-                    body = _("Downloaded {} {}.\n\nMissing languages: {}\nTry manual search?").format(
-                        downloaded, sub_word, missing_str
-                    )
-                else:
-                    total_word = _("video") if total == 1 else _("videos")
-                    body = _("Downloaded {} {} for {} of {} {}.\nTry manual search for missing?").format(
-                        downloaded, sub_word, success, total, total_word
-                    )
-                show_manual = True
-            else:
-                heading = _("Download Complete")
-                body = _("Downloaded {} {} for {} {} (all languages).").format(
-                    downloaded, sub_word, success, vid_word
-                )
-                show_manual = False
-            
-            # Show summary dialog
-            dialog = Adw.AlertDialog(
-                heading=heading,
-                body=body
+        if cancelled:
+            heading = _("Download Cancelled")
+            body = downloaded_text
+            show_manual = False
+        elif downloaded == 0:
+            heading = _("No Subtitles Found")
+            body = _("Could not find any subtitles automatically.\nTry manual search?")
+            show_manual = True
+        elif partial_ops:
+            heading = _("Partial Success")
+            missing_langs = sorted(set().union(*(item['missing'] for item in partial_ops)))
+            body = _("{downloaded}\n\nMissing languages: {languages}\nTry manual search?").format(
+                downloaded=downloaded_text, languages=", ".join(missing_langs)
             )
-            
-            if show_manual:
-                dialog.add_response("manual", _("Manual Search"))
-                dialog.set_response_appearance("manual", Adw.ResponseAppearance.SUGGESTED)
+            show_manual = True
+        elif failed_ops:
+            heading = _("Partial Success")
+            body = ngettext(
+                "{downloaded}\nAll languages found for {success} of {total} video.\nTry manual search for missing?",
+                "{downloaded}\nAll languages found for {success} of {total} videos.\nTry manual search for missing?",
+                total,
+            ).format(downloaded=downloaded_text, success=success, total=total)
+            show_manual = True
+        else:
+            heading = _("Download Complete")
+            body = ngettext(
+                "{downloaded}\nAll languages found for {success} video.",
+                "{downloaded}\nAll languages found for {success} videos.",
+                success,
+            ).format(downloaded=downloaded_text, success=success)
+            show_manual = False
 
-            dialog.add_response("ok", _("OK"))
-            dialog.set_response_appearance("ok", Adw.ResponseAppearance.SUGGESTED)
-            
-            def on_response(dialog, response):
-                if response == "manual":
-                    # Open manual search for first item with missing languages
-                    if self._last_partial_ops:
-                        self._open_manual_subtitle_search(self._last_partial_ops[0]['op'])
-                    elif self._last_failed_ops:
-                        self._open_manual_subtitle_search(self._last_failed_ops[0])
-                    else:
-                        self._open_manual_subtitle_search()
-                # Rescan to pick up new subtitles; preserve original selection
-                # so non-media delete ops are not lost
-                if hasattr(self, "_batch_source_files") and self._batch_source_files:
-                    del self._batch_source_files
-                    if hasattr(self.operations_handler, "current_directory"):
-                        self._start_scan(self.operations_handler.current_directory)
-            
-            dialog.connect("response", on_response)
-            dialog.present(self)
+        dialog = Adw.AlertDialog(heading=heading, body=body)
+        if show_manual:
+            dialog.add_response("manual", _("Manual Search"))
+            dialog.set_response_appearance("manual", Adw.ResponseAppearance.SUGGESTED)
+        dialog.add_response("ok", _("OK"))
+        dialog.set_response_appearance("ok", Adw.ResponseAppearance.SUGGESTED)
+
+        # The new subtitles need operations of their own, so the plan is rebuilt;
+        # after a manual search, only once that dialog closes.
+        def on_response(_dialog, response):
+            if response == "manual":
+                if partial_ops:
+                    target = partial_ops[0]['op']
+                elif failed_ops:
+                    target = failed_ops[0]
+                else:
+                    target = operations[0]
+                self._open_manual_subtitle_search(target, rescan=downloaded > 0)
+            elif downloaded:
+                self._rescan()
+
+        dialog.connect("response", on_response)
+        dialog.present(self)
+        return GLib.SOURCE_REMOVE
 
     def _on_batch_error(self, error_msg):
-        """Handle batch error"""
-        bp = getattr(self, 'batch_progress', None)
-        if bp:
-            if bp.get('pulse_id'):
-                try:
-                    GLib.source_remove(bp['pulse_id'])
-                except Exception:
-                    pass
-            try:
-                bp['window'].close()
-            except (KeyError, AttributeError):
-                pass
-            try:
-                del self.batch_progress
-            except AttributeError:
-                pass
-            
+        """Report a batch that stopped on an unexpected error."""
+        self._close_batch_progress()
         dialog = Adw.AlertDialog(
             heading=_("Batch Error"),
             body=_("An error occurred during batch download:\n{}").format(error_msg)
         )
         dialog.add_response("ok", _("OK"))
         dialog.present(self)
+        return GLib.SOURCE_REMOVE
 
     def on_download_subtitles(self, operation):
         """
@@ -1244,23 +1139,16 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         """
         self.on_download_batch_subtitles([operation])
 
-    def _open_manual_subtitle_search(self, operation=None):
+    def _open_manual_subtitle_search(self, operation, rescan=False):
         """
-        Open manual subtitle search dialog.
+        Open the manual subtitle search for one video.
 
         Args:
-            operation: Optional RenameOperation to search for. If None, uses current selection.
+            operation: RenameOperation of the video
+            rescan: Rebuild the plan when the dialog closes even if it downloads nothing
         """
         from .subtitle_search_dialog import SubtitleSearchDialog
         from ...utils.helpers import parse_operation_for_search
-
-        # Get operation from current selection if not provided
-        if operation is None:
-            operation = self.preview_panel.current_operation
-
-        if operation is None:
-            self.logger.warning("No operation selected for manual subtitle search")
-            return
 
         # IMPORTANTE: a busca parte do ARQUIVO DE ORIGEM, não do destino.
         # Quando o match do TMDB erra (ex.: "Dr.STONE" identificado como
@@ -1268,6 +1156,15 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         # que existe justamente para corrigir o erro, vinha pré-preenchida com
         # ele e continuava procurando a série errada.
         parsed = parse_operation_for_search(operation)
+        downloaded = []
+
+        def on_download(path):
+            downloaded.append(path)
+            self._on_manual_subtitle_downloaded(path)
+
+        def on_closed(_dialog):
+            if (rescan or downloaded) and not self._destroyed:
+                self._rescan()
 
         dialog = SubtitleSearchDialog(
             video_path=operation.source,
@@ -1276,8 +1173,9 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             season=parsed['season'],
             episode=parsed['episode'],
             year=parsed['year'],
-            on_download=lambda path: self._on_manual_subtitle_downloaded(path)
+            on_download=on_download,
         )
+        dialog.connect("closed", on_closed)
         dialog.present(self)
     
     def _on_manual_subtitle_downloaded(self, path):
