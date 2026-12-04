@@ -151,6 +151,7 @@ _RE_LEADING_EPISODE = re.compile(r"^\s*(\d{1,3})\s+-\s+\S")
 
 _RE_QUALITY_PATTERNS = [
     re.compile(r"\b(1080p|720p|480p|2160p|1080i|576i|480i|4K|HD|UHD|FHD)\b", re.IGNORECASE),
+    re.compile(r"\b(HDR10\+|HDR10|HDR|DoVi|10bit)(?![A-Za-z0-9])", re.IGNORECASE),
     re.compile(r"\b(BluRay|BRRip|BDRip|WEB-?DL|WEBRip|HDTV|DVDRip|DVD-?Rip|DVD-?Remux|Remux|CAMRip|TS|TC)\b", re.IGNORECASE),
     re.compile(r"\b(x264|x265|H\.?264|H\.?265|HEVC|XviD|DivX|AVC|MPEG-?2|VC-?1|AV1)\b", re.IGNORECASE),
     re.compile(r"\b(AMZNWEB|AMZN|Amazon|Netflix|Hulu|HBO|HMAX|Disney|Apple|Paramount|Peacock|Showtime|Starz)\b", re.IGNORECASE),
