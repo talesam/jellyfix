@@ -50,7 +50,7 @@ def test_stale_results_are_dropped():
     ],
     ids=["video", "companion", "folder"],
 )
-def test_title_search_is_offered_on_video_rows_only(source, destination, offered):
+def test_title_search_on_video_rows_only(source, destination, offered):
     from pathlib import Path
 
     from jellyfix.core.renamer import RenameOperation
@@ -62,7 +62,7 @@ def test_title_search_is_offered_on_video_rows_only(source, destination, offered
     panel.search_button.set_visible.assert_called_once_with(offered)
 
 
-def test_title_search_is_not_offered_on_a_folder_named_like_a_video(tmp_path):
+def test_video_named_folder_gets_no_search(tmp_path):
     from jellyfix.core.renamer import RenameOperation
     from jellyfix.gui.widgets.preview_panel import PreviewPanel
 
@@ -74,7 +74,7 @@ def test_title_search_is_not_offered_on_a_folder_named_like_a_video(tmp_path):
     panel.search_button.set_visible.assert_called_once_with(False)
 
 
-def test_escape_in_the_search_entry_closes_the_dialog():
+def test_escape_closes_title_search():
     from unittest.mock import patch
 
     dialog = Mock()

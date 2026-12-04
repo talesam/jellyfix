@@ -78,7 +78,7 @@ def test_manual_download_after_close_rescans():
     window._rescan.assert_called_once_with()
 
 
-def test_late_callbacks_of_a_cancelled_batch_leave_the_next_batch_alone():
+def test_cancelled_batch_spares_next_dialog():
     cancelled_batch = {"dialog": Mock(), "status": Mock(), "file": Mock(), "bar": Mock(), "total": 2}
     next_batch = {"dialog": Mock(), "status": Mock(), "file": Mock(), "bar": Mock(), "total": 3}
     window = SimpleNamespace(batch_progress=next_batch, _rescan=Mock())

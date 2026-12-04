@@ -207,7 +207,7 @@ def test_confirmation_applies_the_list_it_showed():
     dialog.on_confirm.assert_called_once_with(shown)
 
 
-def test_confirmed_list_is_executed_not_the_current_plan():
+def test_confirmed_list_is_executed():
     confirmed = [_operation("rename")]
     window = SimpleNamespace(
         logger=SimpleNamespace(info=Mock()),
@@ -236,7 +236,7 @@ def test_open_is_refused_while_busy(tmp_path):
     window._report_open_failure.assert_called_once()
 
 
-def test_toast_shows_a_file_name_as_plain_text():
+def test_toast_file_name_is_plain():
     window = SimpleNamespace(toast_overlay=Mock(), logger=SimpleNamespace(success=Mock()))
     window._show_toast = lambda *args, **kwargs: JellyfixMainWindow._show_toast(window, *args, **kwargs)
 

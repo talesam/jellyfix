@@ -38,7 +38,7 @@ def _planning_handler(plans):
     return handler, renamer
 
 
-def test_late_plan_of_an_older_scan_is_dropped():
+def test_older_plan_arriving_late_is_dropped():
     handler, renamer = _planning_handler([["old"], ["new"]])
     queued = []
     callback = Mock()
@@ -56,7 +56,7 @@ def test_late_plan_of_an_older_scan_is_dropped():
     assert handler.operations == ["new"]
 
 
-def test_execute_runs_the_given_list_even_when_empty():
+def test_execute_runs_given_empty_list():
     handler = OperationsHandler(window=None)
     handler.operations = ["stale"]
     handler.config = SimpleNamespace(dry_run=True)

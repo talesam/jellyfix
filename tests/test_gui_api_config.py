@@ -38,7 +38,7 @@ def test_account_test_leaves_main_loop_free():
     ]
 
 
-def test_toast_shows_server_text_as_plain_text():
+def test_toast_text_is_plain():
     dialog = SimpleNamespace(toast_overlay=Mock())
 
     APIConfigDialog._toast(dialog, "Login failed: <b>401 & co")
