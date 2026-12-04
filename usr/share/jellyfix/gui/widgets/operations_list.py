@@ -19,8 +19,10 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Gtk, Adw, GLib
+from gettext import ngettext
 from typing import Optional, Callable, List
+
+from gi.repository import Gtk, Adw, GLib
 
 from ...utils.i18n import _
 from ...utils.config import get_config
@@ -52,13 +54,13 @@ class OperationRow(Adw.ActionRow):
         # Set title to source filename
         self.set_title(_markup_escape(operation.source.name))
 
-        # Set subtitle to destination
-        dest_name = operation.destination.name
-        if operation.source.parent != operation.destination.parent:
-            # Different folder, show relative path
-            dest_name = f"{operation.destination.parent.name}/{dest_name}"
-
-        self.set_subtitle(f"→ {_markup_escape(dest_name)}")
+        if operation.operation_type == 'delete':
+            self.set_subtitle(_("Will be deleted"))
+        else:
+            dest_name = operation.destination.name
+            if operation.source.parent != operation.destination.parent:
+                dest_name = f"{operation.destination.parent.name}/{dest_name}"
+            self.set_subtitle(f"→ {_markup_escape(dest_name)}")
 
         if is_video_file(operation.source):
             icon_name = 'video-x-generic-symbolic'
@@ -156,6 +158,9 @@ class OperationsListView(Gtk.Box):
         # Search entry
         self.search_entry = Gtk.SearchEntry()
         self.search_entry.set_placeholder_text(_("Search..."))
+        self.search_entry.update_property(
+            [Gtk.AccessibleProperty.LABEL], [_("Search operations")]
+        )
         self.search_entry.connect("search-changed", self._on_search_changed)
         toolbar.append(self.search_entry)
 
@@ -454,22 +459,31 @@ class OperationsListView(Gtk.Box):
         total_ops = len(self.operations)
         shown_ops = len(operations)
 
-        rename_count = sum(1 for op in operations if op.operation_type == 'rename')
-        move_count = sum(1 for op in operations if op.operation_type == 'move')
-        delete_count = sum(1 for op in operations if op.operation_type == 'delete')
+        counts = {}
+        for op in operations:
+            counts[op.operation_type] = counts.get(op.operation_type, 0) + 1
 
         status_parts = []
-        if rename_count:
-            status_parts.append(f"{rename_count} " + _("rename"))
-        if move_count:
-            status_parts.append(f"{move_count} " + _("move"))
-        if delete_count:
-            status_parts.append(f"{delete_count} " + _("delete"))
+        if counts.get('rename'):
+            status_parts.append(ngettext("%d rename", "%d renames", counts['rename']) % counts['rename'])
+        if counts.get('move'):
+            status_parts.append(ngettext("%d move", "%d moves", counts['move']) % counts['move'])
+        if counts.get('move_rename'):
+            status_parts.append(
+                ngettext("%d move and rename", "%d moves and renames", counts['move_rename'])
+                % counts['move_rename']
+            )
+        if counts.get('delete'):
+            status_parts.append(ngettext("%d deletion", "%d deletions", counts['delete']) % counts['delete'])
 
         if shown_ops < total_ops:
-            status_text = _("Showing {} of {} operations").format(shown_ops, total_ops)
+            status_text = ngettext(
+                "Showing %(shown)d of %(total)d operation",
+                "Showing %(shown)d of %(total)d operations",
+                total_ops,
+            ) % {'shown': shown_ops, 'total': total_ops}
         else:
-            status_text = _("Total: {} operations").format(total_ops)
+            status_text = ngettext("Total: %d operation", "Total: %d operations", total_ops) % total_ops
 
         if status_parts:
             status_text += f" ({', '.join(status_parts)})"
@@ -519,5 +533,9 @@ class OperationsListView(Gtk.Box):
             self._apply_filters()
 
     def clear(self):
-        """Clear all operations"""
+        """Clear all operations, the search and the type filter."""
+        self.search_text = ""
+        self.search_entry.set_text("")
+        self.current_filter = "all"
+        self.filter_all_btn.set_active(True)
         self.set_operations([])

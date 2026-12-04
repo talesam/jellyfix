@@ -168,26 +168,26 @@ class PreviewPanel(Gtk.Box):
         card_content.append(from_box)
         
         # Arrow separator
-        arrow_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        arrow_box.set_halign(Gtk.Align.CENTER)
-        arrow_box.set_margin_top(4)
-        arrow_box.set_margin_bottom(4)
+        self.arrow_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        self.arrow_box.set_halign(Gtk.Align.CENTER)
+        self.arrow_box.set_margin_top(4)
+        self.arrow_box.set_margin_bottom(4)
         
         arrow_icon = Gtk.Image.new_from_icon_name("go-down-symbolic")
         arrow_icon.set_pixel_size(24)
         arrow_icon.add_css_class("dim-label")
-        arrow_box.append(arrow_icon)
+        self.arrow_box.append(arrow_icon)
         
-        card_content.append(arrow_box)
+        card_content.append(self.arrow_box)
         
         # To section
-        to_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        to_box.set_spacing(4)
+        self.to_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.to_box.set_spacing(4)
         
         to_header = Gtk.Label(label=_("To:"))
         to_header.add_css_class("dim-label")
         to_header.set_halign(Gtk.Align.START)
-        to_box.append(to_header)
+        self.to_box.append(to_header)
         
         self.to_path_label = Gtk.Label()
         self.to_path_label.set_halign(Gtk.Align.START)
@@ -196,9 +196,15 @@ class PreviewPanel(Gtk.Box):
         self.to_path_label.set_selectable(True)
         self.to_path_label.add_css_class("monospace")
         self.to_path_label.add_css_class("success")
-        to_box.append(self.to_path_label)
+        self.to_box.append(self.to_path_label)
         
-        card_content.append(to_box)
+        card_content.append(self.to_box)
+
+        # A delete has no destination.
+        self.delete_label = Gtk.Label(label=_("Will be deleted"))
+        self.delete_label.set_halign(Gtk.Align.START)
+        self.delete_label.add_css_class("error")
+        card_content.append(self.delete_label)
         
         self.operation_card.set_child(card_content)
         self.preview_content.append(self.operation_card)
@@ -286,16 +292,20 @@ class PreviewPanel(Gtk.Box):
         # Set From path
         self.from_path_label.set_text(str(operation.source))
         
-        # Set To path
+        is_delete = op_type == 'delete'
+        self.arrow_box.set_visible(not is_delete)
+        self.to_box.set_visible(not is_delete)
+        self.delete_label.set_visible(is_delete)
         self.to_path_label.set_text(str(operation.destination))
         
         # Extract quality from filename if available
         filename = operation.destination.name
         quality = None
-        for q in ['2160p', '1080p', '720p', '480p', '4K']:
-            if q.lower() in filename.lower():
-                quality = q
-                break
+        if not is_delete:
+            for q in ['2160p', '1080p', '720p', '480p', '4K']:
+                if q.lower() in filename.lower():
+                    quality = q
+                    break
         
         if quality:
             self.quality_badge.set_text(quality)
