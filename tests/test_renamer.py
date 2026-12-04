@@ -314,6 +314,21 @@ def test_shared_folder_files_follow_owner(tmp_path, config):
     assert "notes.txt" not in moves
 
 
+def test_files_follow_longest_owner(tmp_path, config):
+    root = tmp_path / "Filmes"
+    root.mkdir()
+    for name in ("Alien.mkv", "Alien 3.mkv", "Alien 3-poster.jpg", "Alien 3.nfo", "Alien-poster.jpg"):
+        (root / name).write_bytes(b"x")
+    scan = scan_library(root)
+    scan.video_files = [root / "Alien.mkv"]
+
+    moves = {op.source.name: op.destination for op in Renamer().plan_operations(root, scan)}
+
+    assert moves["Alien-poster.jpg"] == root / "Alien" / "Alien-poster.jpg"
+    assert "Alien 3-poster.jpg" not in moves
+    assert "Alien 3.nfo" not in moves
+
+
 def test_season_pack_files_follow_episodes(tmp_path, config):
     root = tmp_path / "Series"
     pack = root / "Dark.S01.1080p"

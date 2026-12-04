@@ -1706,19 +1706,20 @@ class Renamer:
         planned_sources = {op.source for op in self.operations}
         for old_folder, moves in video_moves.items():
             entries = list(old_folder.iterdir())
-            destinations = {folder for _stem, folder in moves}
-            moving_stems = {stem for stem, _folder in moves}
+            new_folder_of = dict(moves)
+            destinations = set(new_folder_of.values())
+            # Dot-files (AppleDouble ._Movie.mkv) are not videos.
+            main_stems = [
+                p.stem for p in entries
+                if is_video_file(p) and not p.name.startswith('.') and not is_extras_path(p, old_folder)
+            ]
             # A folder shared by videos that do not all leave for one folder
             # (loose movies in a container, a show folder above its new Season
             # folder) gives each video only the files named after it.
             shared = (
                 len(destinations) > 1
                 or any(old_folder.resolve() in folder.resolve().parents for folder in destinations)
-                or any(
-                    p.stem not in moving_stems
-                    for p in entries
-                    if is_video_file(p) and not p.name.startswith('.') and not is_extras_path(p, old_folder)
-                )
+                or any(stem not in new_folder_of for stem in main_stems)
             )
             for file_path in entries:
                 if not file_path.is_file():
@@ -1776,14 +1777,20 @@ class Renamer:
                         continue
 
                 if shared:
-                    owners = [
-                        (len(stem), folder) for stem, folder in moves
-                        if file_path.stem.startswith(stem)
-                        and not file_path.stem[len(stem):len(stem) + 1].isalnum()
-                    ]
-                    if not owners:
+                    # The longest video name a file starts with owns it
+                    # ("Alien 3-poster.jpg" is Alien 3's even when only Alien moves).
+                    owner = max(
+                        (
+                            stem for stem in main_stems
+                            if file_path.stem.startswith(stem)
+                            and not file_path.stem[len(stem):len(stem) + 1].isalnum()
+                        ),
+                        key=len,
+                        default=None,
+                    )
+                    if owner not in new_folder_of:
                         continue
-                    new_folder = max(owners)[1]
+                    new_folder = new_folder_of[owner]
                 else:
                     new_folder = next(iter(destinations))
 
