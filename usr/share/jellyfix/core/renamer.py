@@ -35,6 +35,14 @@ def _title_key(name: str) -> str:
     return clean_filename(name).lower()
 
 
+def _operation_type(source: Path, destination: Path) -> str:
+    """'move_rename', 'move' or 'rename', from what differs between the two paths."""
+    folder_changed = destination.parent != source.parent
+    if folder_changed and destination.name != source.name:
+        return 'move_rename'
+    return 'move' if folder_changed else 'rename'
+
+
 def _move_file(source: Path, destination: Path) -> None:
     """Move a file, copying only across filesystems and never leaving two copies."""
     try:
@@ -376,15 +384,7 @@ class Renamer:
                 new_nfo_path = new_video_folder / new_nfo_name
 
                 if new_nfo_path != nfo_path:
-                    pasta_mudou = new_nfo_path.parent != nfo_path.parent
-                    nome_mudou = new_nfo_path.name != nfo_path.name
-
-                    if pasta_mudou and nome_mudou:
-                        op_type = 'move_rename'
-                    elif pasta_mudou:
-                        op_type = 'move'
-                    else:
-                        op_type = 'rename'
+                    op_type = _operation_type(nfo_path, new_nfo_path)
 
                     self.operations.append(RenameOperation(
                         source=nfo_path,
@@ -520,15 +520,7 @@ class Renamer:
         new_path = new_folder / new_name
 
         if new_path != file_path:
-            pasta_mudou = new_path.parent != file_path.parent
-            nome_mudou = new_path.name != file_path.name
-
-            if pasta_mudou and nome_mudou:
-                op_type = 'move_rename'
-            elif pasta_mudou:
-                op_type = 'move'
-            else:
-                op_type = 'rename'
+            op_type = _operation_type(file_path, new_path)
 
             if not self._claim_video_destination(file_path, new_path):
                 return None
@@ -679,56 +671,17 @@ class Renamer:
 
         new_name = f"{title} - {episode_part}{file_path.suffix}"
 
-        # Determine series folder structure
-        season_folder_name = format_season_folder(season)
-
-        # Find series folder
-        if file_path.parent.name.lower().startswith('season'):
-            series_folder = file_path.parent.parent
-        else:
-            series_folder = file_path.parent
-
-        # Expected series folder name
         if year:
             expected_series_folder = f"{title} ({year}){folder_suffix}"
         else:
             expected_series_folder = f"{title}{folder_suffix}"
-
-        # Determine new series folder path
-        if series_folder.name != expected_series_folder:
-            # Determine if work_dir is a media folder or a container folder
-            if series_folder.resolve() == self.work_dir:
-                # Series folder IS the work_dir
-                original_title = media_info.title if media_info else None
-                tmdb_original = metadata.original_title if metadata else None
-                if self._is_workdir_media_folder(original_title, title, tmdb_original):
-                    # Work dir IS the series folder (e.g., "Breaking Bad (2008)/")
-                    new_series_folder = self.work_dir.parent / expected_series_folder
-                else:
-                    # Work dir is a container
-                    new_series_folder = self.work_dir / expected_series_folder
-            else:
-                new_series_folder = self.work_dir / expected_series_folder
-        else:
-            new_series_folder = series_folder
-
-        # Full path
-        if self.config.organize_folders:
-            new_path = new_series_folder / season_folder_name / new_name
-        else:
-            new_series_folder = series_folder
-            new_path = file_path.parent / new_name
+        series_folder, new_series_folder, new_path = self._episode_destination(
+            file_path, new_name, season, expected_series_folder,
+            (media_info.title if media_info else None, title, metadata.original_title),
+        )
 
         if new_path != file_path:
-            pasta_mudou = new_path.parent != file_path.parent
-            nome_mudou = new_path.name != file_path.name
-
-            if pasta_mudou and nome_mudou:
-                op_type = 'move_rename'
-            elif pasta_mudou:
-                op_type = 'move'
-            else:
-                op_type = 'rename'
+            op_type = _operation_type(file_path, new_path)
 
             if new_series_folder != series_folder:
                 reason = _("Manual correction: %(source)s → %(target)s") % {
@@ -752,6 +705,31 @@ class Renamer:
             return op
 
         return None
+
+    def _episode_destination(self, file_path: Path, new_name: str, season: int,
+                             expected_series_folder: str, titles: tuple) -> tuple:
+        """Plan an episode's place: (series folder, new series folder, new path).
+
+        Expected layout: Series Folder/Season XX/episode. With organize_folders
+        off the episode keeps its folder. ``titles`` are the candidate names
+        of the work folder when it is the series folder itself.
+        """
+        if file_path.parent.name.lower().startswith('season'):
+            series_folder = file_path.parent.parent
+        else:
+            series_folder = file_path.parent
+
+        if not self.config.organize_folders:
+            return series_folder, series_folder, file_path.parent / new_name
+
+        if series_folder.name == expected_series_folder:
+            new_series_folder = series_folder
+        elif series_folder.resolve() == self.work_dir and self._is_workdir_media_folder(*titles):
+            # Work dir IS the series folder (e.g., "Breaking Bad (2008)/")
+            new_series_folder = self.work_dir.parent / expected_series_folder
+        else:
+            new_series_folder = self.work_dir / expected_series_folder
+        return series_folder, new_series_folder, new_series_folder / format_season_folder(season) / new_name
 
     def _plan_video_rename(self, file_path: Path):
         """Planeja renomeação de um arquivo de vídeo"""
@@ -886,15 +864,7 @@ class Renamer:
 
         if new_path != file_path:
             # Detect operation type precisely
-            folder_changed = new_path.parent != file_path.parent
-            name_changed = new_path.name != file_path.name
-
-            if folder_changed and name_changed:
-                op_type = 'move_rename'
-            elif folder_changed:
-                op_type = 'move'
-            else:
-                op_type = 'rename'
+            op_type = _operation_type(file_path, new_path)
 
             if not self._claim_video_destination(file_path, new_path):
                 return
@@ -977,60 +947,18 @@ class Renamer:
 
         new_name = f"{title} - {episode_part}{file_path.suffix}"
 
-        # Verifica estrutura de pastas
-        # Esperado: SeriesFolder/Season XX/episode.mkv
-        season_folder_name = format_season_folder(season)
-
-        # Encontra a pasta da série
-        if file_path.parent.name.lower().startswith('season'):
-            # Já está em uma pasta de temporada
-            series_folder = file_path.parent.parent
-        else:
-            # Não está em pasta de temporada
-            series_folder = file_path.parent
-
         # Define o nome esperado da pasta da série (com ano e ID se encontrado metadados)
         if year:
             expected_series_folder = f"{title} ({year}){folder_suffix}"
         else:
             expected_series_folder = f"{title}{folder_suffix}"
-
-
-        # Verifica se a pasta da série precisa ser renomeada
-        if series_folder.name != expected_series_folder:
-            # Determine if work_dir is a media folder or a container folder
-            if series_folder.resolve() == self.work_dir:
-                # Series folder IS the work_dir
-                tmdb_original = metadata.original_title if metadata else None
-                if self._is_workdir_media_folder(original_title, title, tmdb_original):
-                    # Work dir IS the series folder
-                    new_series_folder = self.work_dir.parent / expected_series_folder
-                else:
-                    # Work dir is a container
-                    new_series_folder = self.work_dir / expected_series_folder
-            else:
-                new_series_folder = self.work_dir / expected_series_folder
-        else:
-            new_series_folder = series_folder
-
-        # Define o caminho completo do arquivo
-        if self.config.organize_folders:
-            new_path = new_series_folder / season_folder_name / new_name
-        else:
-            new_series_folder = series_folder
-            new_path = file_path.parent / new_name
+        series_folder, new_series_folder, new_path = self._episode_destination(
+            file_path, new_name, season, expected_series_folder,
+            (original_title, title, metadata.original_title if metadata else None),
+        )
 
         if new_path != file_path:
-            # Detecta o tipo de operação com mais precisão
-            pasta_mudou = new_path.parent != file_path.parent
-            nome_mudou = new_path.name != file_path.name
-
-            if pasta_mudou and nome_mudou:
-                op_type = 'move_rename'
-            elif pasta_mudou:
-                op_type = 'move'
-            else:
-                op_type = 'rename'
+            op_type = _operation_type(file_path, new_path)
 
             # Se mudou a pasta da série, inclui isso na razão
             if new_series_folder != series_folder:
@@ -1223,16 +1151,7 @@ class Renamer:
                         new_subtitle_name = fallback_path.name
 
                     if new_subtitle_path != subtitle_path:
-                        # Detecta tipo de operação
-                        pasta_mudou = new_subtitle_path.parent != subtitle_path.parent
-                        nome_mudou = new_subtitle_path.name != subtitle_path.name
-
-                        if pasta_mudou and nome_mudou:
-                            op_type = 'move_rename'
-                        elif pasta_mudou:
-                            op_type = 'move'
-                        else:
-                            op_type = 'rename'
+                        op_type = _operation_type(subtitle_path, new_subtitle_path)
 
                         self.operations.append(RenameOperation(
                             source=subtitle_path,
@@ -1403,7 +1322,7 @@ class Renamer:
             )
             return True
 
-        op_type = 'move_rename' if new_path.parent != subtitle_path.parent else 'rename'
+        op_type = _operation_type(subtitle_path, new_path)
         self.operations.append(RenameOperation(
             source=subtitle_path,
             destination=new_path,
@@ -1562,16 +1481,7 @@ class Renamer:
                             }
                         )
                     else:
-                        # Determina tipo de operação
-                        pasta_mudou = final_target_path.parent != best_path.parent
-                        nome_mudou = final_target_path.name != best_path.name
-                        
-                        if pasta_mudou and nome_mudou:
-                            op_type = 'move_rename'
-                        elif pasta_mudou:
-                            op_type = 'move'
-                        else:
-                            op_type = 'rename'
+                        op_type = _operation_type(best_path, final_target_path)
                         
                         self.operations.append(RenameOperation(
                             source=best_path,
@@ -1709,14 +1619,7 @@ class Renamer:
             if new_path == path or new_path in self.planned_destinations:
                 continue
 
-            folder_changed = new_path.parent != path.parent
-            name_changed = new_path.name != path.name
-            if folder_changed and name_changed:
-                op_type = 'move_rename'
-            elif folder_changed:
-                op_type = 'move'
-            else:
-                op_type = 'rename'
+            op_type = _operation_type(path, new_path)
 
             self.operations.append(RenameOperation(
                 source=path,
@@ -1892,16 +1795,7 @@ class Renamer:
                             self.logger.warning(_("NFO already at the destination, skipped: %s") % file_path.name)
                             continue
                         
-                        # Determina tipo de operação
-                        pasta_mudou = new_path.parent != file_path.parent
-                        nome_mudou = new_path.name != file_path.name
-                        
-                        if pasta_mudou and nome_mudou:
-                            op_type = 'move_rename'
-                        elif pasta_mudou:
-                            op_type = 'move'
-                        else:
-                            op_type = 'rename'
+                        op_type = _operation_type(file_path, new_path)
                         
                         self.operations.append(RenameOperation(
                             source=file_path,
