@@ -432,6 +432,10 @@ class SubtitleManager:
         # a fresh login, so leave a small margin before the provider retry.
         time.sleep(1.1)
 
+    def _request_timeout(self) -> int:
+        """Seconds each subtitle provider request may take."""
+        return int(getattr(self.config, 'subtitle_timeout', 15) or 15)
+
     def _get_provider_configs(self) -> Dict[str, Dict[str, Any]]:
         """Build per-provider tuning passed to subliminal.
 
@@ -442,7 +446,7 @@ class SubtitleManager:
         anonymous rate/download limits.
         """
         max_pages = int(getattr(self.config, 'subtitle_max_pages', 1) or 1)
-        timeout = int(getattr(self.config, 'subtitle_timeout', 15) or 15)
+        timeout = self._request_timeout()
 
         oscom: Dict[str, Any] = {
             'max_result_pages': max_pages,
@@ -468,6 +472,30 @@ class SubtitleManager:
         """Whether opensubtitles.com credentials are configured."""
         return bool(self._opensubtitles_accounts)
 
+    def _opensubtitles_login(self, username: str, password: str, apikey: str) -> Tuple[Any, Dict[str, str]]:
+        """POST to the opensubtitles.com login endpoint; returns the response and the headers sent.
+
+        An empty apikey sends subliminal's own application key.
+        """
+        import requests
+        from subliminal.providers.opensubtitlescom import (
+            OPENSUBTITLESCOM_API_KEY, OpenSubtitlesComProvider,
+        )
+
+        headers = {
+            'Api-Key': apikey or OPENSUBTITLESCOM_API_KEY,
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'User-Agent': OpenSubtitlesComProvider.user_agent,
+        }
+        response = requests.post(
+            'https://api.opensubtitles.com/api/v1/login',
+            json={'username': username, 'password': password},
+            headers=headers,
+            timeout=self._request_timeout(),
+        )
+        return response, headers
+
     def test_opensubtitles_login(self, username: str, password: str) -> Tuple[bool, str]:
         """Verify opensubtitles.com credentials, returning (ok, message).
 
@@ -479,36 +507,12 @@ class SubtitleManager:
             return False, _("Username and password are both required")
 
         try:
-            import requests
-            try:
-                from subliminal.providers.opensubtitlescom import (
-                    OPENSUBTITLESCOM_API_KEY, OpenSubtitlesComProvider,
-                )
-                default_key = OPENSUBTITLESCOM_API_KEY
-                user_agent = OpenSubtitlesComProvider.user_agent
-            except Exception:
-                default_key = 'mij33pjc3kOlup1qOKxnWWxvle2kFbMH'
-                user_agent = 'Subliminal'
-
-            apikey = (getattr(self.config, 'opensubtitles_apikey', '') or '') or default_key
-            timeout = int(getattr(self.config, 'subtitle_timeout', 15) or 15)
-
-            headers = {
-                'Api-Key': apikey,
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-                'User-Agent': user_agent,
-            }
-
+            apikey = getattr(self.config, 'opensubtitles_apikey', '') or ''
             # A API aceita 1 login por segundo por IP e responde 429 acima
             # disso. Sem tratar, testar duas vezes seguidas devolvia um erro
             # de "limite" que parecia (erradamente) senha errada.
             for tentativa in range(3):
-                r = requests.post(
-                    "https://api.opensubtitles.com/api/v1/login",
-                    json={'username': username, 'password': password},
-                    headers=headers, timeout=timeout,
-                )
+                r, _headers = self._opensubtitles_login(username, password, apikey)
                 if r.status_code != 429:
                     break
                 if tentativa < 2:
@@ -567,32 +571,9 @@ class SubtitleManager:
 
         try:
             import requests
-            try:
-                from subliminal.providers.opensubtitlescom import (
-                    OPENSUBTITLESCOM_API_KEY, OpenSubtitlesComProvider,
-                )
-                default_key, user_agent = OPENSUBTITLESCOM_API_KEY, OpenSubtitlesComProvider.user_agent
-            except Exception:
-                default_key, user_agent = 'mij33pjc3kOlup1qOKxnWWxvle2kFbMH', 'Subliminal'
 
-            apikey = (
-                account.get('apikey', '')
-                or getattr(self.config, 'opensubtitles_apikey', '')
-                or default_key
-            )
-            timeout = int(getattr(self.config, 'subtitle_timeout', 15) or 15)
-            headers = {
-                'Api-Key': apikey,
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-                'User-Agent': user_agent,
-            }
-
-            login = requests.post(
-                'https://api.opensubtitles.com/api/v1/login',
-                json={'username': username, 'password': password},
-                headers=headers, timeout=timeout,
-            )
+            apikey = account.get('apikey', '') or getattr(self.config, 'opensubtitles_apikey', '') or ''
+            login, headers = self._opensubtitles_login(username, password, apikey)
             if login.status_code != 200:
                 self._quota_cache[cache_key] = None
                 return None
@@ -600,7 +581,7 @@ class SubtitleManager:
             headers['Authorization'] = f"Bearer {login.json().get('token')}"
             info = requests.get(
                 'https://api.opensubtitles.com/api/v1/infos/user',
-                headers=headers, timeout=timeout,
+                headers=headers, timeout=self._request_timeout(),
             )
             if info.status_code != 200:
                 self._quota_cache[cache_key] = None
