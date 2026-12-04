@@ -265,6 +265,21 @@ else
     FAIL_COUNT=0
     RUNNING=0
 
+    # Jobs em segundo plano ignoram SIGINT: sem isto, Ctrl+C encerraria só o
+    # script e cada jellyfix seguiria renomeando. jobs -p lista só filhos
+    # ainda não colhidos, cujo PID não pode ter sido reutilizado.
+    stop_jobs() {
+        local pid pids
+        mapfile -t pids < <(jobs -p)
+        for pid in "${pids[@]}"; do
+            pkill -TERM -P "$pid" || true
+            kill -TERM "$pid" 2>/dev/null || true
+        done
+        echo -e "\n${RED}Operação cancelada${NC}" >&2
+        exit 130
+    }
+    trap stop_jobs INT TERM
+
     for i in "${!VALID_DIRS[@]}"; do
         # Aguardar uma vaga se já tem MAX_JOBS rodando
         if (( RUNNING >= MAX_JOBS )); then

@@ -2,7 +2,9 @@
 
 import os
 import shutil
+import signal
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -13,6 +15,15 @@ SCRIPT = Path(__file__).resolve().parent.parent / "usr" / "bin" / "jellyfix-batc
 TOOLS = ("basename", "cat", "chmod", "date", "dirname", "mkdir", "pkill", "readlink", "realpath", "sleep")
 
 
+def _bash_jobs_path(tmp_path: Path) -> str:
+    """PATH holding the tools jellyfix-batch needs and no GNU Parallel."""
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    for name in TOOLS:
+        (tools / name).symlink_to(shutil.which(name))
+    return str(tools)
+
+
 @pytest.fixture(params=["bash-jobs", "parallel"])
 def runner_path(request, tmp_path) -> str:
     """PATH that makes jellyfix-batch take one of its two job runners."""
@@ -20,11 +31,7 @@ def runner_path(request, tmp_path) -> str:
         if shutil.which("parallel") is None:
             pytest.skip("GNU Parallel is not installed")
         return os.environ["PATH"]
-    tools = tmp_path / "tools"
-    tools.mkdir()
-    for name in TOOLS:
-        (tools / name).symlink_to(shutil.which(name))
-    return str(tools)
+    return _bash_jobs_path(tmp_path)
 
 
 def _install(tmp_path: Path, fake_body: str) -> Path:
@@ -137,3 +144,25 @@ def test_batch_log_holds_jellyfix_output(tmp_path, runner_path):
     text = log.read_text(encoding="utf-8")
     assert "planned: rename" in text
     assert "Traceback: boom" in text
+
+
+def test_batch_interrupt_stops_running_jobs(tmp_path):
+    media_dir = tmp_path / "show"
+    media_dir.mkdir()
+    marks = tmp_path / "marks"
+    bin_dir = _install(tmp_path, 'echo started >> "$MARKS"\nsleep 2\necho finished >> "$MARKS"\n')
+
+    batch = subprocess.Popen(
+        [str(bin_dir / "jellyfix-batch"), "-n", "-l", str(tmp_path / "logs"), str(media_dir)],
+        env={**os.environ, "PATH": _bash_jobs_path(tmp_path), "MARKS": str(marks)},
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    deadline = time.monotonic() + 10
+    while not marks.exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    batch.send_signal(signal.SIGINT)
+
+    assert batch.wait(timeout=10) == 130
+    time.sleep(3)
+    assert marks.read_text(encoding="utf-8") == "started\n"
