@@ -3,6 +3,7 @@
 import errno
 import os
 import signal
+import stat
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -753,6 +754,26 @@ def test_cross_fs_move_syncs_first(tmp_path, config, monkeypatch):
         ("fsync", str(destination.parent.resolve())),
         ("unlink", str(source)),
     ]
+
+
+@pytest.mark.parametrize(("refused", "moved"), [("folder", True), ("file", False)])
+def test_folder_sync_refusal_tolerated(tmp_path, config, monkeypatch, refused, moved):
+    source = tmp_path / "Alien.1979.mkv"
+    source.write_bytes(b"video")
+    destination = tmp_path / "Alien (1979)" / "Alien (1979).mkv"
+
+    def fsync(fd):
+        if stat.S_ISDIR(os.fstat(fd).st_mode) == (refused == "folder"):
+            raise OSError(errno.EINVAL, os.strerror(errno.EINVAL))
+
+    monkeypatch.setattr(Path, "rename", _rename_across_devices)
+    monkeypatch.setattr(os, "fsync", fsync)
+
+    stats = _execute_move(tmp_path, source, destination)
+
+    assert stats["moved"] == int(moved)
+    assert (destination if moved else source).read_bytes() == b"video"
+    assert source.exists() != moved
 
 
 def test_cross_filesystem_move_keeps_symlink(tmp_path, config, monkeypatch):

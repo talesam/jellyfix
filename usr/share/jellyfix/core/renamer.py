@@ -74,6 +74,10 @@ def _move_file(source: Path, destination: Path) -> None:
                 fd = os.open(path, os.O_RDONLY)
                 try:
                     os.fsync(fd)
+                except OSError as e:
+                    # Some FUSE and network filesystems cannot sync a folder.
+                    if path == destination or e.errno not in (errno.EINVAL, errno.ENOTSUP):
+                        raise
                 finally:
                     os.close(fd)
         source.unlink()
