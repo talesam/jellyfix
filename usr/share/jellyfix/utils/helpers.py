@@ -886,6 +886,9 @@ def normalize_language_code(lang_code: str) -> str:
         'kn': 'kan',  # Kannada
         'ml': 'mal',  # Malayalam
         'nn': 'nno',  # Norwegian (Nynorsk)
+        'nb': 'nob',  # Norwegian (Bokmål)
+        'gl': 'glg',  # Galician
+        'eu': 'baq',  # Basque
     }
 
     # Se já está no formato de 3 letras, retorna normalizado

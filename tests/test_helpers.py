@@ -27,6 +27,7 @@ from jellyfix.utils.helpers import (
     parse_subtitle_filename,
     get_base_name,
     format_season_folder,
+    parse_subtitle_name,
     read_subtitle_text,
 )
 
@@ -311,6 +312,21 @@ class TestNormalizeLanguageCode:
         assert normalize_language_code("pt_BR") == "por"
         assert normalize_language_code("pt-PT") == "por-pt"
         assert normalize_language_code("pt_PT") == "por-pt"
+
+
+@pytest.mark.parametrize(
+    ("stem", "language"),
+    [
+        ("Movie.en", "eng"),
+        ("Movie.pt-BR", "por"),
+        ("Movie.nb", "nob"),
+        ("Movie.gl", "glg"),
+        ("Movie.eu", "baq"),
+        ("Movie.glg", "glg"),
+    ],
+)
+def test_subtitle_language_tokens(stem, language):
+    assert parse_subtitle_name(stem)["language"] == language
 
 
 # ─── calculate_subtitle_quality ──────────────────────────────────────
