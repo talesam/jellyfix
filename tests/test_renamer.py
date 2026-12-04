@@ -350,3 +350,21 @@ def test_failed_move_leaves_no_copy(tmp_path, config, monkeypatch, cross_device)
     assert stats["failed"] == 1
     assert source.read_bytes() == b"video"
     assert not destination.exists()
+
+
+def test_manual_movie_takes_flagged_subtitles(tmp_path, config):
+    from jellyfix.core.metadata import Metadata
+
+    root = tmp_path / "Filmes"
+    root.mkdir()
+    video = root / "Matrix.1999.mkv"
+    video.write_bytes(b"x")
+    for name in ("Matrix.1999.eng.sdh.srt", "Matrix.1999.pt-BR.srt"):
+        (root / name).write_text("1\n00:00:01,000 --> 00:00:02,000\nline\n", encoding="utf-8")
+    metadata = Metadata(title="Matrix", year=1999, tmdb_id=603, media_type="movie")
+
+    ops = Renamer().replan_for_video_with_metadata(video, metadata, work_dir=root)
+
+    folder = root / "Matrix (1999) [tmdbid-603]"
+    assert _destination(ops, root / "Matrix.1999.eng.sdh.srt") == folder / f"{folder.name}.eng.sdh.srt"
+    assert _destination(ops, root / "Matrix.1999.pt-BR.srt") == folder / f"{folder.name}.por.srt"

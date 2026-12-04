@@ -268,9 +268,6 @@ class Renamer:
         Returns:
             Lista de novas operações (vídeo + legendas + extras) que substituirão as antigas
         """
-        from ..utils.helpers import normalize_spaces, is_subtitle_file
-        import re
-
         # Inicializa variáveis de controle
         self.operations = []
         self.planned_destinations = set()
@@ -316,13 +313,9 @@ class Renamer:
             # Verifica se o arquivo está relacionado ao vídeo (mesmo base name)
             file_stem = file_path.stem
 
-            # Para legendas, remove código de idioma antes de comparar
+            # Para legendas, remove idioma e flags antes de comparar
             if is_subtitle_file(file_path):
-                base_match = re.match(r'(.+?)\.([a-z]{2,3}\d?)(\.forced)?$', file_stem, re.IGNORECASE)
-                if base_match:
-                    file_base = base_match.group(1)
-                else:
-                    file_base = file_stem
+                file_base = parse_subtitle_name(file_stem)['base_name']
 
                 # Exact matches to another version take priority over normalized titles.
                 if file_base == video_stem_original or (
