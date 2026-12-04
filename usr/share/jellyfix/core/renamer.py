@@ -1843,7 +1843,7 @@ class Renamer:
             # folder) gives each video only the files named after it.
             shared = (
                 len(destinations) > 1
-                or any(old_folder in folder.parents for folder in destinations)
+                or any(old_folder.resolve() in folder.parents for folder in destinations)
                 or any(
                     p.stem not in moving_stems
                     for p in entries

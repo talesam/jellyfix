@@ -532,3 +532,17 @@ def test_non_media_kept_when_option_off(tmp_path, config):
     ops = Renamer().plan_operations(root, scan)
 
     assert [op for op in ops if op.operation_type == "delete"] == []
+
+
+def test_symlinked_container_keeps_unrelated_files(tmp_path, config):
+    real = tmp_path / "disk" / "Filmes"
+    real.mkdir(parents=True)
+    (real / "Alien.1979.mkv").write_bytes(b"x")
+    (real / "folder.jpg").write_bytes(b"x")
+    link = tmp_path / "Filmes"
+    link.symlink_to(real)
+
+    moves = {op.source.name: op.destination for op in _plan(link)}
+
+    assert moves["Alien.1979.mkv"] == real / "Alien (1979)" / "Alien (1979).mkv"
+    assert "folder.jpg" not in moves
