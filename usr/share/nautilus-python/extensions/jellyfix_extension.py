@@ -252,10 +252,17 @@ class JellyfixExtension(GObject.GObject, Nautilus.MenuProvider):
             cmd = [self.app_executable] + file_paths
             print(f"Jellyfix Extension: Launching command: {cmd}")
 
-            log_path = "/tmp/jellyfix-gui-debug.log"
-            with open(log_path, "w") as log_file:
+            # A private per-user log: a fixed /tmp name could be taken first by
+            # another account, and it would show everyone the selected paths.
+            state_home = os.environ.get("XDG_STATE_HOME", "")
+            if not os.path.isabs(state_home):
+                state_home = os.path.join(os.path.expanduser("~"), ".local", "state")
+            log_dir = Path(state_home) / "jellyfix"
+            log_dir.mkdir(parents=True, exist_ok=True)
+            log_fd = os.open(log_dir / "nautilus.log", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(log_fd, "wb") as log_file:
                 subprocess.Popen(cmd, stdout=log_file, stderr=log_file, start_new_session=True)
-                
+
         except FileNotFoundError:
             print(f"Jellyfix Extension: Executable not found: {self.app_executable}")
             self._show_error_notification(

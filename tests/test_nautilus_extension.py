@@ -1,6 +1,7 @@
 """Tests for the Nautilus extension, loaded with a stand-in gi.repository."""
 
 import importlib.util
+import os
 import sys
 import types
 from pathlib import Path
@@ -78,3 +79,22 @@ def test_folder_scan_stops_past_time_limit(extension, tmp_path, monkeypatch):
 
 def test_folder_scan_refuses_remote_folder(extension):
     assert _count(extension, "smb://server/share/Movies") is None
+
+
+def test_launch_logs_to_private_state_file(extension, tmp_path, monkeypatch):
+    state = tmp_path / "state"
+    monkeypatch.setenv("XDG_STATE_HOME", str(state))
+    launched = []
+    monkeypatch.setattr(
+        extension.subprocess,
+        "Popen",
+        lambda cmd, stdout, stderr, **kwargs: launched.append(os.readlink(f"/proc/self/fd/{stdout.fileno()}")),
+    )
+    media = tmp_path / "Movies"
+    media.mkdir()
+
+    extension.JellyfixExtension()._launch_application(None, [_FileInfo(media.as_uri())])
+
+    log = state / "jellyfix" / "nautilus.log"
+    assert launched == [str(log)]
+    assert log.stat().st_mode & 0o777 == 0o600
