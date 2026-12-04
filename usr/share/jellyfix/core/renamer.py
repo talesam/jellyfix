@@ -2157,8 +2157,10 @@ class Renamer:
 
                     new_path = file_path.parent / new_name
 
-                    # Verifica se destino já existe
-                    if new_path.exists() and new_path != file_path:
+                    if new_path.exists() and new_path != file_path and forced:
+                        # .forced is never deleted: it goes through the normal flow.
+                        updated_subtitle_files.append(file_path)
+                    elif new_path.exists() and new_path != file_path:
                         # Destino existe - marca para deleção
                         self.operations.append(RenameOperation(
                             source=file_path,

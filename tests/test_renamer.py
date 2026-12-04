@@ -550,6 +550,20 @@ def test_foreign_forced_never_deleted(tmp_path, config):
     assert deleted.isdisjoint(forced)
 
 
+def test_mirabel_forced_duplicate_kept(tmp_path, config):
+    root = tmp_path / "Filmes"
+    root.mkdir()
+    (root / "Movie.2000.mkv").write_bytes(b"x")
+    for name in ("Movie.2000.por.sdh.forced.srt", "Movie.2000.pt-BR.hi.forced.srt"):
+        (root / name).write_text(SRT, encoding="utf-8")
+
+    ops = _plan(root)
+
+    assert _destination(ops, root / "Movie.2000.pt-BR.hi.forced.srt") == (
+        root / "Movie (2000)" / "Movie (2000).por.hi.forced.srt"
+    )
+
+
 def test_non_media_kept_when_option_off(tmp_path, config):
     root = tmp_path / "Filmes"
     root.mkdir()
