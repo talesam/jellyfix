@@ -331,3 +331,26 @@ def test_downloaded_subtitle_written_as_its_format(monkeypatch, tmp_path, path, 
 
     assert saved == tmp_path / file_name
     assert saved.read_text(encoding="utf-8") == text
+
+
+@pytest.mark.parametrize("path", ["manual", "hash"])
+def test_existing_sidecar_not_overwritten(monkeypatch, tmp_path, path):
+    """Guards: data loss: a download never replaces the user's subtitle."""
+    monkeypatch.setattr("jellyfix.core.subtitle_manager.get_config", lambda: DummyConfig())
+    downloads = []
+    monkeypatch.setattr(
+        "subliminal.download_subtitles",
+        lambda subtitles, provider_configs: downloads.extend(subtitles),
+    )
+    manager = SubtitleManager()
+    video = tmp_path / "Movie.mkv"
+    video.write_bytes(b"video")
+    sidecar = tmp_path / "Movie.por.srt"
+    sidecar.write_bytes(b"user subtitle")
+
+    saved = _save_downloaded(manager, DownloadedSubtitle(Language("por"), None), video, path)
+
+    assert sidecar.read_bytes() == b"user subtitle"
+    assert downloads == []
+    assert saved in (sidecar, None)
+
