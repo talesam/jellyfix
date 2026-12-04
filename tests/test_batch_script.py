@@ -29,7 +29,7 @@ def test_batch_preserves_shell_metacharacters_in_workdir(tmp_path):
     env["JELLYFIX_ARGS_FILE"] = str(args_file)
 
     result = subprocess.run(
-        [str(SCRIPT), "-n", str(media_dir)],
+        [str(SCRIPT), "-n", "-l", str(tmp_path / "logs"), str(media_dir)],
         env=env,
         text=True,
         stdout=subprocess.PIPE,
