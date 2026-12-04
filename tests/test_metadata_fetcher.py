@@ -192,19 +192,22 @@ def test_unavailable_prompt_uses_gate(stub_fetcher, monkeypatch, unavailable, mo
     assert (metadata.tmdb_id if metadata else None) == expected_id
 
 
-def test_request_failure_retried_next_time(stub_fetcher):
-    reloaded = _movie(604, "The Matrix Reloaded", "2003-05-15")
-    answers = {
-        "The Matrix Reloaded": requests.Timeout("read timed out"),
-        # A shortened query would match this other film.
-        "The Matrix": [_movie(603, "The Matrix", "1999-03-31")],
-    }
-    fetcher = stub_fetcher(movies=answers)
+def test_request_failure_answers_whole_run(stub_fetcher):
+    asked = []
 
-    assert fetcher.search_movie("The Matrix Reloaded") is None
+    def flaky(term):
+        asked.append(term)
+        if len(asked) == 1:
+            raise requests.Timeout("read timed out")
+        return [_show(70523, "Dark", "2017-12-01")]
 
-    answers["The Matrix Reloaded"] = [reloaded]
-    assert fetcher.search_movie("The Matrix Reloaded").tmdb_id == 604
+    fetcher = stub_fetcher()
+    fetcher._tmdb["search"].tv_shows = flaky
+
+    # Every episode of the title lands in one folder, at the cost of one request.
+    assert fetcher.search_tvshow("Dark") is None
+    assert fetcher.search_tvshow("Dark") is None
+    assert asked == ["Dark"]
 
 
 def test_undecodable_file_name_no_match(stub_fetcher):

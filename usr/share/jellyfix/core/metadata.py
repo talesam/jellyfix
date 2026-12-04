@@ -394,7 +394,7 @@ class MetadataFetcher:
             self.logger.debug(f"Using the cached choice for '{clean_title}' ({year})")
             return self._interactive_choices_cache[cache_key]
         if cache_key in self._failed_searches:
-            self.logger.debug(f"TMDB found nothing for '{clean_title}' ({year}) before, skipping")
+            self.logger.debug(f"No TMDB answer for '{clean_title}' ({year}) earlier in this run, skipping")
             return None
 
         try:
@@ -420,7 +420,8 @@ class MetadataFetcher:
             else:
                 result = self._confident_candidate(tmdb, results, media_type, clean_title, year)
         except _TMDB_ERRORS as e:
-            # Nothing is cached, so a later file of this title asks TMDB again.
+            # Remembered for the run only: every file of the title gets one answer and one timeout.
+            self._failed_searches.add(cache_key)
             self.logger.warning(
                 _("TMDB search for '%(title)s' failed: %(error)s") % {'title': _printable(clean_title), 'error': e}
             )
