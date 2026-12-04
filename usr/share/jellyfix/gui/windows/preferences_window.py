@@ -36,7 +36,11 @@ def _show_image_cache_size(image_cache, row, clear_button):
 
 def _on_clear_image_cache(button, image_cache):
     image_cache.clear_all()
-    _show_image_cache_size(image_cache, button.get_ancestor(Adw.ActionRow), button)
+    row = button.get_ancestor(Adw.ActionRow)
+    # The emptied cache disables the button; focus stays in the dialog, where Escape closes it.
+    if button.has_focus():
+        row.grab_focus()
+    _show_image_cache_size(image_cache, row, button)
 
 
 class PreferencesDialog(Adw.PreferencesDialog):
