@@ -408,6 +408,10 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             return
         self._start_scan(directory, present)
 
+    def _show_toast(self, title, timeout=3):
+        """Show a toast whose title is plain text: file names and titles are no markup."""
+        self.toast_overlay.add_toast(Adw.Toast(title=title, use_markup=False, timeout=timeout))
+
     def _report_open_failure(self, heading, body):
         dialog = Adw.AlertDialog(heading=heading, body=body)
         dialog.add_response("ok", _("OK"))
@@ -451,12 +455,9 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         self.logger.success(f"{len(operations)} operations generated")
         self._apply_manual_corrections(operations)
 
-        # Show success toast
-        toast = Adw.Toast(title=ngettext(
+        self._show_toast(ngettext(
             "%d operation ready", "%d operations ready", len(operations)
         ) % len(operations))
-        toast.set_timeout(3)  # 3 seconds
-        self.toast_overlay.add_toast(toast)
 
         # Display operations in list view
         self.operations_list.set_operations(operations)
@@ -1226,10 +1227,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         """Handle subtitle downloaded from manual search"""
         if path:
             self.logger.success(f"Subtitle downloaded: {path.name}")
-            toast = Adw.Toast(title=_("Subtitle downloaded: {}").format(path.name))
-            toast.set_timeout(3)
-            self.toast_overlay.add_toast(toast)
-
+            self._show_toast(_("Subtitle downloaded: {}").format(path.name))
 
     def _replan_video_ops(self, operations, video_source, metadata, renamer):
         """
@@ -1378,11 +1376,9 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         if not new_operations:
             # Caso típico: usuário marcou como série um arquivo sem SxxExx no nome,
             # então não há como montar o nome do episódio.
-            toast = Adw.Toast(
-                title=_("Could not apply \"{}\" to {}").format(metadata.title, video_source.name)
+            self._show_toast(
+                _("Could not apply \"{}\" to {}").format(metadata.title, video_source.name), timeout=4
             )
-            toast.set_timeout(4)
-            self.toast_overlay.add_toast(toast)
             return
 
         # SÉRIE: propaga a escolha para os demais episódios da mesma série.
@@ -1432,6 +1428,4 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
                 "Updated: {title} ({year}) - {count} operations",
                 count,
             ).format(title=metadata.title, year=metadata.year, count=count)
-        toast = Adw.Toast(title=title)
-        toast.set_timeout(3)
-        self.toast_overlay.add_toast(toast)
+        self._show_toast(title)

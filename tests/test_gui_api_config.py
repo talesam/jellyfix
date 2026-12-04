@@ -36,3 +36,13 @@ def test_account_test_leaves_main_loop_free():
         call(button.set_sensitive, True),
         call(dialog._on_opensubtitles_tested, config.opensubtitles_accounts, []),
     ]
+
+
+def test_toast_shows_server_text_as_plain_text():
+    dialog = SimpleNamespace(toast_overlay=Mock())
+
+    APIConfigDialog._toast(dialog, "Login failed: <b>401 & co")
+
+    toast = dialog.toast_overlay.add_toast.call_args.args[0]
+    assert toast.get_use_markup() is False
+    assert toast.get_title() == "Login failed: <b>401 & co"

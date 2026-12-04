@@ -234,3 +234,14 @@ def test_open_is_refused_while_busy(tmp_path):
 
     window._start_scan.assert_not_called()
     window._report_open_failure.assert_called_once()
+
+
+def test_toast_shows_a_file_name_as_plain_text():
+    window = SimpleNamespace(toast_overlay=Mock(), logger=SimpleNamespace(success=Mock()))
+    window._show_toast = lambda *args, **kwargs: JellyfixMainWindow._show_toast(window, *args, **kwargs)
+
+    JellyfixMainWindow._on_manual_subtitle_downloaded(window, Path("/lib/Tom & Jerry <1>.por.srt"))
+
+    toast = window.toast_overlay.add_toast.call_args.args[0]
+    assert toast.get_use_markup() is False
+    assert toast.get_title().endswith("Tom & Jerry <1>.por.srt")

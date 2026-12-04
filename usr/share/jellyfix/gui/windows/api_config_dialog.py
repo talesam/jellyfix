@@ -233,7 +233,7 @@ class APIConfigDialog(Adw.Dialog):
 
     def _toast(self, message: str):
         """Show a toast inside this dialog."""
-        self.toast_overlay.add_toast(Adw.Toast(title=message))
+        self.toast_overlay.add_toast(Adw.Toast(title=message, use_markup=False))
 
     @staticmethod
     def _tmdb_status():
