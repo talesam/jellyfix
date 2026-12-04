@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from urllib.parse import quote
 
 import pytest
+import requests
 
 from jellyfix.core.metadata import MetadataFetcher
 from jellyfix.utils import config as config_module
@@ -183,3 +184,26 @@ def test_unavailable_prompt_uses_gate(stub_fetcher, monkeypatch, unavailable, mo
     metadata = fetcher.search_movie("The Matrix", 1999, interactive=True)
 
     assert (metadata.tmdb_id if metadata else None) == expected_id
+
+
+def test_request_failure_not_cached(stub_fetcher):
+    reloaded = _movie(604, "The Matrix Reloaded", "2003-05-15")
+    answers = {
+        "The Matrix Reloaded": requests.Timeout("read timed out"),
+        # The shortened query a failure used to fall through to.
+        "The Matrix": [_movie(603, "The Matrix", "1999-03-31")],
+    }
+    fetcher = stub_fetcher(movies=answers)
+
+    assert fetcher.search_movie("The Matrix Reloaded") is None
+
+    answers["The Matrix Reloaded"] = [reloaded]
+    assert fetcher.search_movie("The Matrix Reloaded").tmdb_id == 604
+
+
+def test_undecodable_file_name_no_match(stub_fetcher):
+    # A Latin-1 name read as UTF-8 keeps its bytes as lone surrogates.
+    title = b"A\xe7\xe3o Total".decode("utf-8", "surrogateescape")
+    fetcher = stub_fetcher(movies=[_movie(861, "Total Recall", "1990-06-01")])
+
+    assert fetcher.search_movie(title, 1990) is None

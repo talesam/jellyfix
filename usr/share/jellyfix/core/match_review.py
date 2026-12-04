@@ -95,6 +95,7 @@ def record_low_confidence(query_title: str, query_year, candidate: Any, score: f
         review.parent.mkdir(parents=True, exist_ok=True)
         with review.open("a", encoding="utf-8") as fh:
             fh.write(line + "\n")
-    except OSError as e:
-        # The review log is a convenience; a full disk must not stop the run.
+    except (OSError, ValueError) as e:
+        # The review log is a convenience: a full disk, or a title with lone surrogates
+        # that UTF-8 cannot encode, must not stop the run.
         get_logger().debug(f"Could not record the low-confidence match: {e}")

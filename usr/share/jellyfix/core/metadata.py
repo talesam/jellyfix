@@ -51,6 +51,11 @@ def _year_of(date: Optional[str]) -> Optional[int]:
     return int(match.group()) if match else None
 
 
+def _printable(text: str) -> str:
+    """text with any lone surrogate escaped, so a log handler can encode it."""
+    return text.encode("utf-8", "backslashreplace").decode("utf-8")
+
+
 def _metadata_from_result(result: Any, media_type: MediaType) -> Metadata:
     """Metadata of a TMDB search or details result."""
     fields = TMDB_FIELDS[media_type]
@@ -222,23 +227,19 @@ class MetadataFetcher:
             if not cand_id:
                 continue
             checked += 1
-            try:
-                self._rate_limit()
-                alts = tmdb['movie'].alternative_titles(cand_id)
-                # AsObj/dict: a lista fica em 'titles'
-                titles_obj = None
-                if isinstance(alts, dict):
-                    titles_obj = alts.get('titles')
-                else:
-                    titles_obj = getattr(alts, 'titles', None) or alts
-                alt_titles = []
-                for item in (titles_obj or []):
-                    t = item.get('title') if isinstance(item, dict) else getattr(item, 'title', None)
-                    if t:
-                        alt_titles.append(t)
-            except _TMDB_ERRORS as e:
-                self.logger.debug(f"alternative_titles({cand_id}) falhou: {e}")
-                continue
+            self._rate_limit()
+            alts = tmdb['movie'].alternative_titles(cand_id)
+            # AsObj/dict: a lista fica em 'titles'
+            titles_obj = None
+            if isinstance(alts, dict):
+                titles_obj = alts.get('titles')
+            else:
+                titles_obj = getattr(alts, 'titles', None) or alts
+            alt_titles = []
+            for item in (titles_obj or []):
+                t = item.get('title') if isinstance(item, dict) else getattr(item, 'title', None)
+                if t:
+                    alt_titles.append(t)
 
             best_alt_sim = max(
                 (self._title_match_ratio(query_title, t) for t in alt_titles),
@@ -352,16 +353,16 @@ class MetadataFetcher:
         return counts
 
     def _search_with_fallback(self, search: Callable[[str], Any], title: str):
-        """TMDB results for title, dropping trailing words until a search finds any."""
+        """TMDB results for title, dropping trailing words until a search finds any.
+
+        Only an empty answer shortens the title: a request error propagates, since
+        a shorter title would match some other film.
+        """
         words = title.split()
         for count in range(len(words), 0, -1):
             query = ' '.join(words[:count])
-            try:
-                self._rate_limit()
-                results = search(query)
-            except _TMDB_ERRORS as e:
-                self.logger.debug(f"TMDB search for '{query}' failed: {e}")
-                continue
+            self._rate_limit()
+            results = search(query)
             if results and getattr(results, 'total_results', 0) > 0:
                 dropped = len(words) - count
                 if dropped:
@@ -396,27 +397,40 @@ class MetadataFetcher:
             self.logger.debug(f"TMDB found nothing for '{clean_title}' ({year}) before, skipping")
             return None
 
-        if media_type is MediaType.MOVIE:
-            movies = tmdb['search'].movies
-            results = self._search_with_fallback(lambda query: movies(query, year=year or None), clean_title)
-        else:
-            # TV.search is deprecated and builds its own Search, outside the session and its timeout.
-            results = self._search_with_fallback(tmdb['search'].tv_shows, clean_title)
-        if not results:
-            self.logger.debug(f"No TMDB result for '{clean_title}'")
-            self._failed_searches.add(cache_key)
-            return None
+        try:
+            if media_type is MediaType.MOVIE:
+                movies = tmdb['search'].movies
+                results = self._search_with_fallback(lambda query: movies(query, year=year or None), clean_title)
+            else:
+                # TV.search is deprecated and builds its own Search, outside the session and its timeout.
+                results = self._search_with_fallback(tmdb['search'].tv_shows, clean_title)
+            if not results:
+                self.logger.debug(f"No TMDB result for '{clean_title}'")
+                self._failed_searches.add(cache_key)
+                return None
 
-        if interactive and len(results) > 1 and self.config.ask_on_multiple_results:
-            try:
-                result = choose_candidate(results, TMDB_FIELDS[media_type], clean_title, year)
-            except ChoiceUnavailable as e:
-                self.logger.warning(
-                    _("Interactive choice unavailable (%s); keeping only a confident match") % e
-                )
+            if interactive and len(results) > 1 and self.config.ask_on_multiple_results:
+                try:
+                    result = choose_candidate(results, TMDB_FIELDS[media_type], clean_title, year)
+                except ChoiceUnavailable as e:
+                    self.logger.warning(
+                        _("Interactive choice unavailable (%s); keeping only a confident match") % e
+                    )
+                    result = self._confident_candidate(tmdb, results, media_type, clean_title, year)
+            else:
                 result = self._confident_candidate(tmdb, results, media_type, clean_title, year)
-        else:
-            result = self._confident_candidate(tmdb, results, media_type, clean_title, year)
+        except _TMDB_ERRORS as e:
+            # Nothing is cached, so a later file of this title asks TMDB again.
+            self.logger.warning(
+                _("TMDB search for '%(title)s' failed: %(error)s") % {'title': _printable(clean_title), 'error': e}
+            )
+            return None
+        except UnicodeEncodeError:
+            # A file name in another encoding keeps its undecodable bytes as surrogates, which no URL carries.
+            self.logger.warning(
+                _("Skipping the TMDB search for '%s': the file name is not valid UTF-8") % _printable(clean_title)
+            )
+            return None
 
         metadata = _metadata_from_result(result, media_type) if result is not None else None
         self._interactive_choices_cache[cache_key] = metadata
