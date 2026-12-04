@@ -44,13 +44,10 @@ class JellyfixApplication(Adw.Application):
         if not self.window:
             self.window = JellyfixMainWindow(application=self)
         
-        # If we have initial paths, load them
+        self.window.present()
         if self.initial_paths:
             self.window.load_paths(self.initial_paths)
             self.initial_paths = []
-        
-        # Present window
-        self.window.present()
     
     def do_open(self, files, n_files, hint):
         """Handle files/folders passed as arguments"""

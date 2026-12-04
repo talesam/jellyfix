@@ -52,3 +52,54 @@ def test_correction_replaces_only_its_files(tmp_path):
     }
     assert alien_folders == {"Alien (1979) [tmdbid-348]"}
     assert heat_nfo in operations
+
+
+def test_rescan_keeps_manual_choice(tmp_path):
+    (tmp_path / "Alien.1979.720p.mkv").write_bytes(b"video")
+    fetcher = Mock()
+    fetcher.search_movie.return_value = ALIENS
+    window = SimpleNamespace(
+        logger=Mock(),
+        _manual_metadata={tmp_path / "Alien.1979.720p.mkv": ALIEN},
+        operations_handler=SimpleNamespace(current_directory=tmp_path, metadata_fetcher=fetcher),
+    )
+    window._replan_video_ops = lambda *args: JellyfixMainWindow._replan_video_ops(window, *args)
+    operations = Renamer(metadata_fetcher=fetcher).plan_operations(tmp_path)
+
+    JellyfixMainWindow._apply_manual_corrections(window, operations)
+
+    assert [op.destination.parent.name for op in operations] == ["Alien (1979) [tmdbid-348]"]
+
+
+def _opening_window():
+    return SimpleNamespace(_start_scan=Mock(), toast_overlay=Mock())
+
+
+def test_open_paths_scans_common_folder(tmp_path):
+    first = tmp_path / "Movies" / "Alien"
+    second = tmp_path / "Movies" / "Heat.1995.mkv"
+    first.mkdir(parents=True)
+    second.write_bytes(b"video")
+    window = _opening_window()
+
+    JellyfixMainWindow.load_paths(window, [first, second, tmp_path / "gone.mkv"])
+
+    window._start_scan.assert_called_once_with(tmp_path / "Movies", [first, second])
+    window.toast_overlay.add_toast.assert_called_once()
+
+
+def test_open_paths_refuses_missing_only(tmp_path):
+    window = _opening_window()
+
+    JellyfixMainWindow.load_paths(window, [tmp_path / "gone"])
+
+    window._start_scan.assert_not_called()
+    window.toast_overlay.add_toast.assert_called_once()
+
+
+def test_open_paths_scans_one_folder_whole(tmp_path):
+    window = _opening_window()
+
+    JellyfixMainWindow.load_paths(window, [tmp_path])
+
+    window._start_scan.assert_called_once_with(tmp_path)

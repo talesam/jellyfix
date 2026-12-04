@@ -17,9 +17,12 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Gtk, Adw, Gdk, GLib
-from pathlib import Path
 from datetime import datetime
+from gettext import ngettext
+from pathlib import Path
+
+from gi.repository import Gtk, Adw, Gdk, GLib
+
 from ...utils.i18n import _
 from ...utils.config_manager import ConfigManager
 
@@ -31,19 +34,18 @@ def _markup_escape(value) -> str:
 class DashboardView(Gtk.Box):
     """Dashboard view widget with Welcome Screen"""
 
-    def __init__(self, on_scan_clicked=None, on_process_clicked=None):
+    def __init__(self, on_add_library, on_open_paths):
         """
         Initialize dashboard.
 
         Args:
-            on_scan_clicked: Callback for scan action (receives directory path)
-            on_process_clicked: Callback for process action
+            on_add_library: Called with no argument to choose a folder
+            on_open_paths: Called with the list of Paths a drop or a recent library opens
         """
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
 
-        # Store callbacks
-        self.on_scan_clicked = on_scan_clicked
-        self.on_process_clicked = on_process_clicked
+        self.on_add_library = on_add_library
+        self.on_open_paths = on_open_paths
         self.config_manager = ConfigManager()
 
         # Set expansion
@@ -198,20 +200,22 @@ class DashboardView(Gtk.Box):
     def _format_time_ago(self, timestamp_str: str) -> str:
         """Format timestamp as time ago string"""
         try:
-            timestamp = datetime.fromisoformat(timestamp_str)
-            now = datetime.now()
-            diff = now - timestamp
-
-            if diff.days > 7:
-                return f"{diff.days // 7} " + _("weeks ago")
-            elif diff.days > 0:
-                return f"{diff.days} " + _("days ago")
-            elif diff.seconds > 3600:
-                return f"{diff.seconds // 3600} " + _("hours ago")
-            else:
-                return _("Just now")
-        except Exception:
+            diff = datetime.now() - datetime.fromisoformat(timestamp_str)
+        except (TypeError, ValueError):
             return ""
+
+        if diff.days >= 7:
+            weeks = diff.days // 7
+            return ngettext("%d week ago", "%d weeks ago", weeks) % weeks
+        if diff.days >= 1:
+            return ngettext("%d day ago", "%d days ago", diff.days) % diff.days
+        if diff.seconds >= 3600:
+            hours = diff.seconds // 3600
+            return ngettext("%d hour ago", "%d hours ago", hours) % hours
+        if diff.seconds >= 60:
+            minutes = diff.seconds // 60
+            return ngettext("%d minute ago", "%d minutes ago", minutes) % minutes
+        return _("Just now")
 
     def _setup_drag_drop(self):
         """Setup drag and drop for folder"""
@@ -233,90 +237,22 @@ class DashboardView(Gtk.Box):
         self.drop_zone.remove_css_class("drop-active")
 
     def _on_drop(self, drop_target, value, x, y):
-        """Handle folder drop - supports multiple folders and files"""
+        """Open the dropped files and folders; items without a local path are skipped."""
         self.drop_zone.remove_css_class("drop-active")
 
-        if isinstance(value, Gdk.FileList):
-            # Get all files from the list
-            files = list(value.get_files())
-            paths = []
-
-            # Collect all paths (both files and directories)
-            for file in files:
-                if file:
-                    path = Path(file.get_path())
-                    paths.append(path)
-
-            if not paths:
-                return False
-
-            if len(paths) == 1:
-                # Single item
-                path = paths[0]
-                if path.is_dir():
-                    # Single directory - scan it directly
-                    self._start_scan(path, selected_paths=[path])
-                else:
-                    # Single file - scan its parent directory but select only this file
-                    self._start_scan(path.parent, selected_paths=[path])
-                return True
-            else:
-                # Multiple items - find common parent directory
-                # Get parent of each path (if it's a file, already the parent; if dir, get parent)
-                parents = []
-                for path in paths:
-                    if path.is_dir():
-                        # For directories, we want the parent that contains them
-                        parents.append(path.parent)
-                    else:
-                        # For files, use their parent directory
-                        parents.append(path.parent)
-                
-                # Find most common parent
-                # Check if all parents are the same
-                if len(set(parents)) == 1:
-                    # All items are in the same directory - scan that directory
-                    self._start_scan(parents[0], selected_paths=paths)
-                else:
-                    # Items are in different directories
-                    # Find the common ancestor
-                    common_parent = parents[0]
-                    for parent in parents[1:]:
-                        # Find common ancestor
-                        while common_parent not in parent.parents and common_parent != parent:
-                            common_parent = common_parent.parent
-                            if common_parent == Path('/'):
-                                # Reached root, scan first item's parent
-                                self._start_scan(parents[0], selected_paths=paths)
-                                return True
-                    self._start_scan(common_parent, selected_paths=paths)
-                return True
-
-        return False
+        paths = [Path(file.get_path()) for file in value.get_files() if file.get_path()]
+        if not paths:
+            return False
+        self.on_open_paths(paths)
+        return True
 
     def _on_add_library_clicked(self, button):
         """Handle add library button click"""
-        if self.on_scan_clicked:
-            self.on_scan_clicked(button)
+        self.on_add_library()
 
     def _on_recent_library_clicked(self, row):
         """Handle recent library click"""
-        path = Path(row.library_path)
-        if path.exists() and path.is_dir():
-            self._start_scan(path)
-
-    def _start_scan(self, directory: Path, selected_paths=None):
-        """Start scanning a directory"""
-        # Add to recent libraries
-        self.config_manager.add_recent_library(str(directory))
-
-        # Trigger scan callback - we need to simulate the scan flow
-        # The main_window will handle this through operations_handler
-        if self.on_scan_clicked:
-            # Create a fake event and pass directory info
-            self.selected_directory = directory
-            self.selected_paths = selected_paths
-            self.on_scan_clicked(self)
+        self.on_open_paths([Path(row.library_path)])
 
     def refresh_recent_libraries(self):
         """Refresh the recent libraries list"""

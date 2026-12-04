@@ -80,6 +80,11 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         self._success_timeout_id = None
         # Contador de buscas de poster: descarta resultados de seleções antigas
         self._poster_generation = 0
+        # The library's selection and manual TMDB choices (video Path -> Metadata)
+        # last until another library is opened, so a rescan keeps both.
+        self.selected_folders = []
+        self.selected_files = []
+        self._manual_metadata = {}
 
         # Window properties
         self.set_title(_("Jellyfix"))
@@ -242,8 +247,8 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         self.content_stack.set_hexpand(True)
 
         self.dashboard = DashboardView(
-            on_scan_clicked=self.on_scan_library,
-            on_process_clicked=self.on_process_files,
+            on_add_library=self.on_scan_library,
+            on_open_paths=self.load_paths,
         )
         self.content_stack.add_named(self.dashboard, "welcome")
 
@@ -315,75 +320,40 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
 
         return menu
 
-    def on_scan_library(self, widget=None):
+    def on_scan_library(self):
+        """Choose a folder and plan it."""
+        self.operations_handler.select_directory(callback=self._start_scan)
+
+    def _start_scan(self, directory, selection=()):
         """
-        Handle scan library request.
+        Plan a library from scratch: manual corrections of the previous one are dropped.
 
         Args:
-            widget: Widget that triggered the action (may contain selected_directory)
-        """
-        self.logger.info("Scan library requested")
-
-        # Check if directory was pre-selected (from dashboard drag-drop or recent)
-        if widget and hasattr(widget, 'selected_directory'):
-            directory = widget.selected_directory
-            
-            # Check for selected paths (specific files/folders from drag-drop)
-            if hasattr(widget, 'selected_paths') and widget.selected_paths:
-                files = [p for p in widget.selected_paths if p.is_file()]
-                folders = [p for p in widget.selected_paths if p.is_dir()]
-                
-                if files:
-                    self.selected_files = files
-                    self.logger.info(f"Selected specific files: {[f.name for f in files]}")
-                
-                if folders:
-                    self.selected_folders = folders
-                    self.logger.info(f"Selected specific folders: {[f.name for f in folders]}")
-            
-            self.logger.info(f"Using pre-selected directory: {directory}")
-            self._start_scan(directory)
-            return
-
-        # Open directory chooser
-        def on_directory_selected(directory):
-            """Callback when directory is selected"""
-            self._start_scan(directory)
-
-        self.operations_handler.select_directory(callback=on_directory_selected)
-
-    def _start_scan(self, directory):
-        """
-        Start scanning a directory.
-
-        Args:
-            directory: Path to directory to scan
+            directory: Folder to scan
+            selection: Files and folders below it to limit the plan to; empty plans it all
         """
         from ...utils.config_manager import ConfigManager
 
-        # Ensure directory is a Path object
-        if not isinstance(directory, Path):
-            directory = Path(directory)
+        directory = Path(directory)
+        self.selected_folders = [p for p in selection if p.is_dir()]
+        self.selected_files = [p for p in selection if p.is_file()]
+        self._manual_metadata = {}
 
-        self.logger.info(f"Directory selected: {directory}")
+        ConfigManager().add_recent_library(str(directory))
+        self.dashboard.refresh_recent_libraries()
+        self._scan(directory)
 
-        # Update operations handler current directory
+    def _rescan(self):
+        """Plan the current directory again, keeping the selection and manual corrections."""
+        self._scan(self.operations_handler.current_directory)
+
+    def _scan(self, directory):
+        self.logger.info(f"Scanning: {directory}")
         self.operations_handler.current_directory = directory
-
-        # Add to recent libraries
-        config_manager = ConfigManager()
-        config_manager.add_recent_library(str(directory))
-
-        # Refresh dashboard recent libraries
-        if hasattr(self.dashboard, 'refresh_recent_libraries'):
-            self.dashboard.refresh_recent_libraries()
-
         self.show_loading(
             _("Loading library…"),
             _("Scanning files…"),
         )
-
-        # Scan directory
         self.operations_handler.scan_directory(
             directory=directory,
             complete_callback=self.on_scan_complete
@@ -391,71 +361,36 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
 
     def load_paths(self, paths):
         """
-        Load paths passed from command line (via file manager extension).
+        Plan the given files and folders (command line, file manager, drop or recent library).
+
+        One folder is planned whole; anything else plans the folder that holds
+        every item, limited to them.
 
         Args:
             paths: List of file/folder paths to process
         """
-
-        if not paths:
-            self.logger.warning("load_paths called with empty paths")
+        path_objects = [Path(p) for p in paths]
+        missing = [p for p in path_objects if not p.exists()]
+        present = [p for p in path_objects if p.exists()]
+        if missing:
+            self.toast_overlay.add_toast(Adw.Toast(
+                title=_("Not found: %s") % ", ".join(p.name or str(p) for p in missing)
+            ))
+        if not present:
             return
 
-        self.logger.info(f"Loading {len(paths)} path(s) from command line")
-        for p in paths:
-            self.logger.debug(f"  Path: {p}")
+        if len(present) == 1 and present[0].is_dir():
+            self._start_scan(present[0])
+            return
 
-        # Convert all paths to Path objects
-        path_objects = [Path(p) for p in paths]
-
-        # Check if we have folders selected
-        folders = [p for p in path_objects if p.is_dir()]
-        files = [p for p in path_objects if p.is_file()]
-
-        self.logger.debug(f"Found {len(folders)} folders and {len(files)} files")
-
-        # Store selected items for filtering later
-        self.selected_folders = []
-        self.selected_files = []
-
-        if folders:
-            # If folders are selected, use the first folder as the directory to scan
-            # This is the most common case when right-clicking on a folder
-            self.logger.debug(f"Folders: {[str(f) for f in folders]}")
-            if len(folders) == 1:
-                directory = folders[0]  # Scan THIS folder, not its parent
-                self.logger.info(f"Single folder selected, scanning: {directory}")
-                # No filtering needed for single folder
-            else:
-                # Multiple folders - scan parent but filter to selected folders only
-                try:
-                    directory = Path(os.path.commonpath([str(f) for f in folders]))
-                except ValueError:
-                    directory = folders[0].parent
-                self.logger.info(f"Multiple folders selected, scanning parent: {directory}")
-                self.logger.info(f"Will filter to only these folders: {[str(f) for f in folders]}")
-                # Store selected folders for filtering
-                self.selected_folders = folders
-        else:
-            # Only files selected - use their common parent
-            parent_dirs = set(p.parent for p in files)
-            if len(parent_dirs) == 1:
-                directory = parent_dirs.pop()
-            else:
-                try:
-                    directory = Path(os.path.commonpath([str(d) for d in parent_dirs]))
-                except ValueError:
-                    directory = files[0].parent
-            self.logger.info(f"Files selected, using parent: {directory}")
-            self.logger.info(f"Will filter to only these files: {[f.name for f in files]}")
-            # Store selected files for filtering
-            self.selected_files = files
-
-        self.logger.info(f"Will scan directory: {directory}")
-
-        # Start scan after a short delay to ensure UI is ready
-        from gi.repository import GLib
-        GLib.timeout_add(100, lambda: self._start_scan(directory) or False)
+        directory = Path(os.path.commonpath([p if p.is_dir() else p.parent for p in present]))
+        if directory.parent == directory:
+            # Scanning the filesystem root to reach items on separate trees is never meant.
+            self.toast_overlay.add_toast(Adw.Toast(
+                title=_("The selected items share no folder; open them separately")
+            ))
+            return
+        self._start_scan(directory, present)
 
     def on_scan_complete(self, files):
         """
@@ -464,21 +399,8 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         Args:
             files: ScanResult from scan
         """
-        # Apply folder/file filtering if selected
-        has_folders = hasattr(self, 'selected_folders') and self.selected_folders
-        has_files = hasattr(self, 'selected_files') and self.selected_files
-        
-        if has_folders or has_files:
-            self.logger.info("Filtering scan results...")
+        if self.selected_folders or self.selected_files:
             files = self._filter_scan_result(files)
-            
-            # Clear filters
-            if hasattr(self, 'selected_folders'):
-                self.selected_folders = []
-            if hasattr(self, 'selected_files'):
-                self.selected_files = []
-        else:
-            self.logger.debug("No filtering - processing all files from scan")
 
         # Get file counts from ScanResult
         total_files = files.total_files if hasattr(files, 'total_files') else len(files)
@@ -506,6 +428,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         self.hide_loading()
 
         self.logger.success(f"{len(operations)} operations generated")
+        self._apply_manual_corrections(operations)
 
         # Show success toast
         toast = Adw.Toast(title=_("{} operations ready").format(len(operations)))
@@ -517,6 +440,17 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
 
         # Switch to operations view
         self.content_stack.set_visible_child_name("operations")
+
+    def _apply_manual_corrections(self, operations):
+        """Re-apply this library's manual TMDB choices to a fresh plan."""
+        if not self._manual_metadata:
+            return
+        from ...core.renamer import Renamer
+
+        renamer = Renamer(metadata_fetcher=self.operations_handler.metadata_fetcher)
+        for video, metadata in self._manual_metadata.items():
+            self._replan_video_ops(operations, video, metadata, renamer)
+        self.operations_handler.operations = operations
 
     def _filter_scan_result(self, scan_result):
         """
@@ -531,8 +465,8 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         """
         from ...core.scanner import ScanResult
         
-        selected_folders = getattr(self, 'selected_folders', []) or []
-        selected_files = getattr(self, 'selected_files', []) or []
+        selected_folders = self.selected_folders
+        selected_files = self.selected_files
         
         # Convert selected files to resolved paths for robust comparison
         # Also create a set of selected file stems (names without extension) 
@@ -661,30 +595,6 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             complete_callback=self.on_execution_complete
         )
 
-    def on_process_files(self, widget=None):
-        """
-        Handle process files button click.
-
-        Args:
-            widget: Widget that triggered the action
-        """
-        self.logger.info("Process files requested")
-
-        # Check if we have operations
-        if not self.operations_handler.operations:
-            self.logger.warning("No operations to process. Scan library first.")
-            return
-
-        # Em simulação segue direto, sem confirmação: nada é tocado.
-        if self.operations_handler.config.dry_run:
-            self.logger.info("Simulating operations (dry-run)")
-            self.operations_handler.execute_operations(
-                complete_callback=self.on_execution_complete
-            )
-            return
-
-        self._show_operation_confirmation(self.operations_handler.operations)
-
     def on_execution_complete(self, operations, dry_run=False, stats=None):
         """
         Handle execution completion.
@@ -730,10 +640,6 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         self._reset_to_welcome()
         self.show_success(len(operations))
 
-    def _rescan(self):
-        """Plan the current directory again from what is on disk now."""
-        self._start_scan(self.operations_handler.current_directory)
-
     def _reset_to_welcome(self):
         """Volta a janela ao estado inicial depois de organizar.
 
@@ -775,6 +681,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         # Limpa filtros de seleção de pastas/arquivos do scan anterior
         self.selected_folders = []
         self.selected_files = []
+        self._manual_metadata = {}
 
         # Atualiza recentes e volta para a tela inicial
         try:
@@ -1525,15 +1432,20 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
 
         # SÉRIE: propaga a escolha para os demais episódios da mesma série.
         # Sem isso o usuário tinha que abrir o SearchDialog episódio por episódio.
-        episodes_updated = 0
+        updated_siblings = []
         if metadata.media_type == "tvshow":
             for sibling in self._find_same_series_videos(operations, video_source):
                 if self._replan_video_ops(operations, sibling, metadata, renamer):
-                    episodes_updated += 1
-            if episodes_updated:
-                self.logger.info(
-                    f"Série: metadata aplicado também a {episodes_updated} outro(s) episódio(s)"
-                )
+                    updated_siblings.append(sibling)
+        episodes_updated = len(updated_siblings)
+        if episodes_updated:
+            self.logger.info(
+                f"Série: metadata aplicado também a {episodes_updated} outro(s) episódio(s)"
+            )
+
+        self._manual_metadata[video_source] = metadata
+        for sibling in updated_siblings:
+            self._manual_metadata[sibling] = metadata
 
         # Update the operations handler
         self.operations_handler.operations = operations
