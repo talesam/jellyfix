@@ -11,12 +11,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "usr" / "share")
 from jellyfix.core.subtitle_manager import SubtitleManager, _patch_opensubtitlescom_languages
 
 
-@pytest.fixture(autouse=True)
-def private_subtitle_cache(monkeypatch, tmp_path):
-    """Keep subliminal's session cache and account marker out of the real home."""
-    monkeypatch.setattr("jellyfix.core.subtitle_manager._cache_dir", lambda: tmp_path / "cache")
-
-
 class DummyConfig:
     kept_languages = ["por", "eng"]
     subtitle_providers = ["opensubtitlescom"]
