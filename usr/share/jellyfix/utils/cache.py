@@ -65,16 +65,18 @@ class CacheManager:
         self._cleanup_expired()
 
     def _load_index(self):
-        """Load cache index from JSON file"""
-        if self.index_file.exists():
-            try:
-                with open(self.index_file, 'r', encoding='utf-8') as f:
-                    self.index = json.load(f)
-            except (json.JSONDecodeError, OSError) as e:
-                _log.warning("Cache index %s unreadable (%s) — starting fresh", self.index_file, e)
-                self.index = {}
-        else:
-            self.index = {}
+        """Load the index; one that cannot be read or parsed starts the cache fresh."""
+        try:
+            with open(self.index_file, 'r', encoding='utf-8') as f:
+                index = json.load(f)
+            if not isinstance(index, dict):
+                raise ValueError(f"top level is {type(index).__name__}, not an object")
+        except FileNotFoundError:
+            index = {}
+        except (ValueError, OSError) as e:
+            _log.warning("Cache index %s unreadable (%s) — starting fresh", self.index_file, e)
+            index = {}
+        self.index = {key: entry for key, entry in index.items() if isinstance(entry, dict)}
 
     def _save_index(self):
         """Atomically replace the index file; the caller holds ``_lock``."""
@@ -118,10 +120,9 @@ class CacheManager:
         Args:
             key: Cache key to remove
         """
-        if key in self.index:
-            file_path = Path(self.index[key]['path'])
-            file_path.unlink(missing_ok=True)
-            del self.index[key]
+        entry = self.index.pop(key, None)
+        if entry and entry.get('path'):
+            Path(entry['path']).unlink(missing_ok=True)
 
     def _generate_filename(self, key: str, ext: str = 'dat') -> str:
         """
