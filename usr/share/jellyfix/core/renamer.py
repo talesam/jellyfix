@@ -153,6 +153,32 @@ def map_to_tmdb_episode(season: int, ep_start: int, ep_end: int,
     return start[0], start[1], end[1]
 
 
+def video_companions(video_path: Path) -> List[Path]:
+    """Files beside a video that carry its name: subtitles, .nfo and images.
+
+    A subtitle belongs to the video its parse_subtitle_name base names exactly,
+    else to the one its normalized base matches, unless another video there
+    has that exact name.
+    """
+    video_stem = video_path.stem
+    video_normalized = normalize_spaces(video_stem)
+    siblings = [path for path in video_path.parent.iterdir() if path.is_file() and path != video_path]
+    other_video_stems = {path.stem for path in siblings if is_video_file(path)}
+    companions = []
+    for file_path in siblings:
+        file_stem = file_path.stem
+        if is_subtitle_file(file_path):
+            base = parse_subtitle_name(file_stem)['base_name']
+            if base == video_stem or (
+                base not in other_video_stems and normalize_spaces(base) == video_normalized
+            ):
+                companions.append(file_path)
+        elif file_path.suffix.lower() in ('.nfo', '.jpg', '.png', '.jpeg'):
+            if file_stem == video_stem or normalize_spaces(file_stem) == video_normalized:
+                companions.append(file_path)
+    return companions
+
+
 @dataclass
 class RenameOperation:
     """Representa uma operação de renomeação"""
@@ -403,40 +429,9 @@ class Renamer:
         if not new_video_op:
             return []
 
-        # Encontra todos os arquivos relacionados ao vídeo original
         video_stem_original = video_path.stem
         video_normalized = normalize_spaces(video_stem_original)
-        related_files = []
-        other_video_stems = {
-            path.stem for path in video_path.parent.iterdir()
-            if path.is_file() and is_video_file(path) and path != video_path
-        }
-
-        # Busca legendas, NFO, e outros arquivos relacionados no mesmo diretório
-        for file_path in video_path.parent.iterdir():
-            if not file_path.is_file():
-                continue
-            if file_path == video_path:
-                continue
-
-            # Verifica se o arquivo está relacionado ao vídeo (mesmo base name)
-            file_stem = file_path.stem
-
-            # Para legendas, remove idioma e flags antes de comparar
-            if is_subtitle_file(file_path):
-                file_base = parse_subtitle_name(file_stem)['base_name']
-
-                # Exact matches to another version take priority over normalized titles.
-                if file_base == video_stem_original or (
-                    file_base not in other_video_stems
-                    and normalize_spaces(file_base) == video_normalized
-                ):
-                    related_files.append(file_path)
-
-            # Para NFO e outros, compara nome completo
-            elif file_path.suffix.lower() in ['.nfo', '.jpg', '.png', '.jpeg']:
-                if normalize_spaces(file_stem) == video_normalized or file_stem == video_stem_original:
-                    related_files.append(file_path)
+        related_files = video_companions(video_path)
 
         # The folder's other files (backdrop.jpg, folder.jpg, movie.nfo) follow
         # the video only out of its own folder: a folder that keeps other

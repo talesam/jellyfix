@@ -1397,51 +1397,16 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             Lista das novas operações (vazia se o vídeo não foi encontrado
             ou o re-planejamento falhou).
         """
-        import re
+        from ...core.renamer import video_companions
+        from ...utils.helpers import is_video_file
 
-        from ...utils.helpers import is_subtitle_file, is_video_file, normalize_spaces
-
-        video_stem_original = video_source.stem
-        video_normalized = normalize_spaces(video_stem_original)
-
-        # Find indices of all operations related to this video
-        related_indices = []
-        video_index = None
-
-        for i, op in enumerate(operations):
-            if op.source == video_source:
-                # This is the video itself
-                video_index = i
-                related_indices.append(i)
-            else:
-                # Check if this operation is related to the video
-                file_stem = op.source.stem
-
-                # For subtitles, remove language code before comparing
-                if is_subtitle_file(op.source):
-                    base_match = re.match(r'(.+?)\.([a-z]{2,3}\d?)(\.forced)?$', file_stem, re.IGNORECASE)
-                    if base_match:
-                        file_base = base_match.group(1)
-                    else:
-                        file_base = file_stem
-
-                    if normalize_spaces(file_base) == video_normalized or file_base == video_stem_original:
-                        related_indices.append(i)
-
-                # For NFO and image files, compare full stem
-                elif op.source.suffix.lower() in ['.nfo', '.jpg', '.png', '.jpeg']:
-                    if normalize_spaces(file_stem) == video_normalized or file_stem == video_stem_original:
-                        related_indices.append(i)
-
-                # Convention files in the same folder (backdrop.jpg, folder.jpg, etc.)
-                # that don't match video stem — they're handled by replan_for_video_with_metadata
-                if op.source.parent == video_source.parent and i not in related_indices:
-                    if not is_video_file(op.source) and not is_subtitle_file(op.source):
-                        related_indices.append(i)
-
+        video_index = next(
+            (i for i, op in enumerate(operations) if op.source == video_source), None
+        )
         if video_index is None:
             self.logger.warning(f"Video operation not found in list: {video_source.name}")
             return []
+        old_folder = operations[video_index].destination.parent
 
         # Re-plan operations for this video with the new metadata
         # This will respect ALL config settings (remove_foreign_subs, organize_folders, etc.)
@@ -1454,6 +1419,34 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         if not new_operations:
             self.logger.warning(f"Failed to re-plan operations for {video_source.name}")
             return []
+
+        # The old plan's operations to replace: the video, the files carrying
+        # its name, whatever the new plan plans again, and the folder's other
+        # files the old plan sent into the video's old folder. A file starting
+        # with another video's name belongs to that video.
+        folder = video_source.parent
+        replaced = {video_source, *video_companions(video_source)}
+        replaced.update(op.source for op in new_operations)
+        other_stems = [
+            path.stem for path in folder.iterdir()
+            if path != video_source and is_video_file(path)
+        ]
+
+        def followed_old_video(op):
+            return (
+                old_folder != folder
+                and op.source.parent == folder
+                and op.operation_type != 'delete'
+                and (op.destination.parent == old_folder or old_folder in op.destination.parents)
+                and not is_video_file(op.source)
+                and not is_subtitle_file(op.source)
+                and not any(op.source.name.startswith(stem) for stem in other_stems)
+            )
+
+        related_indices = [
+            i for i, op in enumerate(operations)
+            if op.source in replaced or followed_old_video(op)
+        ]
 
         # Remove old related operations (in reverse order to maintain indices)
         for i in sorted(related_indices, reverse=True):
