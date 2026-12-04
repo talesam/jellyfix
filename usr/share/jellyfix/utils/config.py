@@ -204,35 +204,41 @@ class Config:
             if saved_value is not None:
                 setattr(self, key, saved_value)
 
-        saved_accounts = config_mgr.get_opensubtitles_accounts()
-        if saved_accounts and not self.opensubtitles_accounts:
-            self.opensubtitles_accounts = saved_accounts
-
         if not self.opensubtitles_apikey:
             self.opensubtitles_apikey = (
                 os.getenv("OPENSUBTITLES_APIKEY")
                 or config_mgr.get('opensubtitles_apikey')
                 or ""
             )
+        self.load_opensubtitles_accounts(config_mgr)
 
-        # An account from the environment goes first, replacing the saved one
-        # with the same username.
+    def load_opensubtitles_accounts(self, config_mgr=None):
+        """Rebuild the account list from the environment and the saved file.
+
+        The account from the environment goes first, replacing a saved one with
+        the same username. Called again after every account edit, so that the
+        environment's account survives changes to the saved list.
+        """
+        if config_mgr is None:
+            from .config_manager import ConfigManager
+            config_mgr = ConfigManager()
+        accounts = config_mgr.get_opensubtitles_accounts()
+
         env_username = os.getenv("OPENSUBTITLES_USERNAME", "").strip()
         env_password = os.getenv("OPENSUBTITLES_PASSWORD", "")
         if env_username and env_password:
             env_account = {'username': env_username, 'password': env_password}
             if self.opensubtitles_apikey:
                 env_account['apikey'] = self.opensubtitles_apikey
-            self.opensubtitles_accounts = [env_account] + [
-                account for account in self.opensubtitles_accounts
-                if isinstance(account, dict)
-                and str(account.get('username', '')).casefold() != env_username.casefold()
+            accounts = [env_account] + [
+                account for account in accounts
+                if account['username'].casefold() != env_username.casefold()
             ]
 
-        if self.opensubtitles_accounts:
-            primary = self.opensubtitles_accounts[0]
-            self.opensubtitles_username = str(primary.get('username') or '')
-            self.opensubtitles_password = str(primary.get('password') or '')
+        self.opensubtitles_accounts = accounts
+        primary = accounts[0] if accounts else {}
+        self.opensubtitles_username = primary.get('username', '')
+        self.opensubtitles_password = primary.get('password', '')
 
 
 # Configuração global (singleton pattern)

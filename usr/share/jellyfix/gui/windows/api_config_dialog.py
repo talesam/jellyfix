@@ -89,8 +89,7 @@ class APIConfigDialog(Adw.Window):
                          "download subtitles (searching works without it)")
         )
 
-        os_accounts = self.config_manager.get_opensubtitles_accounts()
-        os_status = self._opensubtitles_status(os_accounts)
+        os_status = self._opensubtitles_status(get_config().opensubtitles_accounts)
         self.os_status_row = Adw.ActionRow(
             title=_("Accounts"),
             subtitle=os_status
@@ -330,15 +329,10 @@ class APIConfigDialog(Adw.Window):
                 password = pass_entry.get_text()
                 if username and password:
                     self.config_manager.set_opensubtitles_credentials(username, password)
-
-                    # Update the in-memory config singleton
                     config = get_config()
-                    accounts = self.config_manager.get_opensubtitles_accounts()
-                    config.opensubtitles_accounts = accounts
-                    config.opensubtitles_username = accounts[0]['username']
-                    config.opensubtitles_password = accounts[0]['password']
-
-                    self.os_status_row.set_subtitle(self._opensubtitles_status(accounts))
+                    config.load_opensubtitles_accounts(self.config_manager)
+                    self.os_status_row.set_subtitle(
+                        self._opensubtitles_status(config.opensubtitles_accounts))
                     self._toast(_("OpenSubtitles account saved"))
                 else:
                     self._toast(_("Username and password are both required"))
@@ -361,14 +355,15 @@ class APIConfigDialog(Adw.Window):
         def on_response(dialog, response):
             if response == "remove":
                 self.config_manager.remove_opensubtitles_credentials()
-
                 config = get_config()
-                config.opensubtitles_accounts = []
-                config.opensubtitles_username = ""
-                config.opensubtitles_password = ""
-
-                self.os_status_row.set_subtitle(_("✗ Not configured"))
-                self._toast(_("OpenSubtitles accounts removed"))
+                config.load_opensubtitles_accounts(self.config_manager)
+                self.os_status_row.set_subtitle(
+                    self._opensubtitles_status(config.opensubtitles_accounts))
+                if config.opensubtitles_accounts:
+                    self._toast(_("Saved accounts removed; the account from the "
+                                  "environment stays in use"))
+                else:
+                    self._toast(_("OpenSubtitles accounts removed"))
 
         dialog.connect("response", on_response)
         dialog.present()
@@ -379,7 +374,7 @@ class APIConfigDialog(Adw.Window):
 
     def _on_test_opensubtitles(self, button):
         """Log in to every opensubtitles.com account to verify it."""
-        accounts = self.config_manager.get_opensubtitles_accounts()
+        accounts = get_config().opensubtitles_accounts
         if not accounts:
             self._toast(_("Add an account first"))
             return

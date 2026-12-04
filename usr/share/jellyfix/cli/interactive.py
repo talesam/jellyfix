@@ -637,7 +637,7 @@ class InteractiveCLI:
             tmdb_key = self.config_manager.get_tmdb_api_key()
             tmdb_status = "[green]✓ " + _("Configured") + "[/green]" if tmdb_key else "[red]✗ " + _("Not configured") + "[/red]"
 
-            os_accounts = self.config_manager.get_opensubtitles_accounts()
+            os_accounts = self.config.opensubtitles_accounts
             os_users = ", ".join(account['username'] for account in os_accounts)
             os_status = ("[green]✓ " + _("Configured") + f" ({escape(os_users)})[/green]"
                          if os_accounts else "[red]✗ " + _("Not configured") + "[/red]")
@@ -680,10 +680,12 @@ class InteractiveCLI:
                 ).ask()
                 if confirm:
                     self.config_manager.remove_opensubtitles_credentials()
-                    self.config.opensubtitles_accounts = []
-                    self.config.opensubtitles_username = ""
-                    self.config.opensubtitles_password = ""
-                    show_success(_("OpenSubtitles accounts removed"))
+                    self.config.load_opensubtitles_accounts(self.config_manager)
+                    if self.config.opensubtitles_accounts:
+                        show_success(_("Saved accounts removed; the account from the "
+                                       "environment stays in use"))
+                    else:
+                        show_success(_("OpenSubtitles accounts removed"))
                 else:
                     show_warning(_("Operation cancelled"))
                 questionary.press_any_key_to_continue().ask()
@@ -755,10 +757,7 @@ class InteractiveCLI:
         username = username.strip()
         if username and password:
             self.config_manager.set_opensubtitles_credentials(username, password)
-            accounts = self.config_manager.get_opensubtitles_accounts()
-            self.config.opensubtitles_accounts = accounts
-            self.config.opensubtitles_username = accounts[0]['username']
-            self.config.opensubtitles_password = accounts[0]['password']
+            self.config.load_opensubtitles_accounts(self.config_manager)
             show_success(_("OpenSubtitles account saved"))
         else:
             show_warning(_("Username and password are both required"))
@@ -771,7 +770,7 @@ class InteractiveCLI:
         show_banner()
         console.print("\n[bold cyan]🔌 " + _("Testing OpenSubtitles accounts...") + "[/bold cyan]\n")
 
-        accounts = self.config_manager.get_opensubtitles_accounts()
+        accounts = self.config.opensubtitles_accounts
         if not accounts:
             show_error(_("No OpenSubtitles account configured!"))
             console.print("\n[yellow]" + _("Add an OpenSubtitles account first") + "[/yellow]")
