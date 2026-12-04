@@ -301,6 +301,21 @@ def test_organize_off_manual_episode_stays(tmp_path):
     assert ops[0].destination == tmp_path / "Dark - S01E03.mkv"
 
 
+def test_rename_in_place_takes_artwork(tmp_path, config):
+    config.organize_folders = False
+    root = tmp_path / "Filmes"
+    root.mkdir()
+    for name in ("Her.2013.mkv", "Her.2013.nfo", "Her.2013-poster.jpg", "Her.2013 notes.jpg", "folder.jpg"):
+        (root / name).write_bytes(b"x")
+
+    moves = {op.source.name: op.destination for op in _plan(root)}
+
+    assert moves["Her.2013.nfo"] == root / "Her (2013).nfo"
+    assert moves["Her.2013-poster.jpg"] == root / "Her (2013)-poster.jpg"
+    assert "Her.2013 notes.jpg" not in moves
+    assert "folder.jpg" not in moves
+
+
 def test_shared_folder_files_follow_owner(tmp_path, config):
     root = tmp_path / "Filmes"
     root.mkdir()

@@ -11,7 +11,7 @@ import shutil
 
 from ..utils.helpers import (
     clean_filename, normalize_spaces, extract_year,
-    detect_subtitle_language, format_season_folder, in_hidden_folder, is_extras_path,
+    detect_subtitle_language, format_season_folder, in_hidden_folder, is_extras_path, is_image_file,
     parse_subtitle_name, build_subtitle_name, language_code_for_filename,
     extract_season_episode, is_video_file, is_subtitle_file, calculate_subtitle_quality, extract_quality_tag, detect_video_resolution
 )
@@ -1679,6 +1679,7 @@ class Renamer:
         # Cria mapa de vídeos: pasta_original -> (nova_pasta, video_stem_antigo, video_stem_novo)
         video_folder_map = {}
         video_moves: Dict[Path, List[tuple]] = {}  # old_folder -> [(old_stem, new_folder)]
+        renamed_in_place: Dict[Path, Dict[str, str]] = {}  # folder -> {old_stem: new_stem}
         video_rename_map = {}  # old_stem -> new_stem para renomear NFO
         video_file_set = set(video_files)  # lookup O(1)
 
@@ -1694,7 +1695,9 @@ class Renamer:
                     if old_folder not in video_folder_map:
                         video_folder_map[old_folder] = new_folder
                     video_moves.setdefault(old_folder, []).append((old_stem, new_folder))
-                
+                elif old_stem != new_stem:
+                    renamed_in_place.setdefault(old_folder, {})[old_stem] = new_stem
+
                 # Mapeia renomeação de stem (para NFO)
                 if old_stem != new_stem:
                     video_rename_map[old_stem] = (new_stem, new_folder)
@@ -1702,11 +1705,12 @@ class Renamer:
                     # Mesmo stem mas pasta diferente
                     video_rename_map[old_stem] = (old_stem, new_folder)
 
-        # Para cada pasta que está sendo esvaziada, move os arquivos extras
+        # Files beside a moved or renamed video follow it.
         planned_sources = {op.source for op in self.operations}
-        for old_folder, moves in video_moves.items():
+        for old_folder in dict.fromkeys([*video_moves, *renamed_in_place]):
             entries = list(old_folder.iterdir())
-            new_folder_of = dict(moves)
+            new_folder_of = dict(video_moves.get(old_folder, ()))
+            new_stem_of = renamed_in_place.get(old_folder, {})
             destinations = set(new_folder_of.values())
             # Dot-files (AppleDouble ._Movie.mkv) are not videos.
             main_stems = [
@@ -1788,6 +1792,26 @@ class Renamer:
                         key=len,
                         default=None,
                     )
+                    if owner in new_stem_of:
+                        # Renamed in place, "<video>.jpg" and "<video>-poster.jpg"
+                        # keep naming the video as Jellyfin expects.
+                        rest = file_path.stem[len(owner):]
+                        if not is_image_file(file_path) or rest[:1] not in ('', '-'):
+                            continue
+                        new_path = file_path.with_stem(new_stem_of[owner] + rest)
+                        if new_path.exists():
+                            self.logger.warning(_("File already at the destination, skipped: %s") % file_path.name)
+                            continue
+                        self.operations.append(RenameOperation(
+                            source=file_path,
+                            destination=new_path,
+                            operation_type='rename',
+                            reason=_("Follow the video: %(source)s → %(target)s") % {
+                                'source': file_path.name, 'target': new_path.name,
+                            }
+                        ))
+                        planned_sources.add(file_path)
+                        continue
                     if owner not in new_folder_of:
                         continue
                     new_folder = new_folder_of[owner]
