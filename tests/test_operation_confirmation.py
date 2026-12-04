@@ -1,5 +1,6 @@
 """Tests for the styled operation confirmation summary."""
 
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -8,6 +9,7 @@ from jellyfix.core.renamer import RenameOperation
 from jellyfix.gui.windows.main_window import (
     SUCCESS_DISPLAY_DURATION_MS,
     JellyfixMainWindow,
+    execution_problems,
 )
 from jellyfix.gui.windows.operation_confirmation_window import count_operations
 
@@ -71,11 +73,30 @@ def test_execution_completion_resets_before_centered_success():
         show_success=Mock(),
     )
     results = [object(), object(), object()]
+    stats = {"renamed": 2, "moved": 1, "deleted": 0, "failed": 0, "skipped": 0, "reverted": 0}
 
-    JellyfixMainWindow.on_execution_complete(window, results, dry_run=False)
+    JellyfixMainWindow.on_execution_complete(window, results, stats=stats)
 
     window._reset_to_welcome.assert_called_once_with()
     window.show_success.assert_called_once_with(3)
+
+
+def test_failed_run_reports_and_replans():
+    window = SimpleNamespace(
+        hide_loading=Mock(),
+        _reset_to_welcome=Mock(),
+        show_success=Mock(),
+        _rescan=Mock(),
+    )
+    stats = {"renamed": 0, "moved": 0, "deleted": 0, "failed": 1, "skipped": 0, "reverted": 2}
+
+    with patch("jellyfix.gui.windows.main_window.Adw.AlertDialog") as alert:
+        JellyfixMainWindow.on_execution_complete(window, [object()] * 5, stats=stats)
+
+    window._reset_to_welcome.assert_not_called()
+    window.show_success.assert_not_called()
+    window._rescan.assert_called_once_with()
+    alert.return_value.present.assert_called_once_with(window)
 
 
 def test_success_feedback_uses_short_display_interval():
@@ -119,3 +140,12 @@ def test_stale_poster_cannot_restore_cleared_preview():
     preview.current_operation = selected
     JellyfixMainWindow._load_poster_if_current(window, Path("poster.jpg"), selected)
     preview.load_poster.assert_called_once_with(Path("poster.jpg"))
+
+
+def test_execution_problems_name_each_count():
+    stats = {"failed": 1, "reverted": 3, "skipped": 2}
+
+    counts = [int(re.search(r"\d+", line).group()) for line in execution_problems(stats)]
+
+    assert counts == [1, 3, 2]
+    assert execution_problems({"failed": 0, "skipped": 0, "reverted": 0}) == []

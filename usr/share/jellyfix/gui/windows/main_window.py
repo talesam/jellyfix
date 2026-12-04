@@ -20,6 +20,7 @@ gi.require_version("Adw", "1")
 
 import os
 import threading
+from gettext import ngettext
 from pathlib import Path
 
 from gi.repository import Adw, GLib, Gtk, Pango
@@ -35,6 +36,28 @@ from ..widgets.preview_panel import PreviewPanel
 
 
 SUCCESS_DISPLAY_DURATION_MS = 1200
+
+
+def execution_problems(stats) -> list:
+    """Describe the operations a run failed, reverted or skipped, one line each."""
+    lines = []
+    if stats.get('failed'):
+        lines.append(ngettext(
+            "%d operation failed.", "%d operations failed.", stats['failed'],
+        ) % stats['failed'])
+    if stats.get('reverted'):
+        lines.append(ngettext(
+            "%d completed operation was reverted.",
+            "%d completed operations were reverted.",
+            stats['reverted'],
+        ) % stats['reverted'])
+    if stats.get('skipped'):
+        lines.append(ngettext(
+            "%d operation was skipped because its destination exists.",
+            "%d operations were skipped because their destinations exist.",
+            stats['skipped'],
+        ) % stats['skipped'])
+    return lines
 
 
 class JellyfixMainWindow(Adw.ApplicationWindow):
@@ -663,18 +686,19 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
 
         self._show_operation_confirmation(self.operations_handler.operations)
 
-    def on_execution_complete(self, results, dry_run=False):
+    def on_execution_complete(self, operations, dry_run=False, stats=None):
         """
         Handle execution completion.
 
         Args:
-            results: Execution results
+            operations: The operations that were run or previewed
             dry_run: Whether this was a dry run
+            stats: Renamer.execute_operations counts of a real run
         """
         self.hide_loading()
 
         if dry_run:
-            self.logger.info(f"Dry-run complete: {len(results)} operations previewed")
+            self.logger.info(f"Dry-run complete: {len(operations)} operations previewed")
             # Janela dedicada: mostra arquivo por arquivo o que sai e o que
             # entra, com as mesmas cores do modo CLI. A lista principal
             # continua carregada para aplicar de verdade em seguida.
@@ -682,20 +706,35 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
 
             SimulationWindow(
                 parent=self,
-                operations=results,
+                operations=operations,
                 work_dir=self.operations_handler.current_directory,
             ).present()
             return
-        else:
-            self.logger.success(f"Execution complete: {len(results)} operations")
 
+        problems = execution_problems(stats)
+        if problems:
+            # Files moved or not: the list in memory no longer matches the
+            # disk, so it is planned again from what is there now.
+            dialog = Adw.AlertDialog(
+                heading=_("Some changes were not applied"),
+                body="\n".join(problems),
+            )
+            dialog.add_response("ok", _("OK"))
+            dialog.present(self)
+            self._rescan()
+            return
+
+        self.logger.success(f"Execution complete: {len(operations)} operations")
         # Trabalho concluído: os caminhos em memória já não existem mais no
         # disco. Manter a lista carregada dava a impressão de que ainda havia
         # algo pendente e permitia reaplicar operações sobre arquivos que já
         # foram movidos. Volta para a tela inicial, pronta para um novo scan.
-        if not dry_run:
-            self._reset_to_welcome()
-            self.show_success(len(results))
+        self._reset_to_welcome()
+        self.show_success(len(operations))
+
+    def _rescan(self):
+        """Plan the current directory again from what is on disk now."""
+        self._start_scan(self.operations_handler.current_directory)
 
     def _reset_to_welcome(self):
         """Volta a janela ao estado inicial depois de organizar.

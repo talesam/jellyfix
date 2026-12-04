@@ -286,10 +286,6 @@ class OperationsHandler:
 
                 stats = renamer.execute_operations(dry_run=False)
 
-                results = [
-                    op for op in ops
-                    if getattr(op, 'operation_type', '') != 'delete'
-                ]
                 if stats.get('failed'):
                     self.logger.warning(f"{stats['failed']} operations failed")
                 if stats.get('skipped'):
@@ -298,7 +294,7 @@ class OperationsHandler:
                     )
 
                 # Update UI on main thread
-                GLib.idle_add(self._on_execution_complete, results, complete_callback)
+                GLib.idle_add(self._on_execution_complete, ops, stats, complete_callback)
 
             except Exception as e:
                 self.logger.error(f"Execution failed: {e}")
@@ -311,18 +307,18 @@ class OperationsHandler:
         thread = threading.Thread(target=execute_task, daemon=True)
         thread.start()
 
-    def _on_execution_complete(self, results: List, callback: Optional[Callable] = None):
+    def _on_execution_complete(self, operations: List, stats: dict,
+                               callback: Optional[Callable] = None):
         """
         Handle execution completion.
 
         Args:
-            results: Execution results
+            operations: The operations that were run
+            stats: Renamer.execute_operations counts
             callback: Optional callback to run
         """
-        self.logger.success(f"Execution complete: {len(results)} operations")
-
         if callback:
-            callback(results)
+            callback(operations, stats=stats)
 
         return False  # Remove from GLib idle queue
 
