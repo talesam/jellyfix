@@ -1,6 +1,7 @@
 """Tests for utils/config_manager.py — persistent JSON config."""
 
 import json
+import stat
 import sys
 from pathlib import Path
 
@@ -165,6 +166,32 @@ class TestCorruptedFile:
     def test_corrupted_json_returns_empty(self, config_manager):
         config_manager.config_file.write_text("{ not valid")
         assert config_manager.load() == {}
+
+    def test_non_object_json_returns_empty(self, config_manager):
+        config_manager.config_file.write_text("[1, 2]")
+        assert config_manager.load() == {}
+        assert config_manager.get("tmdb_api_key") is None
+
+
+class TestPrivateFiles:
+    def test_saved_files_owner_only(self, monkeypatch, tmp_path):
+        """Guards: security: config.json holds API keys and passwords."""
+        monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path))
+        config_dir = tmp_path / ".jellyfix"
+        config_dir.mkdir()
+        config_dir.chmod(0o755)
+        (config_dir / "config.json").write_text("{}")
+        (config_dir / "config.json").chmod(0o644)
+        manager = ConfigManager()
+        manager.set("tmdb_api_key", "secret")
+
+        def mode(path):
+            return stat.S_IMODE(path.stat().st_mode)
+
+        assert mode(config_dir) == 0o700
+        assert mode(manager.config_file) == 0o600
+        assert mode(manager.config_file.with_suffix(".bak")) == 0o600
+        assert [path.name for path in config_dir.iterdir() if path.suffix == ".tmp"] == []
 
 
 class TestMinPtWords:

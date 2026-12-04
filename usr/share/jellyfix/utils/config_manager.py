@@ -2,7 +2,8 @@
 
 import json
 import os
-import shutil
+import stat
+import tempfile
 from pathlib import Path
 from typing import Optional, Dict, Any
 
@@ -18,8 +19,17 @@ class ConfigManager:
         self._ensure_config_dir()
 
     def _ensure_config_dir(self):
-        """Garante que o diretório de configuração existe"""
-        self.config_dir.mkdir(exist_ok=True)
+        """Create the config directory readable by its owner only.
+
+        config.json holds API keys and passwords; a directory left open by an
+        older version is closed here.
+        """
+        self.config_dir.mkdir(mode=0o700, exist_ok=True)
+        if stat.S_IMODE(self.config_dir.stat().st_mode) & 0o077:
+            try:
+                self.config_dir.chmod(0o700)
+            except PermissionError as e:
+                get_logger().warning(f"Config directory stays readable by others: {e}")
 
     def load(self) -> Dict[str, Any]:
         """
@@ -33,8 +43,11 @@ class ConfigManager:
 
         try:
             with open(self.config_file, 'r', encoding='utf-8') as f:
-                return json.load(f)
-        except json.JSONDecodeError as e:
+                config = json.load(f)
+            if not isinstance(config, dict):
+                raise ValueError(f"top level is {type(config).__name__}, not an object")
+            return config
+        except ValueError as e:
             get_logger().warning(f"Config file corrupted ({self.config_file}): {e} — using defaults")
             return {}
         except OSError as e:
@@ -48,18 +61,26 @@ class ConfigManager:
         Args:
             config: Dicionário com configurações
         """
-        tmp_file = self.config_file.with_suffix('.tmp')
+        content = json.dumps(config, indent=4, ensure_ascii=False).encode('utf-8')
         try:
-            # Backup existing config before overwriting
             if self.config_file.exists():
-                shutil.copy2(self.config_file, self.config_file.with_suffix('.bak'))
-            # Write to temp file first, then atomically replace
-            with open(tmp_file, 'w', encoding='utf-8') as f:
-                json.dump(config, f, indent=4, ensure_ascii=False)
-            os.replace(tmp_file, self.config_file)
+                self._replace_private(self.config_file.with_suffix('.bak'),
+                                      self.config_file.read_bytes())
+            self._replace_private(self.config_file, content)
         except OSError as e:
-            tmp_file.unlink(missing_ok=True)
             raise OSError(f"Failed to save config: {e}") from e
+
+    def _replace_private(self, path: Path, content: bytes):
+        """Atomically replace path with a file only its owner can read."""
+        fd, tmp_name = tempfile.mkstemp(dir=self.config_dir, prefix=f".{path.name}.",
+                                        suffix='.tmp')
+        try:
+            with os.fdopen(fd, 'wb') as f:
+                f.write(content)
+            os.replace(tmp_name, path)
+        except BaseException:
+            Path(tmp_name).unlink(missing_ok=True)
+            raise
 
     def get(self, key: str, default: Any = None) -> Any:
         """
