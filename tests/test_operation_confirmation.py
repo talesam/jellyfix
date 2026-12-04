@@ -250,3 +250,18 @@ def test_failed_run_plans_again():
 
     alert.return_value.present.assert_called_once_with(window)
     window._rescan.assert_called_once_with()
+
+
+def test_new_plan_clears_the_preview():
+    window = SimpleNamespace(
+        hide_loading=Mock(),
+        logger=SimpleNamespace(success=Mock()),
+        _show_toast=Mock(),
+        operations_list=Mock(),
+        preview_panel=Mock(),
+        content_stack=Mock(),
+    )
+
+    JellyfixMainWindow.on_operations_generated(window, [_operation("rename")])
+
+    window.preview_panel.clear.assert_called_once_with()

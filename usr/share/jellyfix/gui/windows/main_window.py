@@ -483,8 +483,9 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             "%d operation ready", "%d operations ready", len(operations)
         ) % len(operations))
 
-        # Display operations in list view
+        # Display operations in list view; the preview showed an operation of the old plan.
         self.operations_list.set_operations(operations)
+        self.preview_panel.clear()
 
         # Switch to operations view
         self.content_stack.set_visible_child_name("operations")
