@@ -107,7 +107,7 @@ class HelpWindow(Adw.Window):
                 "\n"
                 "<b>TV Shows:</b>\n"
                 "  Before: show.name.s01e05.720p.mkv\n"
-                "  After:  Show Name (2024) [tmdbid-67890]/Season 01/Show Name - S01E05 - 720p.mkv\n"
+                "  After:  Show Name (2024) [tmdbid-67890]/Season 01/Show Name - S01E05.mkv\n"
                 "\n"
                 "<b>Subtitles:</b>\n"
                 "  • Renames: .por2.srt → .por.srt, .eng3.srt → .eng.srt\n"
@@ -126,19 +126,16 @@ class HelpWindow(Adw.Window):
                 "   Menu → Configure API Keys → Follow the tutorial\n"
                 "   This enables metadata fetching and poster downloads.\n"
                 "\n"
-                "<b>2. Scan Library</b>\n"
-                '   Click "Scan Library" on Dashboard\n'
-                "   Select your media folder\n"
-                "   Review the scan results\n"
+                "<b>2. Add Library</b>\n"
+                '   Click "Add Library" or drop a folder on the window\n'
+                "   Jellyfix scans it and lists the planned changes\n"
                 "\n"
-                "<b>3. Review Operations</b>\n"
-                '   Switch to "Operations" tab\n'
-                "   Preview what will be changed\n"
-                "   Select operations to see details\n"
+                "<b>3. Review the Changes</b>\n"
+                "   Select a change to see its details\n"
+                '   Turn on "Simulation" to try them without touching any file\n'
                 "\n"
-                "<b>4. Execute</b>\n"
-                '   Click "Process Files"\n'
-                "   Confirm the operation\n"
+                "<b>4. Apply</b>\n"
+                '   Click "Apply" and confirm\n'
                 "   Files will be renamed and organized\n"
                 "\n"
                 "<b>Tip:</b> Always review the preview before executing!"
@@ -165,14 +162,14 @@ class HelpWindow(Adw.Window):
             content_box,
             _("Important Notes"),
             _(
-                "⚠️ <b>Dry-run is DEFAULT</b>\n"
-                "Files are NOT modified unless you explicitly execute operations.\n"
+                "⚠️ <b>Apply changes your files</b>\n"
+                'Turn on "Simulation", next to Apply, to preview every change without touching any file.\n'
                 "\n"
                 "✓ <b>Always review before executing</b>\n"
                 "Check the operation preview carefully.\n"
                 "\n"
                 "🔑 <b>Configure TMDB API</b>\n"
-                "For best results, configure your TMDB API key in Settings.\n"
+                "For best results, configure your TMDB API key in Menu → Configure API Keys.\n"
                 "\n"
                 "🌍 <b>Customize kept languages</b>\n"
                 "Configure which subtitle languages to keep in Preferences."
