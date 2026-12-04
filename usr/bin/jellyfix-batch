@@ -266,6 +266,12 @@ if command -v parallel &> /dev/null; then
         FAIL_COUNT=0
     else
         FAIL_COUNT=$?
+        # 101 significa mais de 100 falhas; acima disso, erro do próprio parallel
+        if (( FAIL_COUNT == 101 )); then
+            FAIL_LABEL="mais de 100"
+        elif (( FAIL_COUNT > 101 )); then
+            FAIL_LABEL="desconhecido (GNU Parallel falhou com código $FAIL_COUNT)"
+        fi
     fi
 else
     # Fallback: usar jobs do bash
@@ -319,7 +325,7 @@ echo -e "${BOLD}${CYAN}═══════════════════
 echo ""
 
 echo -e "  Pastas processadas: ${CYAN}${#VALID_DIRS[@]}${NC}"
-echo -e "  Pastas com erro: ${CYAN}${FAIL_COUNT}${NC}"
+echo -e "  Pastas com erro: ${CYAN}${FAIL_LABEL:-$FAIL_COUNT}${NC}"
 echo -e "  Tempo total: ${CYAN}${DURATION}s${NC}"
 echo -e "  Logs salvos em: ${CYAN}$LOG_DIR${NC}"
 echo ""

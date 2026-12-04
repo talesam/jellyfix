@@ -1,6 +1,7 @@
 """Regression tests for the jellyfix-batch wrapper."""
 
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -168,3 +169,23 @@ def test_batch_interrupt_stops_running_jobs(tmp_path):
     assert batch.wait(timeout=10) == 130
     time.sleep(3)
     assert marks.read_text(encoding="utf-8") == "started\n"
+
+
+@pytest.mark.parametrize(
+    ("status", "reported"),
+    [(3, "Pastas com erro: 3"), (101, "Pastas com erro: mais de 100"), (255, "GNU Parallel falhou")],
+)
+def test_batch_reports_parallel_status(tmp_path, status, reported):
+    media_dir = tmp_path / "show"
+    media_dir.mkdir()
+    bin_dir = _install(tmp_path, "exit 0\n")
+    path = _bash_jobs_path(tmp_path)
+    fake_parallel = Path(path) / "parallel"
+    # GNU Parallel exits with the failed job count, 101 past 100 failures, 255 on its own error.
+    fake_parallel.write_text(f"#!/bin/sh\nexit {status}\n", encoding="utf-8")
+    fake_parallel.chmod(0o755)
+
+    result = _run_batch(bin_dir, path, "-n", "-l", str(tmp_path / "logs"), str(media_dir))
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert reported in re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
