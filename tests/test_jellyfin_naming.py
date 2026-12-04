@@ -482,9 +482,8 @@ def test_limpeza_de_pastas_nunca_sobe_acima_do_workdir(tmp_path, _config):
 def test_pasta_de_origem_vazia_e_removida_quando_e_o_proprio_workdir(tmp_path, _config):
     """Regressão: apontar o jellyfix para a PRÓPRIA pasta da mídia.
 
-    Os arquivos vão para uma pasta irmã e a original fica vazia. Exigir que a
-    pasta estivesse "estritamente dentro" do work_dir deixava justamente esse
-    caso de fora, e a pasta vazia ficava para trás como lixo.
+    The chosen folder itself takes the title's name, so no empty folder is
+    left behind, and the renamer reports the new path to its caller.
     """
     from jellyfix.core.metadata import Metadata
     from jellyfix.core.renamer import Renamer
@@ -513,7 +512,8 @@ def test_pasta_de_origem_vazia_e_removida_quando_e_o_proprio_workdir(tmp_path, _
     destino = container / "A Morte de Robin Hood (2026) [tmdbid-1284465]"
     assert (destino / "A Morte de Robin Hood (2026) [tmdbid-1284465] - 1080p.mp4").exists()
     assert not work.exists(), "pasta de origem vazia ficou para trás"
-    assert stats["cleaned"] >= 1
+    assert stats["failed"] == 0
+    assert renamer.work_dir == destino
     # E o container acima do work_dir continua intocado
     assert container.exists()
 

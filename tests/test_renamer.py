@@ -11,9 +11,10 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from jellyfix.core import renamer as renamer_module
+from jellyfix.core.metadata import Metadata
 from jellyfix.core.renamer import RenameOperation, Renamer
 from jellyfix.core.scanner import scan_library
-from jellyfix.utils.config import Config, set_config
+from jellyfix.utils.config import Config, get_config, set_config
 
 
 def _renamer(tmp_path: Path) -> Renamer:
@@ -255,35 +256,66 @@ def test_title_in_container_name_stays(tmp_path, config, container, filename, fo
     assert destination == root / folder / f"{folder}.mkv"
 
 
+class _Catalog:
+    """A metadata fetcher answering show searches from a table of (title, year)."""
+
+    shows = {
+        ("Doctor Who", 1963): Metadata(title="Doctor Who", year=1963, tmdb_id=121),
+        ("Doctor Who", 2005): Metadata(title="Doctor Who", year=2005, tmdb_id=57243),
+        ("Dark", None): Metadata(title="Dark", year=2017, tmdb_id=70523),
+    }
+
+    def search_movie(self, title, year=None, interactive=False):
+        return None
+
+    def search_tvshow(self, title, year=None, interactive=False):
+        return self.shows.get((title, year)) or self.shows.get((title, None))
+
+    def get_tvshow_season_counts(self, tmdb_id):
+        return None
+
+
+def _apply(root: Path, files, selected=None) -> list:
+    """Plan and run the library at root, files relative to it; the files beside root afterwards."""
+    for name in files:
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_bytes(b"x")
+    scan = scan_library(root)
+    if selected is not None:
+        scan.video_files = [root / name for name in selected]
+    get_config().fetch_metadata = True
+    renamer = Renamer(metadata_fetcher=_Catalog())
+    renamer.plan_operations(root, scan)
+
+    assert renamer.execute_operations(dry_run=False)["failed"] == 0
+    return sorted(path.relative_to(root.parent).as_posix() for path in root.parent.rglob("*") if path.is_file())
+
+
 @pytest.mark.parametrize(
-    ("work_name", "filename", "expected"),
+    ("work_name", "expected", "selected"),
     [
-        ("Avatar.2009.1080p.BluRay", "Avatar.2009.1080p.mkv", "Avatar (2009)/Avatar (2009) - 1080p.mkv"),
-        ("The.Crown.S03.1080p", "The.Crown.S03E01.mkv", "The Crown/Season 03/The Crown - S03E01.mkv"),
-        ("Breaking Bad [tvdbid-81189]", "Breaking.Bad.S01E01.mkv", "Breaking Bad/Season 01/Breaking Bad - S01E01.mkv"),
-        ("Dark (2017)", "Dark.S01E02.mkv", "Dark/Season 01/Dark - S01E02.mkv"),
-    ],
-)
-def test_media_work_dir_renamed_beside(tmp_path, config, work_name, filename, expected):
-    root = tmp_path / work_name
-    root.mkdir()
-    video = root / filename
-    video.write_bytes(b"x")
-
-    destination = _destination(_plan(root), video)
-
-    assert destination == tmp_path / expected
-
-
-@pytest.mark.parametrize(
-    ("work_name", "expected"),
-    [
+        ("Avatar.2009.1080p.BluRay", {"Avatar.2009.1080p.mkv": "Avatar (2009)/Avatar (2009) - 1080p.mkv"}, None),
+        ("The.Crown.S03.1080p", {"The.Crown.S03E01.mkv": "The Crown/Season 03/The Crown - S03E01.mkv"}, None),
+        (
+            "Breaking Bad [tvdbid-81189]",
+            {"Breaking.Bad.S01E01.mkv": "Breaking Bad/Season 01/Breaking Bad - S01E01.mkv"},
+            None,
+        ),
         (
             "Batman",
             {
                 "Batman.1989.mkv": "Batman/Batman (1989)/Batman (1989).mkv",
                 "Batman.Returns.1992.mkv": "Batman/Batman Returns (1992)/Batman Returns (1992).mkv",
             },
+            None,
+        ),
+        (
+            "Batman",
+            {
+                "Batman.1989.mkv": "Batman/Batman (1989)/Batman (1989).mkv",
+                "Batman.Returns.1992.mkv": "Batman/Batman.Returns.1992.mkv",
+            },
+            ["Batman.1989.mkv"],
         ),
         (
             "Alien [Quadrilogy]",
@@ -291,6 +323,7 @@ def test_media_work_dir_renamed_beside(tmp_path, config, work_name, filename, ex
                 "Alien.1979.mkv": "Alien [Quadrilogy]/Alien (1979)/Alien (1979).mkv",
                 "Aliens.1986.mkv": "Alien [Quadrilogy]/Aliens (1986)/Aliens (1986).mkv",
             },
+            None,
         ),
         (
             "Avatar.2009",
@@ -298,6 +331,23 @@ def test_media_work_dir_renamed_beside(tmp_path, config, work_name, filename, ex
                 "Avatar.2009.1080p.mkv": "Avatar (2009)/Avatar (2009) - 1080p.mkv",
                 "Avatar.2009.2160p.HDR.mkv": "Avatar (2009)/Avatar (2009) - 2160p.mkv",
             },
+            None,
+        ),
+        (
+            "Avatar.2009",
+            {
+                "Avatar.2009.1080p.mkv": "Avatar (2009)/Avatar (2009) - 1080p.mkv",
+                "Avatar.2009.2160p.mkv": "Avatar (2009)/Avatar.2009.2160p.mkv",
+            },
+            ["Avatar.2009.1080p.mkv"],
+        ),
+        (
+            "Avatar",
+            {
+                "Avatar (2009)/Avatar (2009) - 1080p.mkv": "Avatar/Avatar (2009)/Avatar (2009) - 1080p.mkv",
+                "Avatar.2009.2160p.mkv": "Avatar/Avatar (2009)/Avatar (2009) - 2160p.mkv",
+            },
+            None,
         ),
         (
             "Avatar",
@@ -305,13 +355,54 @@ def test_media_work_dir_renamed_beside(tmp_path, config, work_name, filename, ex
                 "Avatar.2009.CD1.mkv": "Avatar (2009)/Avatar (2009) - cd1.mkv",
                 "Avatar.2009.CD2.mkv": "Avatar (2009)/Avatar (2009) - cd2.mkv",
             },
+            None,
+        ),
+        (
+            "Avatar.2009.DVD9",
+            {"Avatar.2009.DVD9.mkv": "Avatar (2009)/Avatar (2009).mkv"},
+            None,
+        ),
+        (
+            "Avatar.2009",
+            {
+                "Avatar.2009.1080p.mkv": "Avatar (2009)/Avatar (2009) - 1080p.mkv",
+                "Avatar.2009.Extended.Cut.1080p.mkv": "Avatar (2009)/Avatar (2009) - 1080p Extended Cut.mkv",
+            },
+            None,
+        ),
+        (
+            "Avatar.2009",
+            {
+                "Avatar.2009.1080p.mkv": "Avatar (2009)/Avatar (2009) - 1080p.mkv",
+                "trailers/Teaser.mkv": "Avatar (2009)/trailers/Teaser.mkv",
+                "behind the scenes/Making Of.mkv": "Avatar (2009)/behind the scenes/Making Of.mkv",
+            },
+            None,
         ),
         (
             "Dark (2017)",
             {
-                "Dark.S01E01.1080p.WEB.mkv": "Dark/Season 01/Dark - S01E01.mkv",
-                "Dark.2017.S01E02.mkv": "Dark/Season 01/Dark - S01E02.mkv",
+                "Dark.S01E01.1080p.WEB.mkv": "Dark (2017) [tmdbid-70523]/Season 01/Dark - S01E01.mkv",
+                "Dark.2017.S01E02.mkv": "Dark (2017) [tmdbid-70523]/Season 01/Dark - S01E02.mkv",
             },
+            None,
+        ),
+        (
+            "Dark",
+            {
+                "Season 01/Dark - S01E01.mkv": "Dark (2017) [tmdbid-70523]/Season 01/Dark - S01E01.mkv",
+                "Dark.S01E02.mkv": "Dark (2017) [tmdbid-70523]/Season 01/Dark - S01E02.mkv",
+            },
+            ["Dark.S01E02.mkv"],
+        ),
+        (
+            "Doctor Who",
+            {
+                "Doctor.Who.1963.S01E01.mkv": "Doctor Who/Doctor Who (1963) [tmdbid-121]/Season 01/Doctor Who - S01E01.mkv",
+                "Doctor.Who.2005.S01E01.mkv":
+                    "Doctor Who/Doctor Who (2005) [tmdbid-57243]/Season 01/Doctor Who - S01E01.mkv",
+            },
+            None,
         ),
         (
             "The.Crown.S03",
@@ -319,27 +410,29 @@ def test_media_work_dir_renamed_beside(tmp_path, config, work_name, filename, ex
                 "The.Crown.S03E01.mkv": "The Crown/Season 03/The Crown - S03E01.mkv",
                 "The.Crown.S03E02.mkv": "The Crown/Season 03/The Crown - S03E02.mkv",
             },
+            None,
         ),
     ],
-    ids=["two-movies", "collection", "versions", "parts", "episodes-year", "episodes"],
+    ids=[
+        "one-movie", "one-season", "provider-tag", "two-movies", "unselected-movie", "collection",
+        "versions", "unselected-version", "title-inside", "parts", "dvd9", "editions", "extras",
+        "episodes-year", "organized-show", "same-name-shows", "episodes",
+    ],
 )
-def test_work_dir_role_from_titles(tmp_path, config, work_name, expected):
+def test_work_dir_role_from_titles(tmp_path, config, work_name, expected, selected):
     root = tmp_path / work_name
-    root.mkdir()
-    for name in expected:
-        (root / name).write_bytes(b"x")
 
-    moves = {op.source.name: op.destination for op in _plan(root)}
+    files = _apply(root, expected, selected)
 
-    assert moves == {name: tmp_path / target for name, target in expected.items()}
+    assert files == sorted(expected.values())
 
 
 @pytest.mark.parametrize(
-    ("folder", "moved"),
+    ("folder", "renamed"),
     [("Avatar (2009)", True), ("..", False), ("Avatar (2009)/../..", False)],
     ids=["title-folder", "parent", "escape"],
 )
-def test_only_title_folder_moves_beside(tmp_path, config, folder, moved):
+def test_only_title_name_renames_work_dir(tmp_path, config, folder, renamed):
     root = tmp_path / "Avatar"
     root.mkdir()
     video = root / "Avatar.2009.mkv"
@@ -348,36 +441,16 @@ def test_only_title_folder_moves_beside(tmp_path, config, folder, moved):
     renamer = Renamer()
     renamer.work_dir = root
     renamer.operations = [RenameOperation(video, destination, "move_rename", "test")]
-    renamer._planned_titles = [(video, folder, ("movie", "avatar (2009)"), ("Avatar",))]
+    renamer._planned_titles = [(video, folder, False, 2009, ("Avatar",))]
 
-    renamer._settle_work_dir_role()
+    work_dir_rename = renamer._settle_work_dir_role()
 
-    expected = tmp_path / "Avatar (2009)" / "Avatar (2009).mkv" if moved else destination
-    assert renamer.operations[0].destination == expected
-
-
-def test_title_folder_inside_keeps_versions(tmp_path, config):
-    root = tmp_path / "Avatar"
-    (root / "Avatar (2009)").mkdir(parents=True)
-    (root / "Avatar (2009)" / "Avatar (2009) - 1080p.mkv").write_bytes(b"x")
-    (root / "Avatar.2009.2160p.mkv").write_bytes(b"x")
-
-    ops = _plan(root)
-
-    assert _destination(ops, root / "Avatar.2009.2160p.mkv") == root / "Avatar (2009)" / "Avatar (2009) - 2160p.mkv"
-
-
-def test_unselected_title_keeps_work_dir(tmp_path, config):
-    root = tmp_path / "Batman"
-    root.mkdir()
-    for name in ("Batman.1989.mkv", "Batman.Returns.1992.mkv"):
-        (root / name).write_bytes(b"x")
-    scan = scan_library(root)
-    scan.video_files = [root / "Batman.1989.mkv"]
-
-    ops = Renamer().plan_operations(root, scan)
-
-    assert _destination(ops, root / "Batman.1989.mkv") == root / "Batman (1989)" / "Batman (1989).mkv"
+    if renamed:
+        assert work_dir_rename.destination == tmp_path / "Avatar (2009)"
+        assert renamer.operations[0].destination == root / "Avatar (2009).mkv"
+    else:
+        assert work_dir_rename is None
+        assert renamer.operations[0].destination == destination
 
 
 def test_organize_off_keeps_current_folders(tmp_path, config):
@@ -903,6 +976,38 @@ def test_interrupt_reverts_applied_moves(tmp_path, config, monkeypatch, interrup
     assert first.read_bytes() == b"video"
     assert second.read_bytes() == b"video"
     assert not (tmp_path / "A").exists()
+
+
+@pytest.mark.parametrize("interrupted", [False, True], ids=["applied", "interrupted"])
+def test_work_dir_rename_runs_last(tmp_path, config, monkeypatch, interrupted):
+    root = tmp_path / "Avatar.2009"
+    video = root / "Avatar.2009.1080p" / "Avatar.2009.mkv"
+    video.parent.mkdir(parents=True)
+    video.write_bytes(b"video")
+    titled = tmp_path / "Avatar (2009)"
+    renamer = Renamer()
+    renamer.work_dir = root
+    renamer.operations = [
+        RenameOperation(root, titled, "rename", "test"),
+        RenameOperation(video, root / "Avatar (2009).mkv", "move_rename", "test"),
+    ]
+    if interrupted:
+        # The second action logged is the folder rename, just applied.
+        monkeypatch.setattr(renamer.logger, "action", MagicMock(side_effect=[None, KeyboardInterrupt(), None, None]))
+        with pytest.raises(KeyboardInterrupt):
+            renamer.execute_operations(dry_run=False)
+    else:
+        assert renamer.execute_operations(dry_run=False)["failed"] == 0
+
+    if interrupted:
+        assert video.read_bytes() == b"video"
+        assert not titled.exists()
+        assert renamer.work_dir == root
+    else:
+        assert sorted(path.relative_to(tmp_path).as_posix() for path in tmp_path.rglob("*")) == [
+            "Avatar (2009)", "Avatar (2009)/Avatar (2009).mkv",
+        ]
+        assert renamer.work_dir == titled
 
 
 def test_second_interrupt_finishes_revert(tmp_path, config, monkeypatch):

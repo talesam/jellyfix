@@ -15,7 +15,8 @@ from ..utils.helpers import (
     clean_filename, normalize_spaces, extract_year,
     detect_subtitle_language, format_season_folder, in_hidden_folder, is_extras_path, is_image_file,
     parse_subtitle_name, build_subtitle_name, language_code_for_filename,
-    extract_season_episode, is_video_file, is_subtitle_file, calculate_subtitle_quality, extract_quality_tag, detect_video_resolution
+    extract_season_episode, is_video_file, is_subtitle_file, calculate_subtitle_quality, extract_quality_tag, detect_video_resolution,
+    extract_edition, RE_EDITION,
 )
 from ..utils.config import get_config
 from ..utils.i18n import _
@@ -27,9 +28,10 @@ from .metadata import MetadataFetcher
 _ALIAS_FLAGS = frozenset({"cc", "hi", "foreign"})
 _RE_PROVIDER_ID_TAG = re.compile(r"\[(?:tmdb|tvdb|imdb)id-[^\]]*\]", re.IGNORECASE)
 # A part Jellyfin stacks into one movie ("Movie-cd1.mkv"). "part" is left out:
-# it is often the title's own ("Deathly Hallows Part 1").
+# it is often the title's own ("Deathly Hallows Part 1"); DVD5 and DVD9 are
+# disc formats.
 _RE_STACK_PART = re.compile(
-    r"[\s._-]+[\[(]?(cd|dvd|dis[ck])[\s._-]*(\d+)[\])]?(?=[\s._\-\[(]|$)", re.IGNORECASE
+    r"[\s._-]+[\[(]?(cd|dvd(?![59]\b)|dis[ck])[\s._-]*(\d+)[\])]?(?=[\s._\-\[(]|$)", re.IGNORECASE
 )
 # Where release information starts after a title: year, season, resolution,
 # stacking part or a bracketed tag.
@@ -42,7 +44,8 @@ _RE_RELEASE_INFO_START = re.compile(
 
 def _title_key(name: str) -> str:
     """The title a name starts with, comparable: "The.Crown.S03.1080p" gives "the crown"."""
-    name = " ".join(_RE_PROVIDER_ID_TAG.sub(" ", name).replace(".", " ").replace("_", " ").split())
+    name = _RE_PROVIDER_ID_TAG.sub(" ", name).replace(".", " ").replace("_", " ")
+    name = " ".join(RE_EDITION.sub(" ", name).split())
     release_info = _RE_RELEASE_INFO_START.search(name, 1)
     if release_info:
         name = name[:release_info.start()]
@@ -204,8 +207,8 @@ class Renamer:
         # um planejador isolado (testes, GUI) nunca esbarre em atributo ausente.
         self.planned_destinations: set = set()
         self.video_operations_map: Dict[str, RenameOperation] = {}
-        # (video, media folder name, title identity, candidate titles) per
-        # planned video; folder and identity are None when it has no title.
+        # (video, media folder name, is show, year, candidate titles) per
+        # planned video; the folder is None when it has no title.
         self._planned_titles: List[tuple] = []
         # Usa o metadata_fetcher fornecido (com cache de escolhas) ou cria novo
         if metadata_fetcher:
@@ -237,72 +240,92 @@ class Renamer:
         return True
 
     @staticmethod
-    def _title_identity(is_show: bool, folder_name: str) -> tuple:
-        """What makes videos one title: a show's name, or a movie's folder name without its provider tag."""
-        if is_show:
-            return 'show', _title_key(folder_name)
-        return 'movie', _RE_PROVIDER_ID_TAG.sub("", folder_name).strip().lower()
-
-    @staticmethod
-    def _local_title(file_path: Path, media_info, is_show: bool) -> tuple:
-        """(title, year) of a video from its name alone: no year for a show, no stacking part."""
+    def _local_title(file_path: Path, media_info) -> tuple:
+        """(title, year) of a video from its name alone, without its stacking part."""
         title = clean_filename(_RE_STACK_PART.sub("", normalize_spaces(media_info.title or file_path.stem)))
-        if is_show:
-            return title, None
         return title, extract_year(file_path.stem)
 
-    def _settle_work_dir_role(self) -> None:
-        """Rename the chosen folder beside itself when it is one title's own folder.
+    def _settle_work_dir_role(self) -> Optional[RenameOperation]:
+        """Organize inside the chosen folder, and rename it, when it holds one title.
 
         The planners put every title in a subfolder of work_dir. When every
-        video under work_dir, planned now or not, goes to one media folder,
-        none sits in that subfolder yet, and work_dir's own name is that title
-        ("Avatar.2009.1080p/", "Dark (2017)/"), the subfolder takes work_dir's
-        place beside it. Otherwise nothing leaves the chosen folder
-        ("Others/Her.2013.mkv", "Batman/" with two movies).
+        video under work_dir, planned now or not, belongs to one media folder
+        that does not exist there yet, and work_dir's own name is that title
+        ("Avatar.2009.1080p/", "Dark (2017)/"), the files are organized in
+        work_dir itself and work_dir is renamed to the media folder: the
+        returned operation, which execute_operations runs last. Otherwise each
+        title keeps its subfolder ("Batman/" with two movies, "Others/Her.mkv").
         """
-        planned = {video: folder for video, folder, _identity, _titles in self._planned_titles}
-        identities = {identity for _video, _folder, identity, _titles in self._planned_titles}
+        if not self.config.organize_folders or not self._planned_titles:
+            return None
+        folders = {(folder, is_show, year) for _video, folder, is_show, year, _titles in self._planned_titles}
+        if len(folders) != 1:
+            return None
+        folder, is_show, year = folders.pop()
+        if not folder or folder in ('.', '..') or Path(folder).name != folder:
+            return None
         titles = {
             _title_key(title)
-            for _video, _folder, _identity, names in self._planned_titles
+            for _video, _folder, _is_show, _year, names in self._planned_titles
             for title in names if title
         }
         titles.discard("")
+        inside = self.work_dir / folder
         if (
-            len(identities) != 1
-            or None in identities
-            or _title_key(self.work_dir.name) not in titles
-            or any(video.parent.resolve() == self.work_dir / folder for video, folder in planned.items())
+            _title_key(self.work_dir.name) not in titles
+            or os.path.lexists(inside)
+            or (self.work_dir.name != folder and os.path.lexists(self.work_dir.parent / folder))
+            or not self._unplanned_videos_match(is_show, year, titles)
         ):
-            return
-        planned_paths = {video.resolve() for video in planned}
+            return None
+
+        self._flatten_into_work_dir(inside)
+        if self.work_dir.name == folder:
+            return None
+        return RenameOperation(
+            source=self.work_dir,
+            destination=self.work_dir.parent / folder,
+            operation_type='rename',
+            reason=_("Rename the chosen folder to its title: %(source)s → %(target)s") % {
+                'source': self.work_dir.name, 'target': folder,
+            },
+        )
+
+    def _unplanned_videos_match(self, is_show: bool, year: Optional[int], titles: set) -> bool:
+        """Whether every main video under work_dir left out of the plan is that title, by its name alone."""
+        planned_paths = {video.resolve() for video, *_rest in self._planned_titles}
         for video in self.work_dir.rglob('*'):
             if (
-                video.resolve() in planned_paths
-                or video.name.startswith('.')
+                video.name.startswith('.')
                 or not is_video_file(video)
                 or in_hidden_folder(video, self.work_dir)
                 or is_extras_path(video, self.work_dir)
+                or video.resolve() in planned_paths
             ):
                 continue
             media_info = detect_media_type(video)
-            title, year = self._local_title(video, media_info, media_info.is_tvshow())
-            if self._title_identity(media_info.is_tvshow(), _media_folder_name(title, year, None)) not in identities:
-                return
+            video_title, video_year = self._local_title(video, media_info)
+            if (
+                media_info.is_tvshow() != is_show
+                or _title_key(video_title) not in titles
+                or (year and video_year and video_year != year)
+            ):
+                return False
+        return True
 
+    def _flatten_into_work_dir(self, inside: Path) -> None:
+        """Plan into work_dir itself what was planned into its subfolder ``inside``."""
+        operations = []
         for op in self.operations:
-            if op.source not in planned:
-                continue
-            inside = (self.work_dir / planned[op.source]).resolve()
-            destination = op.destination.resolve()
-            if inside.parent != self.work_dir or not destination.is_relative_to(inside):
-                continue
-            beside = self.work_dir.parent / destination.relative_to(self.work_dir)
-            self.planned_destinations.discard(op.destination)
-            self.planned_destinations.add(beside)
-            op.destination = beside
-            op.operation_type = _operation_type(op.source, beside)
+            if op.destination.is_relative_to(inside):
+                self.planned_destinations.discard(op.destination)
+                op.destination = self.work_dir / op.destination.relative_to(inside)
+                self.planned_destinations.add(op.destination)
+                if op.destination == op.source:
+                    continue
+                op.operation_type = _operation_type(op.source, op.destination)
+            operations.append(op)
+        self.operations = operations
 
     def plan_operations(self, directory: Path, scan_result=None) -> List[RenameOperation]:
         """
@@ -364,7 +387,7 @@ class Renamer:
         # Processa vídeos
         for file_path in video_files:
             self._plan_video_rename(file_path)
-        self._settle_work_dir_role()
+        work_dir_rename = self._settle_work_dir_role()
 
         # Processa legendas que acompanham vídeos (move/renomeia junto)
         # Retorna lista de legendas já processadas
@@ -382,6 +405,8 @@ class Renamer:
         # Processa arquivos extras (NFO, imagens, etc) que devem acompanhar os vídeos
         self._plan_extra_files(directory, video_files, scan_result)
 
+        if work_dir_rename:
+            self.operations.append(work_dir_rename)
         return self.operations
 
     def replan_for_video_with_metadata(
@@ -424,7 +449,7 @@ class Renamer:
             new_video_op = self._plan_tvshow_rename_with_metadata(video_path, media_info, metadata)
         else:
             return []  # Não é filme nem série, não faz nada
-        self._settle_work_dir_role()
+        work_dir_rename = self._settle_work_dir_role()
 
         if not new_video_op:
             return []
@@ -547,6 +572,8 @@ class Renamer:
                         )
                     )
 
+        if work_dir_rename:
+            self.operations.append(work_dir_rename)
         return self.operations
 
     def _plan_movie_rename_with_metadata(self, file_path: Path, media_info, metadata) -> Optional[RenameOperation]:
@@ -559,8 +586,8 @@ class Renamer:
         base_name = _media_folder_name(title, metadata.year, metadata)
         new_name = self._movie_file_name(file_path, base_name)
         self._planned_titles.append((
-            file_path, base_name, self._title_identity(False, base_name),
-            (self._local_title(file_path, media_info, False)[0], title, metadata.original_title),
+            file_path, base_name, False, metadata.year,
+            (self._local_title(file_path, media_info)[0], title, metadata.original_title),
         ))
 
         if not self.config.organize_folders or file_path.parent.name == base_name:
@@ -589,15 +616,20 @@ class Renamer:
         return None
 
     def _movie_file_name(self, file_path: Path, base_name: str) -> str:
-        """A movie file's name: its folder's base name, then the version label and the stacking part."""
+        """A movie file's name: its folder's base name, then the version label and the stacking part.
+
+        The label is the quality tag and the edition ("1080p Extended Cut"), so
+        two editions of one movie stay two versions.
+        """
         name = base_name
         quality_tag = None
         if self.config.add_quality_tag:
             quality_tag = extract_quality_tag(file_path.stem)
             if not quality_tag and self.config.use_ffprobe:
                 quality_tag = detect_video_resolution(file_path)
-        if quality_tag:
-            name += f" - {quality_tag}"
+        label = " ".join(tag for tag in (quality_tag, extract_edition(file_path.stem)) if tag)
+        if label:
+            name += f" - {label}"
         part = _RE_STACK_PART.search(file_path.stem)
         if part:
             name += f" - {part.group(1).lower()}{part.group(2)}"
@@ -711,13 +743,13 @@ class Renamer:
             self.logger.warning(
                 _("✗ Could not find the season and episode in '%s'; episode not renamed") % file_path.name
             )
-            self._planned_titles.append((file_path, None, None, ()))
+            self._planned_titles.append((file_path, None, True, None, ()))
             return None
         episode = self._align_episode_with_tmdb(file_path, metadata, *se_info)
 
         title = clean_filename(metadata.title)
         series_folder, new_series_folder, new_path = self._episode_destination(
-            file_path, title, _media_folder_name(title, metadata.year, metadata), episode,
+            file_path, title, metadata.year, metadata, episode,
             (media_info.title if media_info else None, title, metadata.original_title),
         )
 
@@ -747,7 +779,7 @@ class Renamer:
 
         return None
 
-    def _episode_destination(self, file_path: Path, title: str, expected_series_folder: str,
+    def _episode_destination(self, file_path: Path, title: str, year: Optional[int], metadata,
                              episode: tuple, titles: tuple) -> tuple:
         """Plan an episode's place: (series folder, new series folder, new path).
 
@@ -756,9 +788,8 @@ class Renamer:
         episode keeps its folder. ``titles`` are the show's candidate names,
         recorded for _settle_work_dir_role.
         """
-        self._planned_titles.append(
-            (file_path, expected_series_folder, self._title_identity(True, expected_series_folder), titles)
-        )
+        expected_series_folder = _media_folder_name(title, year, metadata)
+        self._planned_titles.append((file_path, expected_series_folder, True, year, titles))
         season, episode_start, episode_end = episode
         new_name = f"{title} - S{season:02d}E{episode_start:02d}"
         if episode_end != episode_start:
@@ -830,11 +861,11 @@ class Renamer:
 
     def _plan_movie_rename(self, file_path: Path, media_info):
         """Plan movie file rename"""
-        original_title, year = self._local_title(file_path, media_info, False)
+        original_title, year = self._local_title(file_path, media_info)
         title = original_title
 
         if not title:
-            self._planned_titles.append((file_path, None, None, ()))
+            self._planned_titles.append((file_path, None, False, None, ()))
             return
 
         # Fetch metadata if configured
@@ -859,7 +890,7 @@ class Renamer:
         base_name = _media_folder_name(title, year, metadata)
         new_name = self._movie_file_name(file_path, base_name)
         self._planned_titles.append((
-            file_path, base_name, self._title_identity(False, base_name),
+            file_path, base_name, False, year,
             (original_title, title, metadata.original_title if metadata else None),
         ))
 
@@ -886,10 +917,10 @@ class Renamer:
 
     def _plan_tvshow_rename(self, file_path: Path, media_info):
         """Planeja renomeação de um episódio de série"""
-        original_title = self._local_title(file_path, media_info, True)[0]
+        original_title = self._local_title(file_path, media_info)[0]
         title = original_title
         if media_info.season is None or media_info.episode_start is None or not title:
-            self._planned_titles.append((file_path, None, None, ()))
+            self._planned_titles.append((file_path, None, True, None, ()))
             return
 
         # Busca metadados se configurado
@@ -923,7 +954,7 @@ class Renamer:
             media_info.episode_end or media_info.episode_start,
         )
         series_folder, new_series_folder, new_path = self._episode_destination(
-            file_path, title, _media_folder_name(title, year, metadata), episode,
+            file_path, title, year, metadata, episode,
             (original_title, title, metadata.original_title if metadata else None),
         )
 
@@ -1952,12 +1983,17 @@ class Renamer:
         completed_ops: List[RenameOperation] = []
         created_folders: List[Path] = []
 
-        # Irreversible deletes run last. If a reversible operation fails, abort
-        # before deleting anything.
-        ordered_operations = sorted(
-            self.operations,
-            key=lambda op: op.operation_type == "delete"
-        )
+        # Irreversible deletes run after the reversible moves: if one fails,
+        # nothing is deleted. The chosen folder's own rename runs last, once
+        # every path inside it is settled.
+        folder_renames = []
+        file_operations = []
+        for op in self.operations:
+            if op.source.is_dir():
+                folder_renames.append(op)
+            else:
+                file_operations.append(op)
+        ordered_operations = sorted(file_operations, key=lambda op: op.operation_type == "delete") + folder_renames
 
         operation = None
         try:
@@ -2030,9 +2066,10 @@ class Renamer:
                     })
                     stats["failed"] += 1
 
-                    # Rollback reversible operations on failure. Deletes are last and
-                    # cannot be restored, so a delete failure only aborts the tail.
-                    if operation.operation_type != "delete" and not dry_run:
+                    # Rollback reversible operations on failure. Deletes cannot be
+                    # restored, so a failure from the deletes on, the folder rename
+                    # included, only aborts the tail.
+                    if operation.operation_type != "delete" and operation not in folder_renames and not dry_run:
                         if completed_ops:
                             self.logger.warning(
                                 ngettext(
@@ -2076,12 +2113,19 @@ class Renamer:
         # SEMPRE limitado ao diretório de trabalho: sem essa âncora a subida na
         # hierarquia podia chegar a pastas do sistema (ex.: /mnt/media) e
         # removê-las caso ficassem vazias.
+        renamed_folders = {op.source: op.destination for op in folder_renames if op in completed_ops}
         work_dir = getattr(self, 'work_dir', None)
+        if work_dir in renamed_folders:
+            # Callers read the chosen folder's path from work_dir after a run.
+            self.work_dir = work_dir = renamed_folders[work_dir]
         if not dry_run and source_folders and work_dir:
             work_dir = Path(work_dir).resolve()
             folders_to_check = set()
             for folder in source_folders:
                 current = folder.resolve()
+                for old, new in renamed_folders.items():
+                    if current.is_relative_to(old):
+                        current = new / current.relative_to(old)
                 # Sobe até o work_dir INCLUSIVE, e para por aí.
                 #
                 # O próprio work_dir precisa entrar: quando o usuário aponta o

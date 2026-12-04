@@ -149,17 +149,27 @@ _RE_NxNN = re.compile(r"\b(\d{1,2})x(\d{1,2})\b")
 # série: "01 - Asta e Yuno.mp4" (a série vem da pasta).
 _RE_LEADING_EPISODE = re.compile(r"^\s*(\d{1,3})\s+-\s+\S")
 
+# A movie's edition, read after "." and "_" become spaces. "Final Cut" is left
+# out: it is also a title ("The Final Cut").
+RE_EDITION = re.compile(
+    r"\b(?:(?:EXTENDED|UNRATED|REMASTERED)(?:\s*(?:CUT|EDITION|VERSION))?"
+    r"|(?:DIRECTOR'?S?|THEATRICAL|ULTIMATE|COLLECTOR'?S?|SPECIAL|ANNIVERSARY)\s*(?:CUT|EDITION|VERSION)"
+    r"|IMAX)\b",
+    re.IGNORECASE,
+)
+
 _RE_QUALITY_PATTERNS = [
     re.compile(r"\b(1080p|720p|480p|2160p|1080i|576i|480i|4K|HD|UHD|FHD)\b", re.IGNORECASE),
     re.compile(r"\b(HDR10\+|HDR10|HDR|DoVi|10bit)(?![A-Za-z0-9])", re.IGNORECASE),
-    re.compile(r"\b(BluRay|BRRip|BDRip|WEB-?DL|WEBRip|HDTV|DVDRip|DVD-?Rip|DVD-?Remux|Remux|CAMRip|TS|TC)\b", re.IGNORECASE),
+    re.compile(r"\b(BluRay|BRRip|BDRip|WEB-?DL|WEBRip|HDTV|DVDRip|DVD-?Rip|DVD-?Remux|DVD[59]|Remux|CAMRip|TS|TC)\b", re.IGNORECASE),
     re.compile(r"\b(x264|x265|H\.?264|H\.?265|HEVC|XviD|DivX|AVC|MPEG-?2|VC-?1|AV1)\b", re.IGNORECASE),
     re.compile(r"\b(AMZNWEB|AMZN|Amazon|Netflix|Hulu|HBO|HMAX|Disney|Apple|Paramount|Peacock|Showtime|Starz)\b", re.IGNORECASE),
     re.compile(r"\b(Dual\.?Audio|DUAL)\b", re.IGNORECASE),
     re.compile(r"\b(Audio)\b", re.IGNORECASE),
     re.compile(r"\b(AAC|AC3|E-?AC-?3|DTS|DD\+?|MP3|FLAC|Dolby|Atmos|TrueHD)\b", re.IGNORECASE),
     re.compile(r"\b(5\.1|7\.1|2\.0)\b", re.IGNORECASE),
-    re.compile(r"\b(EXTENDED|UNRATED|REMASTERED|DIRECTORS?\.?CUT|DC|IMAX)\b", re.IGNORECASE),
+    RE_EDITION,
+    re.compile(r"\bDC\b", re.IGNORECASE),
     re.compile(r"\b(converted|rip|web|hdtv|bluray)\b", re.IGNORECASE),
 ]
 
@@ -631,6 +641,12 @@ def extract_quality_tag(name: str) -> Optional[str]:
             return tag
 
     return None
+
+
+def extract_edition(name: str) -> Optional[str]:
+    """The edition a file name carries ("Extended Cut", "Director's Cut"), as written."""
+    match = RE_EDITION.search(name.replace(".", " ").replace("_", " "))
+    return " ".join(match.group().split()) if match else None
 
 
 def detect_video_resolution(file_path: Path) -> Optional[str]:
