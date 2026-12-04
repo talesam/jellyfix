@@ -440,7 +440,8 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         # Generate operations with filtered scan result
         self.operations_handler.generate_operations(
             scan_result=files,
-            complete_callback=self.on_operations_generated
+            corrections=dict(self._manual_metadata),
+            complete_callback=self.on_operations_generated,
         )
 
     def on_operations_generated(self, operations):
@@ -453,7 +454,6 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         self.hide_loading()
 
         self.logger.success(f"{len(operations)} operations generated")
-        self._apply_manual_corrections(operations)
 
         self._show_toast(ngettext(
             "%d operation ready", "%d operations ready", len(operations)
@@ -464,17 +464,6 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
 
         # Switch to operations view
         self.content_stack.set_visible_child_name("operations")
-
-    def _apply_manual_corrections(self, operations):
-        """Re-apply this library's manual TMDB choices to a fresh plan."""
-        if not self._manual_metadata:
-            return
-        from ...core.renamer import Renamer
-
-        renamer = Renamer(metadata_fetcher=self.operations_handler.metadata_fetcher)
-        for video, metadata in self._manual_metadata.items():
-            self._replan_video_ops(operations, video, metadata, renamer)
-        self.operations_handler.operations = operations
 
     def _filter_scan_result(self, scan_result):
         """
@@ -1235,85 +1224,6 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             self.logger.success(f"Subtitle downloaded: {path.name}")
             self._show_toast(_("Subtitle downloaded: {}").format(path.name))
 
-    def _replan_video_ops(self, operations, video_source, metadata, renamer):
-        """
-        Re-planeja as operações de UM vídeo (e arquivos relacionados) com o
-        metadata escolhido, substituindo as operações antigas na lista in-place.
-
-        Returns:
-            Lista das novas operações (vazia se o vídeo não foi encontrado
-            ou o re-planejamento falhou).
-        """
-        from ...core.renamer import video_companions
-        from ...utils.helpers import is_video_file
-
-        video_index = next(
-            (i for i, op in enumerate(operations) if op.source == video_source), None
-        )
-        if video_index is None:
-            self.logger.warning(f"Video operation not found in list: {video_source.name}")
-            return []
-        old_folder = operations[video_index].destination.parent
-
-        # Re-plan operations for this video with the new metadata
-        # This will respect ALL config settings (remove_foreign_subs, organize_folders, etc.)
-        new_operations = renamer.replan_for_video_with_metadata(
-            video_path=video_source,
-            metadata=metadata,
-            work_dir=getattr(self.operations_handler, "current_directory", None),
-        )
-
-        if not new_operations:
-            self.logger.warning(f"Failed to re-plan operations for {video_source.name}")
-            return []
-
-        # The old plan's operations to replace: the video, the files carrying
-        # its name, whatever the new plan plans again, and the folder's other
-        # files the old plan sent into the video's old folder. A file starting
-        # with another video's name belongs to that video.
-        folder = video_source.parent
-        replaced = {video_source, *video_companions(video_source)}
-        replaced.update(op.source for op in new_operations)
-        other_stems = [
-            path.stem for path in folder.iterdir()
-            if path != video_source and is_video_file(path)
-        ]
-
-        def followed_old_video(op):
-            return (
-                old_folder != folder
-                and op.source.parent == folder
-                and op.operation_type != 'delete'
-                and (op.destination.parent == old_folder or old_folder in op.destination.parents)
-                and not is_video_file(op.source)
-                and not is_subtitle_file(op.source)
-                and not any(op.source.name.startswith(stem) for stem in other_stems)
-            )
-
-        related_indices = [
-            i for i, op in enumerate(operations)
-            if op.source in replaced or followed_old_video(op)
-        ]
-
-        # Remove old related operations (in reverse order to maintain indices)
-        for i in sorted(related_indices, reverse=True):
-            del operations[i]
-
-        # Insert new operations at the position where the video was
-        insert_position = min(related_indices)
-        for i, new_op in enumerate(new_operations):
-            operations.insert(insert_position + i, new_op)
-
-        # Log what was updated
-        self.logger.info(f"Replaced {len(related_indices)} old operations with {len(new_operations)} new operations")
-        for new_op in new_operations:
-            if new_op.operation_type == 'delete':
-                self.logger.info(f"  - DELETE: {new_op.source.name} ({new_op.reason})")
-            else:
-                self.logger.info(f"  - {new_op.operation_type.upper()}: {new_op.source.name} → {new_op.destination.name}")
-
-        return new_operations
-
     def _find_same_series_videos(self, operations, video_source):
         """
         Encontra os OUTROS vídeos da lista de operações que pertencem à mesma
@@ -1359,67 +1269,52 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
 
     def _on_metadata_changed(self, operation, metadata):
         """
-        Handle metadata change from SearchDialog.
-        Re-plans all operations for the video using the new metadata, respecting all config settings.
-        Para séries, aplica o mesmo metadata a TODOS os episódios da série.
+        Replan the video with the title the user chose; a series' other episodes follow it.
 
         Args:
-            operation: RenameOperation to update
+            operation: RenameOperation of the video
             metadata: New Metadata selected by user
         """
-        from ...core.renamer import Renamer
-
         self.logger.info(f"Re-planning operations with new metadata: {metadata.title} ({metadata.year})")
-
-        # Get current operations list
         operations = self.operations_handler.operations
-        video_source = operation.source
+        videos = [operation.source]
+        if metadata.media_type == "tvshow":
+            videos += self._find_same_series_videos(operations, operation.source)
+        self.show_loading(_("Applying the chosen title…"), metadata.title)
+        self.operations_handler.correct_operations(
+            operations,
+            dict.fromkeys(videos, metadata),
+            complete_callback=lambda corrected, replanned: self._on_correction_planned(
+                operation.source, metadata, corrected, replanned
+            ),
+        )
 
-        # Create a Renamer instance with the current metadata_fetcher (preserves cache)
-        renamer = Renamer(metadata_fetcher=self.operations_handler.metadata_fetcher)
+    def _on_correction_planned(self, video_source, metadata, operations, replanned):
+        """
+        Show the plan with the chosen title, or say why the title does not fit the video.
 
-        new_operations = self._replan_video_ops(operations, video_source, metadata, renamer)
-        if not new_operations:
-            # Caso típico: usuário marcou como série um arquivo sem SxxExx no nome,
-            # então não há como montar o nome do episódio.
+        Args:
+            video_source: The video the user corrected
+            metadata: The Metadata the user chose
+            operations: The plan with the correction
+            replanned: Each video the correction could name, with its new operations
+        """
+        self.hide_loading()
+        if video_source not in replanned:
+            # Typically a file without SxxExx in its name chosen as a series.
             self._show_toast(
                 _("Could not apply \"{}\" to {}").format(metadata.title, video_source.name), timeout=4
             )
             return
 
-        # SÉRIE: propaga a escolha para os demais episódios da mesma série.
-        # Sem isso o usuário tinha que abrir o SearchDialog episódio por episódio.
-        updated_siblings = []
-        if metadata.media_type == "tvshow":
-            for sibling in self._find_same_series_videos(operations, video_source):
-                if self._replan_video_ops(operations, sibling, metadata, renamer):
-                    updated_siblings.append(sibling)
-        episodes_updated = len(updated_siblings)
-        if episodes_updated:
-            self.logger.info(
-                f"Série: metadata aplicado também a {episodes_updated} outro(s) episódio(s)"
-            )
-
-        self._manual_metadata[video_source] = metadata
-        for sibling in updated_siblings:
-            self._manual_metadata[sibling] = metadata
-
-        # Update the operations handler
+        self._manual_metadata.update(dict.fromkeys(replanned, metadata))
         self.operations_handler.operations = operations
-
-        # Refresh the UI
         self.operations_list.set_operations(operations)
-
-        # Update preview with the first new operation (the video)
-        self.preview_panel.show_operation(new_operations[0])
-
-        # Baixa o poster diretamente do metadata escolhido pelo usuário.
-        # Não chamamos _try_fetch_poster aqui porque ele re-detecta o tipo
-        # e re-pesquisa pelo nome do arquivo original (ex: "Escape 2 Africa"),
-        # ignorando a escolha manual. O metadata já tem poster_path e tmdb_id.
+        self.preview_panel.show_operation(replanned[video_source][0])
+        # The chosen metadata has the poster; a search by the file name would ignore the choice.
         self._fetch_poster_from_metadata(metadata)
 
-        # Show success toast with count of operations
+        episodes_updated = len(replanned) - 1
         if episodes_updated:
             count = episodes_updated + 1
             title = ngettext(
@@ -1428,7 +1323,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
                 count,
             ).format(title=metadata.title, year=metadata.year, count=count)
         else:
-            count = len(new_operations)
+            count = len(replanned[video_source])
             title = ngettext(
                 "Updated: {title} ({year}) - {count} operation",
                 "Updated: {title} ({year}) - {count} operations",

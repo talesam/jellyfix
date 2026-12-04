@@ -6,7 +6,8 @@ from unittest.mock import Mock
 import pytest
 
 from jellyfix.core.metadata import Metadata
-from jellyfix.core.renamer import Renamer
+from jellyfix.core.renamer import RenameOperation, Renamer
+from jellyfix.gui.handlers.operations import OperationsHandler
 from jellyfix.gui.windows.main_window import JellyfixMainWindow
 from jellyfix.utils.config import Config, set_config
 
@@ -36,12 +37,9 @@ def test_correction_replaces_only_its_files(tmp_path):
     renamer = Renamer(metadata_fetcher=fetcher)
     operations = renamer.plan_operations(tmp_path)
     heat_nfo = next(op for op in operations if op.source.name == "Heat.1995.720p.nfo")
-    window = SimpleNamespace(
-        logger=Mock(), operations_handler=SimpleNamespace(current_directory=tmp_path)
-    )
 
-    JellyfixMainWindow._replan_video_ops(
-        window, operations, tmp_path / "Alien.1979.720p.mkv", ALIEN, renamer
+    OperationsHandler(window=None)._replan_video_ops(
+        operations, tmp_path / "Alien.1979.720p.mkv", ALIEN, renamer, tmp_path
     )
 
     sources = [op.source for op in operations]
@@ -54,21 +52,38 @@ def test_correction_replaces_only_its_files(tmp_path):
     assert heat_nfo in operations
 
 
+def _correct(fetcher, work_dir, corrections):
+    """Plan ``work_dir`` and apply ``corrections`` as the GUI's planning worker does."""
+    handler = OperationsHandler(window=None)
+    handler._metadata_fetcher = fetcher
+    operations = Renamer(metadata_fetcher=fetcher).plan_operations(work_dir)
+    handler._correct(operations, corrections, work_dir)
+    return operations
+
+
 def test_rescan_keeps_manual_choice(tmp_path):
     (tmp_path / "Alien.1979.720p.mkv").write_bytes(b"video")
     fetcher = Mock()
     fetcher.search_movie.return_value = ALIENS
-    window = SimpleNamespace(
-        logger=Mock(),
-        _manual_metadata={tmp_path / "Alien.1979.720p.mkv": ALIEN},
-        operations_handler=SimpleNamespace(current_directory=tmp_path, metadata_fetcher=fetcher),
-    )
-    window._replan_video_ops = lambda *args: JellyfixMainWindow._replan_video_ops(window, *args)
-    operations = Renamer(metadata_fetcher=fetcher).plan_operations(tmp_path)
 
-    JellyfixMainWindow._apply_manual_corrections(window, operations)
+    operations = _correct(fetcher, tmp_path, {tmp_path / "Alien.1979.720p.mkv": ALIEN})
 
     assert [op.destination.parent.name for op in operations] == ["Alien (1979) [tmdbid-348]"]
+
+
+def test_correction_drops_stale_folder_rename(tmp_path):
+    chosen = tmp_path / "Aliens (1986)"
+    chosen.mkdir()
+    (chosen / "alien.1979.720p.mkv").write_bytes(b"video")
+    fetcher = Mock()
+    fetcher.search_movie.return_value = ALIENS
+    planned = Renamer(metadata_fetcher=fetcher).plan_operations(chosen)
+    assert any(op.source == chosen for op in planned)
+
+    operations = _correct(fetcher, chosen, {chosen / "alien.1979.720p.mkv": ALIEN})
+
+    assert not any(op.source == chosen for op in operations)
+    assert [op.destination.parent for op in operations] == [chosen / "Alien (1979) [tmdbid-348]"]
 
 
 def _opening_window():
@@ -105,3 +120,31 @@ def test_open_paths_scans_one_folder_whole(tmp_path):
     JellyfixMainWindow.load_paths(window, [tmp_path])
 
     window._start_scan.assert_called_once_with(tmp_path)
+
+
+def test_choice_planned_in_worker(tmp_path):
+    video = RenameOperation(tmp_path / "Alien.1979.mkv", tmp_path / "Aliens (1986)" / "Aliens.mkv", "move", "")
+    window = SimpleNamespace(
+        logger=Mock(),
+        show_loading=Mock(),
+        operations_handler=SimpleNamespace(operations=[video], correct_operations=Mock()),
+    )
+
+    JellyfixMainWindow._on_metadata_changed(window, video, ALIEN)
+
+    window.show_loading.assert_called_once()
+    operations, corrections = window.operations_handler.correct_operations.call_args.args
+    assert operations == [video]
+    assert corrections == {video.source: ALIEN}
+
+
+def test_unusable_choice_keeps_plan(tmp_path):
+    window = SimpleNamespace(
+        hide_loading=Mock(), _show_toast=Mock(), _manual_metadata={}, operations_list=Mock()
+    )
+
+    JellyfixMainWindow._on_correction_planned(window, tmp_path / "clip.mkv", ALIEN, [], {})
+
+    window._show_toast.assert_called_once()
+    window.operations_list.set_operations.assert_not_called()
+    assert window._manual_metadata == {}

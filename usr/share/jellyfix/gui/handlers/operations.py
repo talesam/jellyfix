@@ -19,6 +19,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
+import re
 import threading
 from pathlib import Path
 
@@ -26,12 +27,31 @@ from gi.repository import Gtk, Adw, GLib
 from typing import Optional, List, Callable
 
 from ...core.scanner import scan_library
-from ...core.renamer import Renamer
+from ...core.renamer import Renamer, video_companions
 from ...core.metadata import MetadataFetcher
 from ...core.image_manager import ImageManager
 from ...utils.logger import get_logger
 from ...utils.config import get_config
+from ...utils.helpers import is_subtitle_file, is_video_file
 from ...utils.i18n import _
+
+
+def _drop_stale_folder_rename(operations: List, work_dir: Path) -> None:
+    """Drop the chosen folder's rename once a correction sends a video into a subfolder of it.
+
+    The plan renames the chosen folder only when every video is organized in
+    the folder itself, directly or in its season folders.
+    """
+    def in_folder_itself(destination):
+        return destination.parent == work_dir or (
+            destination.parent.parent == work_dir and re.fullmatch(r"Season \d+", destination.parent.name)
+        )
+
+    if any(
+        is_video_file(op.source) and op.operation_type != 'delete' and not in_folder_itself(op.destination)
+        for op in operations
+    ):
+        operations[:] = [op for op in operations if op.source != work_dir]
 
 
 class OperationsHandler:
@@ -172,13 +192,14 @@ class OperationsHandler:
 
         return False  # Remove from GLib idle queue
 
-    def generate_operations(self, scan_result=None,
+    def generate_operations(self, scan_result=None, corrections=None,
                            complete_callback: Optional[Callable] = None):
         """
         Generate rename operations from scanned files.
 
         Args:
             scan_result: ScanResult from scan (if provided, uses filtered files)
+            corrections: Metadata the user chose by hand, by video path
             complete_callback: Called when complete with operations list
         """
         if not self.current_directory:
@@ -197,6 +218,8 @@ class OperationsHandler:
                 # Passa o metadata_fetcher para o Renamer para compartilhar o cache de escolhas
                 renamer = Renamer(metadata_fetcher=self.metadata_fetcher)
                 operations = renamer.plan_operations(directory, scan_result=scan_result)
+                if corrections:
+                    self._correct(operations, corrections, directory)
 
                 # Update UI on main thread
                 GLib.idle_add(self._on_operations_complete, operations, generation, complete_callback)
@@ -229,6 +252,129 @@ class OperationsHandler:
             callback(operations)
 
         return False  # Remove from GLib idle queue
+
+    def correct_operations(self, operations: List, corrections: dict, complete_callback: Callable):
+        """
+        Replan a copy of ``operations`` with the metadata the user chose, in a worker.
+
+        Args:
+            operations: The plan shown
+            corrections: Metadata to apply, by video path
+            complete_callback: Called with the corrected plan and, for each video
+                the correction could name, its new operations
+        """
+        self._plan_generation += 1
+        generation = self._plan_generation
+        directory = self.current_directory
+        operations = list(operations)
+
+        def correct_task():
+            try:
+                replanned = self._correct(operations, corrections, directory)
+                GLib.idle_add(self._on_correction_complete, operations, replanned, generation, complete_callback)
+            except Exception as e:
+                self.logger.error(f"Correction failed: {e}")
+                GLib.idle_add(self._on_task_failed, _("Operation Generation Failed"), str(e), generation)
+
+        threading.Thread(target=correct_task, daemon=True).start()
+
+    def _on_correction_complete(self, operations, replanned, generation, callback):
+        if generation == self._plan_generation:
+            callback(operations, replanned)
+        return GLib.SOURCE_REMOVE
+
+    def _correct(self, operations: List, corrections: dict, work_dir) -> dict:
+        """Replan each corrected video of ``operations`` in place; runs in a worker.
+
+        Returns:
+            Each video the correction could name, with its new operations
+        """
+        renamer = Renamer(metadata_fetcher=self.metadata_fetcher)
+        work_dir = Path(work_dir).resolve()
+        replanned = {}
+        for video, metadata in corrections.items():
+            new_operations = self._replan_video_ops(operations, video, metadata, renamer, work_dir)
+            if new_operations:
+                replanned[video] = new_operations
+        if replanned:
+            _drop_stale_folder_rename(operations, work_dir)
+        return replanned
+
+    def _replan_video_ops(self, operations, video_source, metadata, renamer, work_dir):
+        """
+        Re-planeja as operações de UM vídeo (e arquivos relacionados) com o
+        metadata escolhido, substituindo as operações antigas na lista in-place.
+
+        Returns:
+            Lista das novas operações (vazia se o vídeo não foi encontrado
+            ou o re-planejamento falhou).
+        """
+        video_index = next(
+            (i for i, op in enumerate(operations) if op.source == video_source), None
+        )
+        if video_index is None:
+            self.logger.warning(f"Video operation not found in list: {video_source.name}")
+            return []
+        old_folder = operations[video_index].destination.parent
+
+        # Re-plan operations for this video with the new metadata
+        # This will respect ALL config settings (remove_foreign_subs, organize_folders, etc.)
+        new_operations = renamer.replan_for_video_with_metadata(
+            video_path=video_source,
+            metadata=metadata,
+            work_dir=work_dir,
+        )
+
+        if not new_operations:
+            self.logger.warning(f"Failed to re-plan operations for {video_source.name}")
+            return []
+
+        # The old plan's operations to replace: the video, the files carrying
+        # its name, whatever the new plan plans again, and the folder's other
+        # files the old plan sent into the video's old folder. A file starting
+        # with another video's name belongs to that video.
+        folder = video_source.parent
+        replaced = {video_source, *video_companions(video_source)}
+        replaced.update(op.source for op in new_operations)
+        other_stems = [
+            path.stem for path in folder.iterdir()
+            if path != video_source and is_video_file(path)
+        ]
+
+        def followed_old_video(op):
+            return (
+                old_folder != folder
+                and op.source.parent == folder
+                and op.operation_type != 'delete'
+                and (op.destination.parent == old_folder or old_folder in op.destination.parents)
+                and not is_video_file(op.source)
+                and not is_subtitle_file(op.source)
+                and not any(op.source.name.startswith(stem) for stem in other_stems)
+            )
+
+        related_indices = [
+            i for i, op in enumerate(operations)
+            if op.source in replaced or followed_old_video(op)
+        ]
+
+        # Remove old related operations (in reverse order to maintain indices)
+        for i in sorted(related_indices, reverse=True):
+            del operations[i]
+
+        # Insert new operations at the position where the video was
+        insert_position = min(related_indices)
+        for i, new_op in enumerate(new_operations):
+            operations.insert(insert_position + i, new_op)
+
+        # Log what was updated
+        self.logger.info(f"Replaced {len(related_indices)} old operations with {len(new_operations)} new operations")
+        for new_op in new_operations:
+            if new_op.operation_type == 'delete':
+                self.logger.info(f"  - DELETE: {new_op.source.name} ({new_op.reason})")
+            else:
+                self.logger.info(f"  - {new_op.operation_type.upper()}: {new_op.source.name} → {new_op.destination.name}")
+
+        return new_operations
 
     def _on_task_failed(self, heading: str, error: str, generation: int):
         """Report a scan or planning failure; the window leaves its loading state."""
