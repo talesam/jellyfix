@@ -260,11 +260,12 @@ class JellyfixExtension(GObject.GObject, Nautilus.MenuProvider):
         try:
             log_dir.mkdir(parents=True, exist_ok=True)
             log_fd = os.open(log_dir / "nautilus.log", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            output = os.fdopen(log_fd, "wb")
+            log_file = os.fdopen(log_fd, "wb")
         except OSError as e:
             # The log only helps debugging; it must not keep Jellyfix from starting.
             print(f"Jellyfix Extension: Could not open the launch log, output discarded: {e}")
-            output = subprocess.DEVNULL
+            log_file = None
+        output = log_file if log_file is not None else subprocess.DEVNULL
 
         try:
             subprocess.Popen(cmd, stdout=output, stderr=output, start_new_session=True)
@@ -281,8 +282,8 @@ class JellyfixExtension(GObject.GObject, Nautilus.MenuProvider):
                 _("Failed to start Jellyfix: {0}").format(str(e))
             )
         finally:
-            if output is not subprocess.DEVNULL:
-                output.close()
+            if log_file is not None:
+                log_file.close()
 
     def _show_error_notification(self, title: str, message: str):
         """
