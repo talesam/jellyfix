@@ -8,6 +8,7 @@ from jellyfix.utils import config as config_module
 from jellyfix.utils.config import Config
 from jellyfix.utils.config_manager import ConfigManager
 
+ENV_TMDB_KEY = "e" * 32
 
 
 def _answer(value):
@@ -55,3 +56,28 @@ def test_account_edits_keep_environment_account(cli, monkeypatch):
     menu._api_settings_menu()
     assert _usernames(menu.config) == ["env-user"]
     assert menu.config.opensubtitles_username == "env-user"
+
+
+def test_tmdb_test_uses_environment_key(cli, monkeypatch):
+    monkeypatch.setenv("TMDB_API_KEY", ENV_TMDB_KEY)
+    requested = []
+
+    def fake_get(url, timeout):
+        requested.append(url)
+        return type("Response", (), {"status_code": 200, "json": lambda self: {}})()
+
+    monkeypatch.setattr("requests.get", fake_get)
+    cli()._test_tmdb_connection()
+
+    assert len(requested) == 1 and ENV_TMDB_KEY in requested[0]
+
+
+def test_saved_key_leaves_environment_key_in_use(cli, monkeypatch):
+    monkeypatch.setenv("TMDB_API_KEY", ENV_TMDB_KEY)
+    menu = cli()
+    monkeypatch.setattr(interactive.questionary, "select", _picks("tmdb_set", "back"))
+    monkeypatch.setattr(interactive.questionary, "text", _answer("s" * 32))
+    menu._api_settings_menu()
+
+    assert ConfigManager().get_tmdb_api_key() == "s" * 32
+    assert menu.config.tmdb_api_key == ENV_TMDB_KEY

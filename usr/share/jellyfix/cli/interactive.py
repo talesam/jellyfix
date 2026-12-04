@@ -634,8 +634,12 @@ class InteractiveCLI:
             console.print("\n[bold magenta]🔑 " + _("API Configuration") + "[/bold magenta]\n")
 
             # Show current status
-            tmdb_key = self.config_manager.get_tmdb_api_key()
-            tmdb_status = "[green]✓ " + _("Configured") + "[/green]" if tmdb_key else "[red]✗ " + _("Not configured") + "[/red]"
+            if not self.config.tmdb_api_key:
+                tmdb_status = "[red]✗ " + _("Not configured") + "[/red]"
+            elif self.config.tmdb_api_key_from_env:
+                tmdb_status = "[green]✓ " + _("Set by the TMDB_API_KEY environment variable") + "[/green]"
+            else:
+                tmdb_status = "[green]✓ " + _("Configured") + "[/green]"
 
             os_accounts = self.config.opensubtitles_accounts
             os_users = ", ".join(account['username'] for account in os_accounts)
@@ -699,21 +703,27 @@ class InteractiveCLI:
 
                 if api_key and api_key.strip():
                     self.config_manager.set_tmdb_api_key(api_key.strip())
-                    self.config.tmdb_api_key = api_key.strip()
                     console.print("\n[green]✓ " + _("TMDB key saved to:") + "[/green]")
                     console.print(f"  [cyan]{self.config_manager.get_config_path()}[/cyan]")
+                    if self.config.tmdb_api_key_from_env:
+                        show_warning(_("TMDB_API_KEY from the environment stays in use"))
+                    else:
+                        self.config.tmdb_api_key = api_key.strip()
                 else:
                     show_warning(_("Operation cancelled"))
 
                 questionary.press_any_key_to_continue().ask()
 
             elif choice == "tmdb_view":
-                key = self.config_manager.get_tmdb_api_key()
+                key = self.config.tmdb_api_key
                 if key:
                     # Show only first and last 4 characters
                     masked_key = f"{key[:4]}..." if len(key) > 4 else "***"
                     console.print(f"\n[cyan]TMDB Key:[/cyan] {masked_key}")
-                    console.print("\n[dim]" + _("File:") + f"[/dim] [cyan]{self.config_manager.get_config_path()}[/cyan]")
+                    if self.config.tmdb_api_key_from_env:
+                        console.print("\n[dim]" + _("Read from the TMDB_API_KEY environment variable") + "[/dim]")
+                    else:
+                        console.print("\n[dim]" + _("File:") + f"[/dim] [cyan]{self.config_manager.get_config_path()}[/cyan]")
                 else:
                     show_warning(_("No key configured"))
 
@@ -727,9 +737,12 @@ class InteractiveCLI:
                 ).ask()
 
                 if confirm:
-                    self.config_manager.set_tmdb_api_key("")
-                    self.config.tmdb_api_key = ""
+                    self.config_manager.remove_tmdb_api_key()
                     show_success(_("TMDB key removed"))
+                    if self.config.tmdb_api_key_from_env:
+                        show_warning(_("TMDB_API_KEY from the environment stays in use"))
+                    else:
+                        self.config.tmdb_api_key = ""
                 else:
                     show_warning(_("Operation cancelled"))
 
@@ -799,7 +812,7 @@ class InteractiveCLI:
         show_banner()
         console.print("\n[bold cyan]🔍 " + _("Testing TMDB connection...") + "[/bold cyan]\n")
 
-        api_key = self.config_manager.get_tmdb_api_key()
+        api_key = self.config.tmdb_api_key
 
         if not api_key:
             show_error(_("No API key configured!"))
