@@ -197,3 +197,21 @@ class TestConfigPersistentSettings:
             {"username": "second", "password": "two"},
         ]
         assert config.opensubtitles_username == "first"
+
+    def test_environment_beats_saved_credentials(self, config_manager, monkeypatch):
+        config_manager.set_tmdb_api_key("saved-key")
+        config_manager.set_opensubtitles_credentials("first", "one")
+        config_manager.set_opensubtitles_credentials("second", "saved")
+        monkeypatch.setenv("TMDB_API_KEY", "env-key")
+        monkeypatch.setenv("OPENSUBTITLES_USERNAME", "second")
+        monkeypatch.setenv("OPENSUBTITLES_PASSWORD", "env")
+
+        config = Config()
+        config.load_persistent_settings()
+
+        assert config.tmdb_api_key == "env-key"
+        assert config.opensubtitles_accounts == [
+            {"username": "second", "password": "env"},
+            {"username": "first", "password": "one"},
+        ]
+        assert (config.opensubtitles_username, config.opensubtitles_password) == ("second", "env")

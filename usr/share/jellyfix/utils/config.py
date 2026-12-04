@@ -160,9 +160,10 @@ class Config:
         config_mgr = ConfigManager()
         explicit = set(explicit_keys or ())
 
-        # API keys
         if not self.tmdb_api_key:
-            self.tmdb_api_key = config_mgr.get_tmdb_api_key() or os.getenv("TMDB_API_KEY", "")
+            self.tmdb_api_key = (
+                os.getenv("TMDB_API_KEY") or config_mgr.get_tmdb_api_key() or ""
+            )
 
         # Carrega configurações do arquivo persistente
         saved_languages = config_mgr.get('kept_languages')
@@ -195,7 +196,7 @@ class Config:
             if saved_value is not None:
                 setattr(self, key, saved_value)
 
-        # Subtitle download settings (file > env var > default)
+        # Subtitle download settings (file > default)
         for key in ['subtitle_providers', 'subtitle_extra_providers',
                     'subtitle_max_pages', 'subtitle_timeout']:
             saved_value = config_mgr.get(key)
@@ -206,37 +207,26 @@ class Config:
         if saved_accounts and not self.opensubtitles_accounts:
             self.opensubtitles_accounts = saved_accounts
 
-        if not self.opensubtitles_username:
-            self.opensubtitles_username = (
-                config_mgr.get('opensubtitles_username')
-                or os.getenv("OPENSUBTITLES_USERNAME", "")
-            )
-        if not self.opensubtitles_password:
-            self.opensubtitles_password = (
-                config_mgr.get('opensubtitles_password')
-                or os.getenv("OPENSUBTITLES_PASSWORD", "")
-            )
         if not self.opensubtitles_apikey:
             self.opensubtitles_apikey = (
-                config_mgr.get('opensubtitles_apikey')
-                or os.getenv("OPENSUBTITLES_APIKEY", "")
+                os.getenv("OPENSUBTITLES_APIKEY")
+                or config_mgr.get('opensubtitles_apikey')
+                or ""
             )
 
-        # Environment/legacy credentials remain a valid first account.
-        if self.opensubtitles_username and self.opensubtitles_password:
-            legacy_account = {
-                'username': self.opensubtitles_username,
-                'password': self.opensubtitles_password,
-            }
+        # An account from the environment goes first, replacing the saved one
+        # with the same username.
+        env_username = os.getenv("OPENSUBTITLES_USERNAME", "").strip()
+        env_password = os.getenv("OPENSUBTITLES_PASSWORD", "")
+        if env_username and env_password:
+            env_account = {'username': env_username, 'password': env_password}
             if self.opensubtitles_apikey:
-                legacy_account['apikey'] = self.opensubtitles_apikey
-            if not any(
-                str(account.get('username', '')).casefold()
-                == self.opensubtitles_username.casefold()
-                for account in self.opensubtitles_accounts
+                env_account['apikey'] = self.opensubtitles_apikey
+            self.opensubtitles_accounts = [env_account] + [
+                account for account in self.opensubtitles_accounts
                 if isinstance(account, dict)
-            ):
-                self.opensubtitles_accounts.insert(0, legacy_account)
+                and str(account.get('username', '')).casefold() != env_username.casefold()
+            ]
 
         if self.opensubtitles_accounts:
             primary = self.opensubtitles_accounts[0]
