@@ -39,3 +39,36 @@ def test_stale_results_are_dropped():
     SearchDialog._show_results(dialog, [metadata_from_result(DARK, False)], generation=1)
 
     dialog.results_flowbox.append.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("source", "destination", "offered"),
+    [
+        ("/lib/movie.2023.mkv", "/lib/Movie (2023)/Movie (2023).mkv", True),
+        ("/lib/movie.2023.por.srt", "/lib/Movie (2023)/Movie (2023).por.srt", False),
+        ("/lib/Movie.2023", "/Movie (2023)", False),
+    ],
+    ids=["video", "companion", "folder"],
+)
+def test_title_search_is_offered_on_video_rows_only(source, destination, offered):
+    from pathlib import Path
+
+    from jellyfix.core.renamer import RenameOperation
+    from jellyfix.gui.widgets.preview_panel import PreviewPanel
+
+    panel = Mock()
+    PreviewPanel.show_operation(panel, RenameOperation(Path(source), Path(destination), "rename", "test"))
+
+    panel.search_button.set_visible.assert_called_once_with(offered)
+
+
+def test_title_search_is_not_offered_on_a_folder_named_like_a_video(tmp_path):
+    from jellyfix.core.renamer import RenameOperation
+    from jellyfix.gui.widgets.preview_panel import PreviewPanel
+
+    folder = tmp_path / "Movie.2023.mkv"
+    folder.mkdir()
+    panel = Mock()
+    PreviewPanel.show_operation(panel, RenameOperation(folder, tmp_path / "Movie (2023)", "rename", "test"))
+
+    panel.search_button.set_visible.assert_called_once_with(False)

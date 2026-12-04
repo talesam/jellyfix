@@ -264,11 +264,11 @@ class PreviewPanel(Gtk.Box):
         self.empty_state.set_visible(False)
         self.preview_content.set_visible(True)
         
-        # Show search button for all operations except 'delete'
+        # A manual title correction replans a video; companions and folder renames follow it.
         op_type = getattr(operation, 'operation_type', 'rename')
-        self.search_button.set_visible(op_type != 'delete')
-        
-        self.download_subs_button.set_visible(is_video_file(operation.source) and op_type != 'delete')
+        video_row = is_video_file(operation.source) and op_type != 'delete' and not operation.source.is_dir()
+        self.search_button.set_visible(video_row)
+        self.download_subs_button.set_visible(video_row)
 
         # Set operation type
         op_type = getattr(operation, 'operation_type', 'rename')
