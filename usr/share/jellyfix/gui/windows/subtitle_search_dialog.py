@@ -23,6 +23,7 @@ import threading
 from ...utils.i18n import _
 from ...utils.logger import get_logger
 from ...core.subtitle_manager import SubtitleManager, SubtitleResult
+from .dialog_signals import connect_to_dialog
 
 
 def release_display_name(release_name: str) -> str:
@@ -190,7 +191,7 @@ class SubtitleSearchDialog(Adw.Dialog):
         self.download_btn = Gtk.Button(label=_("Download"))
         self.download_btn.add_css_class("suggested-action")
         self.download_btn.set_sensitive(False)
-        self.download_btn.connect("clicked", self._on_download_clicked)
+        connect_to_dialog(self.download_btn, "clicked", SubtitleSearchDialog._on_download_clicked)
         header.pack_end(self.download_btn)
         
         main_box.append(header)
@@ -208,7 +209,7 @@ class SubtitleSearchDialog(Adw.Dialog):
         self.search_entry = Gtk.Entry()
         self.search_entry.set_placeholder_text(_("Enter movie or show title..."))
         self.search_entry.set_hexpand(True)
-        self.search_entry.connect("activate", self._on_search)
+        connect_to_dialog(self.search_entry, "activate", SubtitleSearchDialog._on_search)
         search_box.append(self.search_entry)
         
         # Episode info entries (for TV shows)
@@ -234,7 +235,7 @@ class SubtitleSearchDialog(Adw.Dialog):
         search_btn.set_tooltip_text(_("Search"))
         search_btn.update_property([Gtk.AccessibleProperty.LABEL], [_("Search")])
         search_btn.add_css_class("suggested-action")
-        search_btn.connect("clicked", self._on_search)
+        connect_to_dialog(search_btn, "clicked", SubtitleSearchDialog._on_search)
         search_box.append(search_btn)
         
         content_box.append(search_box)
@@ -245,13 +246,13 @@ class SubtitleSearchDialog(Adw.Dialog):
         
         self.movie_btn = Gtk.ToggleButton(label=_("Movie"))
         self.movie_btn.set_active(not self.is_episode)
-        self.movie_btn.connect("toggled", self._on_type_toggle)
+        connect_to_dialog(self.movie_btn, "toggled", SubtitleSearchDialog._on_type_toggle)
         type_box.append(self.movie_btn)
         
         self.episode_btn = Gtk.ToggleButton(label=_("Episode"))
         self.episode_btn.set_active(self.is_episode)
         self.episode_btn.set_group(self.movie_btn)
-        self.episode_btn.connect("toggled", self._on_type_toggle)
+        connect_to_dialog(self.episode_btn, "toggled", SubtitleSearchDialog._on_type_toggle)
         type_box.append(self.episode_btn)
         
         content_box.append(type_box)
@@ -264,7 +265,7 @@ class SubtitleSearchDialog(Adw.Dialog):
         self.results_list = Gtk.ListBox()
         self.results_list.add_css_class("boxed-list")
         self.results_list.set_selection_mode(Gtk.SelectionMode.SINGLE)
-        self.results_list.connect("row-selected", self._on_result_selected)
+        connect_to_dialog(self.results_list, "row-selected", SubtitleSearchDialog._on_result_selected)
         
         # Placeholder
         self.placeholder = Adw.StatusPage(

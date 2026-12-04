@@ -9,6 +9,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk  # noqa: E402
 
 from ...utils.i18n import _  # noqa: E402
+from .dialog_signals import connect_to_dialog
 from .simulation_window import OPERATION_STYLES  # noqa: E402
 
 
@@ -169,7 +170,7 @@ class OperationConfirmationWindow(Adw.Dialog):
         actions.set_margin_top(4)
 
         cancel = Gtk.Button(label=_("Cancel"))
-        cancel.connect("clicked", lambda *_args: self.close())
+        cancel.connect("clicked", lambda button: button.get_ancestor(Adw.Dialog).close())
         actions.append(cancel)
 
         apply_button = Gtk.Button()
@@ -179,7 +180,7 @@ class OperationConfirmationWindow(Adw.Dialog):
         apply_button.set_child(content)
         apply_button.add_css_class("suggested-action")
         apply_button.add_css_class("pill")
-        apply_button.connect("clicked", self._on_apply_clicked)
+        connect_to_dialog(apply_button, "clicked", OperationConfirmationWindow._on_apply_clicked)
         actions.append(apply_button)
         return actions
 

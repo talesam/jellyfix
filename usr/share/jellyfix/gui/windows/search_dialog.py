@@ -23,6 +23,7 @@ from ...core.image_manager import ImageManager
 from ...core.metadata import Metadata, MetadataFetcher
 from ...utils.i18n import _
 from ...utils.logger import get_logger
+from .dialog_signals import connect_to_dialog
 
 
 def metadata_from_result(result: dict, is_movie: bool) -> Metadata:
@@ -85,6 +86,11 @@ class SearchResultItem(Gtk.FlowBoxChild):
         return GLib.SOURCE_REMOVE
 
 
+def _drop_pending_results(dialog):
+    """Stop a closed dialog's search and poster downloads from delivering."""
+    dialog._generation += 1
+
+
 class SearchDialog(Adw.Dialog):
     """Dialog for manually searching TMDB"""
     
@@ -105,6 +111,7 @@ class SearchDialog(Adw.Dialog):
         self.set_content_height(800)
 
         self._build_ui(is_movie)
+        self.connect("closed", _drop_pending_results)
         self.search_entry.set_text(query)
         self._on_search(None)
 
@@ -131,14 +138,14 @@ class SearchDialog(Adw.Dialog):
         self.search_entry = Gtk.SearchEntry()
         self.search_entry.set_hexpand(True)
         self.search_entry.set_placeholder_text(_("Enter movie or series name..."))
-        self.search_entry.connect("activate", self._on_search)
+        connect_to_dialog(self.search_entry, "activate", SearchDialog._on_search)
         # The entry takes Escape for itself, so it would not reach the dialog.
         self.search_entry.connect("stop-search", lambda entry: entry.get_ancestor(Adw.Dialog).close())
         search_box.append(self.search_entry)
         
         search_button = Gtk.Button(label=_("Search"))
         search_button.add_css_class("suggested-action")
-        search_button.connect("clicked", self._on_search)
+        connect_to_dialog(search_button, "clicked", SearchDialog._on_search)
         search_box.append(search_button)
         
         main_box.append(search_box)
@@ -151,12 +158,12 @@ class SearchDialog(Adw.Dialog):
         
         self.movie_toggle = Gtk.ToggleButton(label=_("Movie"))
         self.movie_toggle.set_active(is_movie)
-        self.movie_toggle.connect("toggled", self._on_type_toggle)
+        connect_to_dialog(self.movie_toggle, "toggled", SearchDialog._on_type_toggle)
         type_box.append(self.movie_toggle)
         
         self.tv_toggle = Gtk.ToggleButton(label=_("TV Series"))
         self.tv_toggle.set_active(not is_movie)
-        self.tv_toggle.connect("toggled", self._on_type_toggle)
+        connect_to_dialog(self.tv_toggle, "toggled", SearchDialog._on_type_toggle)
         type_box.append(self.tv_toggle)
         
         # Group toggles
@@ -181,8 +188,9 @@ class SearchDialog(Adw.Dialog):
         self.results_flowbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
         self.results_flowbox.set_homogeneous(True)
         # Single-click selects; double-click / Enter activates and auto-applies
-        self.results_flowbox.connect("selected-children-changed", self._on_selection_changed)
-        self.results_flowbox.connect("child-activated", self._on_result_activated)
+        connect_to_dialog(self.results_flowbox, "selected-children-changed", SearchDialog._on_selection_changed)
+        # Double-click or Enter only selects: Apply stays a separate, reviewed step.
+        self.results_flowbox.connect("child-activated", lambda flowbox, child: flowbox.select_child(child))
         
         scrolled.set_child(self.results_flowbox)
         main_box.append(scrolled)
@@ -207,13 +215,13 @@ class SearchDialog(Adw.Dialog):
         button_box.set_margin_end(16)
         
         cancel_button = Gtk.Button(label=_("Cancel"))
-        cancel_button.connect("clicked", lambda b: self.close())
+        cancel_button.connect("clicked", lambda button: button.get_ancestor(Adw.Dialog).close())
         button_box.append(cancel_button)
         
         self.select_button = Gtk.Button(label=_("Apply"))
         self.select_button.add_css_class("suggested-action")
         self.select_button.set_sensitive(False)
-        self.select_button.connect("clicked", self._on_select_clicked)
+        connect_to_dialog(self.select_button, "clicked", SearchDialog._on_select_clicked)
         button_box.append(self.select_button)
         
         main_box.append(button_box)
@@ -329,10 +337,6 @@ class SearchDialog(Adw.Dialog):
         selected = flowbox.get_selected_children()
         self.selected_item = selected[0] if selected else None
         self.select_button.set_sensitive(self.selected_item is not None)
-
-    def _on_result_activated(self, flowbox, child):
-        """Double-click or Enter only selects: Apply stays a separate, reviewed step."""
-        flowbox.select_child(child)
 
     def _on_select_clicked(self, button):
         """Apply the selected result, as the kind of title its search asked for."""

@@ -20,9 +20,9 @@ gi.require_version('Adw', '1')
 
 from gi.repository import Adw, GLib, Gtk
 
-from ...utils.logger import get_logger
 from ...utils.i18n import _
 from ...utils.config import get_config
+from ...utils.config_manager import ConfigManager
 
 
 def _show_image_cache_size(image_cache, row, clear_button):
@@ -32,6 +32,27 @@ def _show_image_cache_size(image_cache, row, clear_button):
         _("Posters downloaded from TMDB: %s") % GLib.format_size(size)
     ))
     clear_button.set_sensitive(size > 0)
+
+
+def _store_setting(row, _param, key):
+    """Keep a switch row's setting for this run and in the settings file."""
+    setattr(get_config(), key, row.get_active())
+    ConfigManager().set(key, row.get_active())
+
+
+def _store_min_pt_words(row, _param):
+    config = get_config()
+    config.min_pt_words = int(row.get_value())
+    ConfigManager().set('min_pt_words', config.min_pt_words)
+
+
+def _store_kept_language(row, _param, lang_code):
+    kept = get_config().kept_languages
+    if row.get_active() and lang_code not in kept:
+        kept.append(lang_code)
+    elif not row.get_active() and lang_code in kept:
+        kept.remove(lang_code)
+    ConfigManager().set('kept_languages', kept)
 
 
 def _on_clear_image_cache(button, image_cache):
@@ -55,11 +76,9 @@ class PreferencesDialog(Adw.PreferencesDialog):
         """
         super().__init__()
 
-        self.logger = get_logger()
         self.config = get_config()
         self.image_cache = image_cache
 
-        from ...utils.config_manager import ConfigManager
         self.config_manager = ConfigManager()
 
         # Window properties
@@ -91,7 +110,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
             subtitle=_("Rename .por2.srt, .eng2.srt to .por.srt, .eng.srt")
         )
         self.rename_variants_row.set_active(self.config.rename_por2)
-        self.rename_variants_row.connect("notify::active", self._on_rename_variants_changed)
+        self.rename_variants_row.connect("notify::active", _store_setting, 'rename_por2')
         subtitle_group.add(self.rename_variants_row)
 
         # Remove duplicate variants
@@ -100,7 +119,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
             subtitle=_("Remove .lang2, .lang3 files after renaming")
         )
         self.remove_duplicates_row.set_active(self.config.remove_language_variants)
-        self.remove_duplicates_row.connect("notify::active", self._on_remove_duplicates_changed)
+        self.remove_duplicates_row.connect("notify::active", _store_setting, 'remove_language_variants')
         subtitle_group.add(self.remove_duplicates_row)
 
         # Add language codes
@@ -109,7 +128,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
             subtitle=_("Add language codes to subtitles without them")
         )
         self.add_lang_codes_row.set_active(self.config.rename_no_lang)
-        self.add_lang_codes_row.connect("notify::active", self._on_add_lang_changed)
+        self.add_lang_codes_row.connect("notify::active", _store_setting, 'rename_no_lang')
         subtitle_group.add(self.add_lang_codes_row)
 
         # Remove foreign subtitles
@@ -118,7 +137,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
             subtitle=_("Remove subtitles not in kept languages list")
         )
         self.remove_foreign_row.set_active(self.config.remove_foreign_subs)
-        self.remove_foreign_row.connect("notify::active", self._on_remove_foreign_changed)
+        self.remove_foreign_row.connect("notify::active", _store_setting, 'remove_foreign_subs')
         subtitle_group.add(self.remove_foreign_row)
 
         # Min Portuguese words
@@ -126,7 +145,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self.min_words_row.set_title(_("Minimum Portuguese Words"))
         self.min_words_row.set_subtitle(_("Min words to detect Portuguese subtitles"))
         self.min_words_row.set_value(self.config.min_pt_words)
-        self.min_words_row.connect("notify::value", self._on_min_words_changed)
+        self.min_words_row.connect("notify::value", _store_min_pt_words)
         subtitle_group.add(self.min_words_row)
 
         subtitle_page.add(subtitle_group)
@@ -145,7 +164,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
                 subtitle=lang_code
             )
             row.set_active(lang_code in self.config.kept_languages)
-            row.connect("notify::active", self._on_language_changed, lang_code)
+            row.connect("notify::active", _store_kept_language, lang_code)
             self.language_rows[lang_code] = row
             languages_group.add(row)
 
@@ -171,7 +190,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
             subtitle=_("Organize TV episodes in Season folders")
         )
         self.organize_folders_row.set_active(self.config.organize_folders)
-        self.organize_folders_row.connect("notify::active", self._on_organize_folders_changed)
+        self.organize_folders_row.connect("notify::active", _store_setting, 'organize_folders')
         video_group.add(self.organize_folders_row)
 
         # Add quality tags
@@ -180,7 +199,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
             subtitle=_("Add resolution tags (1080p, 720p, etc) to filenames")
         )
         self.quality_tag_row.set_active(self.config.add_quality_tag)
-        self.quality_tag_row.connect("notify::active", self._on_quality_tag_changed)
+        self.quality_tag_row.connect("notify::active", _store_setting, 'add_quality_tag')
         video_group.add(self.quality_tag_row)
 
         # Use ffprobe
@@ -189,7 +208,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
             subtitle=_("More accurate but slower quality detection")
         )
         self.ffprobe_row.set_active(self.config.use_ffprobe)
-        self.ffprobe_row.connect("notify::active", self._on_ffprobe_changed)
+        self.ffprobe_row.connect("notify::active", _store_setting, 'use_ffprobe')
         video_group.add(self.ffprobe_row)
 
         video_page.add(video_group)
@@ -214,7 +233,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
             subtitle=_("Download metadata and posters from TMDB")
         )
         self.fetch_metadata_row.set_active(self.config.fetch_metadata)
-        self.fetch_metadata_row.connect("notify::active", self._on_fetch_metadata_changed)
+        self.fetch_metadata_row.connect("notify::active", _store_setting, 'fetch_metadata')
         metadata_group.add(self.fetch_metadata_row)
 
         metadata_page.add(metadata_group)
@@ -239,7 +258,9 @@ class PreferencesDialog(Adw.PreferencesDialog):
             subtitle=_("Remember recently scanned libraries between sessions")
         )
         self.keep_recent_row.set_active(self.config_manager.get_keep_recent_libraries())
-        self.keep_recent_row.connect("notify::active", self._on_keep_recent_changed)
+        self.keep_recent_row.connect(
+            "notify::active", lambda row, _param: ConfigManager().set_keep_recent_libraries(row.get_active())
+        )
         app_group.add(self.keep_recent_row)
 
         general_page.add(app_group)
@@ -256,7 +277,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
             subtitle=_("Remove every file except videos and subtitles (images, NFO and hidden files included)")
         )
         self.remove_non_media_row.set_active(self.config.remove_non_media)
-        self.remove_non_media_row.connect("notify::active", self._on_remove_non_media_changed)
+        self.remove_non_media_row.connect("notify::active", _store_setting, 'remove_non_media')
         cleanup_group.add(self.remove_non_media_row)
 
         # Fix Mirabel files
@@ -265,7 +286,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
             subtitle=_("Rename .pt-BR.hi.srt, .br.hi.srt to .por.srt")
         )
         self.fix_mirabel_row.set_active(self.config.fix_mirabel_files)
-        self.fix_mirabel_row.connect("notify::active", self._on_fix_mirabel_changed)
+        self.fix_mirabel_row.connect("notify::active", _store_setting, 'fix_mirabel_files')
         cleanup_group.add(self.fix_mirabel_row)
 
         general_page.add(cleanup_group)
@@ -281,94 +302,3 @@ class PreferencesDialog(Adw.PreferencesDialog):
         general_page.add(storage_group)
 
         self.add(general_page)
-
-    def _on_rename_variants_changed(self, switch, param):
-        """Handle rename variants toggle"""
-        self.config.rename_por2 = switch.get_active()
-        self.config_manager.set('rename_por2', self.config.rename_por2)
-        self.logger.debug(f"Rename variants: {self.config.rename_por2}")
-
-    def _on_remove_duplicates_changed(self, switch, param):
-        """Handle remove duplicate variants toggle"""
-        self.config.remove_language_variants = switch.get_active()
-        self.config_manager.set('remove_language_variants', self.config.remove_language_variants)
-        self.logger.debug(f"Remove duplicate variants: {self.config.remove_language_variants}")
-
-    def _on_add_lang_changed(self, switch, param):
-        """Handle add language codes toggle"""
-        self.config.rename_no_lang = switch.get_active()
-        self.config_manager.set('rename_no_lang', self.config.rename_no_lang)
-        self.logger.debug(f"Add language codes: {switch.get_active()}")
-
-    def _on_remove_foreign_changed(self, switch, param):
-        """Handle remove foreign subtitles toggle"""
-        self.config.remove_foreign_subs = switch.get_active()
-        self.config_manager.set('remove_foreign_subs', self.config.remove_foreign_subs)
-        self.logger.debug(f"Remove foreign subtitles: {self.config.remove_foreign_subs}")
-
-    def _on_min_words_changed(self, spin, param):
-        """Handle min Portuguese words change"""
-        self.config.min_pt_words = int(spin.get_value())
-        self.config_manager.set('min_pt_words', self.config.min_pt_words)
-        self.logger.debug(f"Min Portuguese words: {self.config.min_pt_words}")
-
-    def _on_language_changed(self, switch, param, lang_code: str):
-        """
-        Handle kept language toggle.
-
-        Args:
-            switch: Switch widget
-            param: Parameter
-            lang_code: Language code (por, eng, etc)
-        """
-        if switch.get_active():
-            if lang_code not in self.config.kept_languages:
-                self.config.kept_languages.append(lang_code)
-        else:
-            if lang_code in self.config.kept_languages:
-                self.config.kept_languages.remove(lang_code)
-
-        self.config_manager.set('kept_languages', self.config.kept_languages)
-        self.logger.debug(f"Kept languages: {self.config.kept_languages}")
-
-    def _on_organize_folders_changed(self, switch, param):
-        """Handle organize folders toggle"""
-        self.config.organize_folders = switch.get_active()
-        self.config_manager.set('organize_folders', self.config.organize_folders)
-        self.logger.debug(f"Organize folders: {self.config.organize_folders}")
-
-    def _on_quality_tag_changed(self, switch, param):
-        """Handle quality tag toggle"""
-        self.config.add_quality_tag = switch.get_active()
-        self.config_manager.set('add_quality_tag', self.config.add_quality_tag)
-        self.logger.debug(f"Add quality tag: {self.config.add_quality_tag}")
-
-    def _on_ffprobe_changed(self, switch, param):
-        """Handle ffprobe toggle"""
-        self.config.use_ffprobe = switch.get_active()
-        self.config_manager.set('use_ffprobe', self.config.use_ffprobe)
-        self.logger.debug(f"Use ffprobe: {self.config.use_ffprobe}")
-
-    def _on_fetch_metadata_changed(self, switch, param):
-        """Handle fetch metadata toggle"""
-        self.config.fetch_metadata = switch.get_active()
-        self.config_manager.set('fetch_metadata', self.config.fetch_metadata)
-        self.logger.debug(f"Fetch metadata: {self.config.fetch_metadata}")
-
-    def _on_keep_recent_changed(self, switch, param):
-        """Handle keep recent libraries toggle"""
-        self.config_manager.set_keep_recent_libraries(switch.get_active())
-        self.logger.debug(f"Keep recent libraries: {switch.get_active()}")
-
-    def _on_remove_non_media_changed(self, switch, param):
-        """Handle remove non-media files toggle"""
-        self.config.remove_non_media = switch.get_active()
-        self.config_manager.set('remove_non_media', self.config.remove_non_media)
-        self.logger.debug(f"Remove non-media files: {self.config.remove_non_media}")
-
-    def _on_fix_mirabel_changed(self, switch, param):
-        """Handle fix Mirabel files toggle"""
-        self.config.fix_mirabel_files = switch.get_active()
-        self.config_manager.set('fix_mirabel_files', self.config.fix_mirabel_files)
-        self.logger.debug(f"Fix Mirabel files: {self.config.fix_mirabel_files}")
-

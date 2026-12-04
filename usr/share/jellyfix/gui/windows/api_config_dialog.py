@@ -20,6 +20,7 @@ from ...utils.logger import get_logger
 from ...utils.i18n import _
 from ...utils.config import get_config
 from ...utils.config_manager import ConfigManager
+from .dialog_signals import connect_to_dialog
 
 
 class APIConfigDialog(Adw.Dialog):
@@ -101,7 +102,7 @@ class APIConfigDialog(Adw.Dialog):
         )
         os_configure_button = Gtk.Button(label=_("Configure"), valign=Gtk.Align.CENTER)
         os_configure_button.add_css_class("suggested-action")
-        os_configure_button.connect("clicked", self._on_configure_opensubtitles)
+        connect_to_dialog(os_configure_button, "clicked", APIConfigDialog._on_configure_opensubtitles)
         os_configure_row.add_suffix(os_configure_button)
         os_group.add(os_configure_row)
 
@@ -111,7 +112,7 @@ class APIConfigDialog(Adw.Dialog):
             subtitle=_("Verify all configured credentials")
         )
         os_test_button = Gtk.Button(label=_("Test"), valign=Gtk.Align.CENTER)
-        os_test_button.connect("clicked", self._on_test_opensubtitles)
+        connect_to_dialog(os_test_button, "clicked", APIConfigDialog._on_test_opensubtitles)
         os_test_row.add_suffix(os_test_button)
         os_group.add(os_test_row)
 
@@ -122,7 +123,7 @@ class APIConfigDialog(Adw.Dialog):
         )
         os_remove_button = Gtk.Button(label=_("Remove"), valign=Gtk.Align.CENTER)
         os_remove_button.add_css_class("destructive-action")
-        os_remove_button.connect("clicked", self._on_remove_opensubtitles)
+        connect_to_dialog(os_remove_button, "clicked", APIConfigDialog._on_remove_opensubtitles)
         os_remove_row.add_suffix(os_remove_button)
         os_group.add(os_remove_row)
 
@@ -132,7 +133,7 @@ class APIConfigDialog(Adw.Dialog):
             subtitle="https://www.opensubtitles.com/newuser"
         )
         os_help_button = Gtk.Button(label=_("Open"), valign=Gtk.Align.CENTER)
-        os_help_button.connect("clicked", self._on_opensubtitles_signup)
+        connect_to_dialog(os_help_button, "clicked", APIConfigDialog._on_opensubtitles_signup)
         os_help_row.add_suffix(os_help_button)
         os_group.add(os_help_row)
 
@@ -153,7 +154,7 @@ class APIConfigDialog(Adw.Dialog):
             valign=Gtk.Align.CENTER
         )
         configure_button.add_css_class("suggested-action")
-        configure_button.connect("clicked", self._on_configure_clicked)
+        connect_to_dialog(configure_button, "clicked", APIConfigDialog._on_configure_clicked)
         configure_row.add_suffix(configure_button)
         actions_group.add(configure_row)
 
@@ -166,7 +167,7 @@ class APIConfigDialog(Adw.Dialog):
             label=_("View"),
             valign=Gtk.Align.CENTER
         )
-        view_button.connect("clicked", self._on_view_clicked)
+        connect_to_dialog(view_button, "clicked", APIConfigDialog._on_view_clicked)
         view_row.add_suffix(view_button)
         actions_group.add(view_row)
 
@@ -179,7 +180,7 @@ class APIConfigDialog(Adw.Dialog):
             label=_("Test"),
             valign=Gtk.Align.CENTER
         )
-        test_button.connect("clicked", self._on_test_clicked)
+        connect_to_dialog(test_button, "clicked", APIConfigDialog._on_test_clicked)
         test_row.add_suffix(test_button)
         actions_group.add(test_row)
 
@@ -193,7 +194,7 @@ class APIConfigDialog(Adw.Dialog):
             valign=Gtk.Align.CENTER
         )
         remove_button.add_css_class("destructive-action")
-        remove_button.connect("clicked", self._on_remove_clicked)
+        connect_to_dialog(remove_button, "clicked", APIConfigDialog._on_remove_clicked)
         remove_row.add_suffix(remove_button)
         actions_group.add(remove_row)
 
@@ -213,7 +214,7 @@ class APIConfigDialog(Adw.Dialog):
             label=_("Tutorial"),
             valign=Gtk.Align.CENTER
         )
-        help_button.connect("clicked", self._on_help_clicked)
+        connect_to_dialog(help_button, "clicked", APIConfigDialog._on_help_clicked)
         help_row.add_suffix(help_button)
         help_group.add(help_row)
 
