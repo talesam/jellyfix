@@ -423,11 +423,9 @@ class SubtitleManager:
         self._exhausted_opensubtitles_accounts.clear()
         self._quota_cache.clear()
         # The stored session token belongs to the account used before the edit.
-        try:
+        if HAS_SUBLIMINAL:
             from subliminal.cache import region
             region.invalidate(hard=True)
-        except Exception as e:
-            self.logger.debug(f"Could not invalidate OpenSubtitles session: {e}")
 
     def _active_opensubtitles_account(self) -> Dict[str, str]:
         """Return the account currently used by the provider."""

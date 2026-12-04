@@ -362,7 +362,7 @@ def test_existing_sidecar_kept(monkeypatch, tmp_path, path):
 
 
 
-def test_one_download_per_language_in_a_batch(monkeypatch, tmp_path):
+def test_one_download_per_language(monkeypatch, tmp_path):
     monkeypatch.setattr("jellyfix.core.subtitle_manager.get_config", lambda: DummyConfig())
     downloads = []
 
