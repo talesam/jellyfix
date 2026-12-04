@@ -213,7 +213,7 @@ class TestCorruptedFile:
             damaged[0]: 0o600, damaged[1]: 0o600,
         }
 
-    def test_unreadable_file_not_replaced(self, config_manager, monkeypatch):
+    def test_read_error_blocks_saves(self, config_manager, monkeypatch):
         """Guards: data loss: a read error must not turn into a one-key save."""
         config_manager.set("tmdb_api_key", "secret")
         saved = config_manager.config_file.read_bytes()
@@ -306,7 +306,7 @@ class TestConfigPersistentSettings:
         ]
         assert (config.opensubtitles_username, config.opensubtitles_password) == ("second", "env")
 
-    def test_saved_key_not_from_environment(self, config_manager):
+    def test_saved_key_source_is_file(self, config_manager):
         config_manager.set_tmdb_api_key("saved-key")
 
         config = Config()

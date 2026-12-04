@@ -72,7 +72,7 @@ def test_tmdb_test_uses_environment_key(cli, monkeypatch):
     assert len(requested) == 1 and ENV_TMDB_KEY in requested[0]
 
 
-def test_saved_key_leaves_environment_key_in_use(cli, monkeypatch):
+def test_environment_key_survives_save(cli, monkeypatch):
     monkeypatch.setenv("TMDB_API_KEY", ENV_TMDB_KEY)
     menu = cli()
     monkeypatch.setattr(interactive.questionary, "select", _picks("tmdb_set", "back"))
