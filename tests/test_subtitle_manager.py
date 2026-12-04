@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from babelfish import Language
+from subliminal.subtitle import Subtitle
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "usr" / "share"))
 
@@ -271,16 +272,16 @@ def test_subtitle_language_uses_bibliographic_code(monkeypatch, language, code, 
     assert manager._get_language_display_info(sub)[0] == name
 
 
-class DownloadedSubtitle(DummySubtitle):
-    """A subtitle whose content the provider already returned."""
+class DownloadedSubtitle(Subtitle):
+    """A provider's subtitle; content stays None until a download fills it."""
 
     provider_name = "podnapisi"
-    encoding = None
-    subtitle_format = None
 
-    def __init__(self, language, content):
+    def __init__(self, language, content, release_info=""):
         super().__init__(language)
-        self.content = content
+        self.release_info = release_info
+        if content is not None:
+            self.content = content
 
 
 SRT_HEADER = b"1\n00:00:01,000 --> 00:00:04,000\n"
@@ -315,6 +316,8 @@ def _save_downloaded(manager, sub, video, path):
 @pytest.mark.parametrize(
     ("content", "file_name", "text"),
     [
+        # A provider error page is no subtitle: nothing is written.
+        (b"<html><body>Too many requests</body></html>\n", None, None),
         # latin-1 maps each byte to the code point of the same value.
         (SRT_HEADER + UNDETECTABLE + b"\n", "Movie.por.srt", (SRT_HEADER + UNDETECTABLE + b"\n").decode("latin-1")),
         (ASS_SUBTITLE, "Movie.por.ass", ASS_SUBTITLE.decode("utf-8")),
@@ -331,8 +334,12 @@ def test_downloaded_subtitle_written_as_its_format(monkeypatch, tmp_path, path, 
 
     saved = _save_downloaded(manager, DownloadedSubtitle(Language("por"), content), video, path)
 
-    assert saved == tmp_path / file_name
-    assert saved.read_text(encoding="utf-8") == text
+    if file_name is None:
+        assert saved is None
+        assert sorted(p.name for p in tmp_path.iterdir()) == ["Movie.mkv"]
+    else:
+        assert saved == tmp_path / file_name
+        assert saved.read_text(encoding="utf-8") == text
 
 
 @pytest.mark.parametrize("path", ["manual", "hash"])
@@ -372,10 +379,8 @@ def test_one_download_per_language(monkeypatch, tmp_path):
     video = tmp_path / "Movie.mkv"
     video.write_bytes(b"video")
     # A hash search for por and por-BR answers one subtitle each, best first.
-    best = DownloadedSubtitle(Language("por"), None)
-    best.release_info = "best"
-    other = DownloadedSubtitle(Language("por", "BR"), None)
-    other.release_info = "other"
+    best = DownloadedSubtitle(Language("por"), None, release_info="best")
+    other = DownloadedSubtitle(Language("por", "BR"), None, release_info="other")
 
     saved = manager._save_subtitles(None, video, [best, other])
 
@@ -394,3 +399,33 @@ def test_account_edit_reaches_existing_manager(monkeypatch):
 
     assert manager._get_provider_configs()["opensubtitlescom"]["username"] == "new"
     assert manager._has_opensubtitles_login()
+
+
+def test_failed_write_leaves_no_subtitle(monkeypatch, tmp_path):
+    """Guards: data loss: a half-written file would count as present forever."""
+    monkeypatch.setattr("jellyfix.core.subtitle_manager.get_config", lambda: DummyConfig())
+    manager = SubtitleManager()
+    video = tmp_path / "Movie.mkv"
+    video.write_bytes(b"video")
+
+    def disk_full(src, dst):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr("os.replace", disk_full)
+    sub = DownloadedSubtitle(Language("por"), SRT_HEADER + b"Ola\n")
+
+    assert manager._save_subtitles(None, video, [sub]) == {}
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["Movie.mkv"]
+
+
+def test_subtitle_as_readable_as_video(monkeypatch, tmp_path):
+    monkeypatch.setattr("jellyfix.core.subtitle_manager.get_config", lambda: DummyConfig())
+    manager = SubtitleManager()
+    video = tmp_path / "Movie.mkv"
+    video.write_bytes(b"video")
+    # A media server usually reads the library under its own account.
+    video.chmod(0o644)
+
+    saved = manager._save_subtitles(None, video, [DownloadedSubtitle(Language("por"), SRT_HEADER + b"Ola\n")])
+
+    assert saved["por"][0].stat().st_mode & 0o777 == 0o644

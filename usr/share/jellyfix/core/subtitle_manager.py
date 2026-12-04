@@ -1606,6 +1606,8 @@ class SubtitleManager:
                 return None
 
             subtitle_path = self._write_subtitle(sub, video_path, subtitle_result.language)
+            if subtitle_path is None:
+                return None
             self.logger.info(_("Downloaded subtitle: %s") % subtitle_path.name)
             
             return subtitle_path
@@ -1634,25 +1636,34 @@ class SubtitleManager:
         detected = chardet.detect(sub.content).get('encoding')
         return sub.content.decode(detected or 'latin-1', errors='replace')
 
-    def _write_subtitle(self, sub: Any, video_path: Path, language: str) -> Path:
-        """Write a downloaded subtitle beside its video as <video>.<language><format extension>."""
-        from subliminal.subtitle import FORMAT_TO_EXTENSION, get_subtitle_format
+    def _write_subtitle(self, sub: Any, video_path: Path, language: str) -> Optional[Path]:
+        """Write a downloaded subtitle beside its video as <video>.<language><extension>.
 
+        Returns None, writing nothing, when the content is no subtitle subliminal
+        can read, such as a provider's error page.
+        """
+        from subliminal.subtitle import FORMAT_TO_EXTENSION
+
+        from ..utils.atomic_write import write_atomically
         from ..utils.helpers import SUBTITLE_EXTENSIONS, language_code_for_filename
 
-        text = self._subtitle_text(sub)
-        # Providers also return ASS or MicroDVD; the extension must name the format.
-        subtitle_format = getattr(sub, 'subtitle_format', None) or get_subtitle_format(text)
-        extension = FORMAT_TO_EXTENSION.get(subtitle_format, '.srt') if subtitle_format else '.srt'
+        # subliminal decodes with the encoding it guessed, and finds none for some content.
+        sub.reencode(self._subtitle_text(sub), encoding='utf-8')
+        if not sub.is_valid():
+            self.logger.warning(_("Downloaded content is not a subtitle; discarded: %s") % sub)
+            return None
+        extension = FORMAT_TO_EXTENSION.get(sub.subtitle_format)
         if extension not in SUBTITLE_EXTENSIONS:
-            # Jellyfin reads neither MPL2 (.mpl) nor TMP (.txt): store them as SRT.
-            import pysubs2
-
-            text = pysubs2.SSAFile.from_string(text, format_=subtitle_format).to_string('srt')
+            # Neither Jellyfin nor the scanner reads MPL2 (.mpl) or TMP (.txt).
+            if not sub.convert(output_format='srt', output_encoding='utf-8'):
+                self.logger.warning(_("Could not convert the subtitle to SRT; discarded: %s") % sub)
+                return None
             extension = '.srt'
+
         # language_code_for_filename writes por-pt as pt-PT, which Jellyfin resolves.
         subtitle_path = video_path.with_suffix(f".{language_code_for_filename(language)}{extension}")
-        subtitle_path.write_text(text, encoding='utf-8')
+        # As readable as its video, since the media server often reads under its own account.
+        write_atomically(subtitle_path, sub.content, mode=video_path.stat().st_mode & 0o666)
         return subtitle_path
 
     def _save_subtitles(self, video, video_path: Path, 
@@ -1712,6 +1723,8 @@ class SubtitleManager:
                     continue
                 
                 subtitle_path = self._write_subtitle(sub, video_path, lang_alpha3)
+                if subtitle_path is None:
+                    continue
                 self.logger.info(f"Saved subtitle: {subtitle_path.name}")
                 result.setdefault(lang_alpha3, []).append(subtitle_path)
                 # por and por-BR results share one file; the later, worse one must not replace it.
