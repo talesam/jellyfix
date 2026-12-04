@@ -244,7 +244,6 @@ class JellyfixExtension(GObject.GObject, Nautilus.MenuProvider):
             return
 
         cmd = [self.app_executable] + file_paths
-        print(f"Jellyfix Extension: Launching command: {cmd}")
 
         # A private per-user log: a fixed /tmp name could be taken first by
         # another account, and it would show everyone the selected paths.
@@ -256,6 +255,9 @@ class JellyfixExtension(GObject.GObject, Nautilus.MenuProvider):
             log_dir.mkdir(parents=True, exist_ok=True)
             log_fd = os.open(log_dir / "nautilus.log", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             log_file = os.fdopen(log_fd, "wb")
+            # Flushed before the launch, which writes after it through the same file offset.
+            log_file.write(f"Launching command: {cmd}\n".encode())
+            log_file.flush()
         except OSError as e:
             # The log only helps debugging; it must not keep Jellyfix from starting.
             print(f"Jellyfix Extension: Could not open the launch log, output discarded: {e}")

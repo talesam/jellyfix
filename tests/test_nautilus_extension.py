@@ -85,7 +85,7 @@ def test_folder_scan_refuses_remote_folder(extension):
     assert _count(extension, "smb://server/share/Movies") is None
 
 
-def test_launch_logs_to_private_state_file(extension, tmp_path, monkeypatch):
+def test_launch_logs_to_private_state_file(extension, tmp_path, monkeypatch, capsys):
     state = tmp_path / "state"
     monkeypatch.setenv("XDG_STATE_HOME", str(state))
     launched = []
@@ -102,6 +102,8 @@ def test_launch_logs_to_private_state_file(extension, tmp_path, monkeypatch):
     log = state / "jellyfix" / "nautilus.log"
     assert launched == [str(log)]
     assert log.stat().st_mode & 0o777 == 0o600
+    assert str(media) in log.read_text(encoding="utf-8")
+    assert str(media) not in capsys.readouterr().out
 
 
 def test_launch_without_writable_log_still_starts(extension, tmp_path, monkeypatch):
