@@ -318,10 +318,9 @@ def test_batch_skips_missing_folders(tmp_path):
     assert seen.read_text(encoding="utf-8").split() == [str(media_dir)]
 
 
-def test_batch_ctrl_c_stops_parallel_jobs_once(tmp_path):
+@pytest.mark.skipif(shutil.which("parallel") is None, reason="jellyfix-batch runs jobs one by one without GNU Parallel")
+def test_ctrl_c_stops_jobs_once(tmp_path):
     """Guards: data loss: a second stop request can cut a job's rollback short."""
-    if shutil.which("parallel") is None:
-        pytest.skip("GNU Parallel is not installed")
     media_dir = tmp_path / "show"
     media_dir.mkdir()
     marks = tmp_path / "marks"
