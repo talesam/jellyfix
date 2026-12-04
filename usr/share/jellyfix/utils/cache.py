@@ -80,17 +80,23 @@ class CacheManager:
 
     def _save_index(self):
         """Atomically replace the index file; the caller holds ``_lock``."""
-        content = json.dumps(self.index, indent=2, ensure_ascii=False)
-        tmp_name = None
+        content = json.dumps(self.index, indent=2, ensure_ascii=False).encode('utf-8')
         try:
-            fd, tmp_name = tempfile.mkstemp(dir=self.cache_dir, prefix='.index.', suffix='.tmp')
-            with os.fdopen(fd, 'w', encoding='utf-8') as f:
-                f.write(content)
-            os.replace(tmp_name, self.index_file)
+            self._replace_file(self.index_file, content)
         except OSError as e:
-            if tmp_name:
-                Path(tmp_name).unlink(missing_ok=True)
             _log.warning("Could not save cache index %s: %s", self.index_file, e)
+
+    def _replace_file(self, path: Path, content: bytes):
+        """Replace path atomically, so a reader never sees a partial file."""
+        fd, tmp_name = tempfile.mkstemp(dir=self.cache_dir, prefix=f".{path.name}.",
+                                        suffix='.tmp')
+        try:
+            with os.fdopen(fd, 'wb') as f:
+                f.write(content)
+            os.replace(tmp_name, path)
+        except BaseException:
+            Path(tmp_name).unlink(missing_ok=True)
+            raise
 
     def _cleanup_expired(self):
         """Remove expired cache entries"""
@@ -192,8 +198,7 @@ class CacheManager:
             filename = self._generate_filename(key, ext)
             file_path = self.cache_dir / filename
 
-            # Write content to file
-            file_path.write_bytes(content)
+            self._replace_file(file_path, content)
 
             # Update index
             self.index[key] = {

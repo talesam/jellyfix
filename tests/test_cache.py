@@ -114,6 +114,28 @@ class TestConcurrentSaves:
         assert set(json.loads((tmp_path / "index.json").read_text())) == expected
 
 
+class TestPosterFiles:
+    def test_reader_never_sees_partial_file(self, cache):
+        """Guards: concurrency: the preview reads a poster while it is rewritten."""
+        size = 1 << 20
+        path = cache.save("poster", b"a" * size, ext="jpg")
+        sizes = set()
+        done = threading.Event()
+
+        def rewrite():
+            for n in range(60):
+                cache.save("poster", bytes([97 + n % 2]) * size, ext="jpg")
+            done.set()
+
+        writer = threading.Thread(target=rewrite)
+        writer.start()
+        while not done.is_set():
+            sizes.add(len(path.read_bytes()))
+        writer.join()
+
+        assert sizes == {size}
+
+
 class TestStats:
     def test_empty_stats(self, cache):
         stats = cache.get_cache_stats()
