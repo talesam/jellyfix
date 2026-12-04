@@ -8,6 +8,7 @@ import errno
 import os
 import re
 import shutil
+import signal
 
 from ..utils.helpers import (
     clean_filename, normalize_spaces, extract_year,
@@ -2118,34 +2119,40 @@ class Renamer:
         Move/rename operations are reversed (destination → source), then the
         folders the run created are removed where they are empty again.
         Delete operations cannot be reversed and are logged as warnings.
+        SIGINT and SIGTERM wait until the revert ends, so a second stop
+        request cannot leave the plan half applied.
 
         Returns:
             Quantidade de operações efetivamente revertidas.
         """
-        reverted = 0
-        for op in reversed(completed_ops):
-            try:
-                if op.operation_type == "delete":
-                    self.logger.warning(_("Cannot undo a deletion: %s") % op.source)
-                    continue
+        previous_mask = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGTERM})
+        try:
+            reverted = 0
+            for op in reversed(completed_ops):
+                try:
+                    if op.operation_type == "delete":
+                        self.logger.warning(_("Cannot undo a deletion: %s") % op.source)
+                        continue
 
-                if op.destination.exists():
-                    op.source.parent.mkdir(parents=True, exist_ok=True)
-                    _move_file(op.destination, op.source)
-                    self.logger.action(_("Reverted: %(source)s → %(target)s") % {
-                        'source': op.destination, 'target': op.source,
+                    if op.destination.exists():
+                        op.source.parent.mkdir(parents=True, exist_ok=True)
+                        _move_file(op.destination, op.source)
+                        self.logger.action(_("Reverted: %(source)s → %(target)s") % {
+                            'source': op.destination, 'target': op.source,
+                        })
+                        reverted += 1
+                except OSError as e:
+                    self.logger.error(_("Failed to revert %(path)s: %(error)s") % {
+                        'path': op.destination, 'error': e,
                     })
-                    reverted += 1
-            except OSError as e:
-                self.logger.error(_("Failed to revert %(path)s: %(error)s") % {
-                    'path': op.destination, 'error': e,
-                })
-        for folder in sorted(created_folders, key=lambda p: len(p.parts), reverse=True):
-            try:
-                folder.rmdir()
-            except OSError as e:
-                self.logger.debug(f"Kept created folder {folder}: {e}")
-        return reverted
+            for folder in sorted(created_folders, key=lambda p: len(p.parts), reverse=True):
+                try:
+                    folder.rmdir()
+                except OSError as e:
+                    self.logger.debug(f"Kept created folder {folder}: {e}")
+            return reverted
+        finally:
+            signal.pthread_sigmask(signal.SIG_SETMASK, previous_mask)
 
     def _plan_mirabel_fixes(self, subtitle_files: List[Path]) -> List[Path]:
         """

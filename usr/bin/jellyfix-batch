@@ -266,7 +266,7 @@ if command -v parallel &> /dev/null; then
     # Em segundo plano, para que o wait abaixo atenda Ctrl+C e SIGTERM. Pelo
     # manual, no término anormal o GNU Parallel encerra os jobs via --termseq.
     printf '%s\0' "${VALID_DIRS[@]}" | \
-        parallel -0 -j "$MAX_JOBS" --line-buffer process_dir '{}' '{#}' &
+        parallel -0 -j "$MAX_JOBS" --line-buffer --termseq TERM,600000,KILL,25 process_dir '{}' '{#}' &
     PARALLEL_PID=$!
     stop_parallel() {
         kill -TERM "$PARALLEL_PID" 2>/dev/null || true

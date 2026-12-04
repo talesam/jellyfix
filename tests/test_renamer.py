@@ -2,6 +2,7 @@
 
 import errno
 import os
+import signal
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -800,3 +801,29 @@ def test_interrupt_reverts_applied_moves(tmp_path, config, monkeypatch, interrup
     assert first.read_bytes() == b"video"
     assert second.read_bytes() == b"video"
     assert not (tmp_path / "A").exists()
+
+
+def test_second_interrupt_finishes_revert(tmp_path, config, monkeypatch):
+    videos = [tmp_path / f"{name}.mkv" for name in ("a", "b")]
+    for video in videos:
+        video.write_bytes(b"video")
+    renamer = Renamer()
+    renamer.work_dir = tmp_path
+    renamer.operations = [
+        *(RenameOperation(video, tmp_path / "New" / video.name, "move", "test") for video in videos),
+        RenameOperation(tmp_path / "missing.mkv", tmp_path / "other.mkv", "rename", "test"),
+    ]
+    real_move = renamer_module._move_file
+
+    def move(source, destination):
+        if destination in videos:
+            os.kill(os.getpid(), signal.SIGINT)
+        real_move(source, destination)
+
+    monkeypatch.setattr(renamer_module, "_move_file", move)
+
+    with pytest.raises(KeyboardInterrupt):
+        renamer.execute_operations(dry_run=False)
+
+    assert [video.read_bytes() for video in videos] == [b"video", b"video"]
+    assert not (tmp_path / "New").exists()
