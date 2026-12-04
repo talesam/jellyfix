@@ -37,7 +37,6 @@ class Config:
     # Network / API tunables
     image_download_timeout: int = 10  # seconds for poster/backdrop HTTP requests
     api_timeout: int = 15  # seconds for TMDB API requests (requests has no default)
-    title_similarity_threshold: float = 0.5  # min ratio for fuzzy title matching
     # Confiança mínima (similaridade de título PT/original x proximidade de ano)
     # para aceitar um match do TMDB no modo não-interativo. Abaixo disso o
     # jellyfix NÃO renomeia (evita match errado) e registra p/ revisão manual.
@@ -189,7 +188,7 @@ class Config:
 
         # Carrega valores numéricos ajustáveis
         for key in ['min_pt_words', 'match_confidence_threshold',
-                    'title_similarity_threshold', 'min_subtitle_bytes',
+                    'min_subtitle_bytes',
                     'image_download_timeout', 'api_timeout']:
             if key in explicit:
                 continue

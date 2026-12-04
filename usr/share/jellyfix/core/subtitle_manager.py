@@ -1319,94 +1319,6 @@ class SubtitleManager:
                 return 0
         return sorted(subtitles, key=score, reverse=True)
 
-    def _validate_subtitle_match(self, title: str, year: Optional[int],
-                                  sub_movie_name: str, sub_year: Optional[int],
-                                  release_info: str, is_episode: bool = False,
-                                  season: Optional[int] = None,
-                                  episode: Optional[int] = None) -> bool:
-        """
-        Validate if a subtitle matches the target movie/show.
-        
-        Returns True if the subtitle is likely for the correct content.
-        Uses relaxed matching - accepts when we can't definitively reject.
-        """
-        # Pontuação vira separador (ver _words): "Dr.STONE" precisa casar
-        # com "Dr. STONE".
-        title_clean = ' '.join(sorted(self._words(title)))
-
-        # If we have a movie name from the subtitle, check it
-        if sub_movie_name:
-            sub_name_clean = ' '.join(sorted(self._words(sub_movie_name)))
-
-            # Direct match or partial match
-            if title_clean in sub_name_clean or sub_name_clean in title_clean:
-                # Year must match if both are available (within 1 year tolerance)
-                if year and sub_year and abs(year - sub_year) > 1:
-                    return False
-                return True
-            
-            # Use similarity ratio for fuzzy matching (config-tunable)
-            similarity = self._title_similarity(title_clean, sub_name_clean)
-            if similarity >= get_config().title_similarity_threshold:
-                if year and sub_year and abs(year - sub_year) > 1:
-                    return False
-                return True
-        
-        # Fallback: Check release info for title words
-        if release_info:
-            release_clean = ' '.join(sorted(self._words(release_info)))
-            
-            # Check if significant title words appear in release info
-            title_words = [w for w in title_clean.split() if len(w) > 2]
-            if title_words:
-                words_found = sum(1 for w in title_words if w in release_clean)
-                match_ratio = words_found / len(title_words) if title_words else 0
-                
-                # Accept if at least 40% of words match (relaxed from 60%)
-                if match_ratio >= 0.4:
-                    # For movies, prefer year match but don't require it
-                    if year and str(year) in release_info:
-                        return True
-                    elif year and (str(year - 1) in release_info or str(year + 1) in release_info):
-                        return True
-                    elif not year:
-                        return True
-                    # Year in title but not in release - still accept if good word match
-                    elif match_ratio >= 0.6:
-                        return True
-        
-        # For episodes, require season/episode match
-        if is_episode and season is not None and episode is not None:
-            season_ep_pattern = f"s{season:02d}e{episode:02d}"
-            if release_info and season_ep_pattern in release_info.lower():
-                return True
-            return False
-        
-        # If we have no info to validate, ACCEPT by default (changed from reject)
-        # This allows subtitles through when providers don't give us metadata
-        # The user can still see and choose from the results
-        if not sub_movie_name and not release_info:
-            return True
-        
-        return False
-    
-    def _title_similarity(self, a: str, b: str) -> float:
-        """Calculate simple similarity ratio between two strings."""
-        if not a or not b:
-            return 0.0
-        
-        # Use set intersection of words
-        words_a = set(a.split())
-        words_b = set(b.split())
-        
-        if not words_a or not words_b:
-            return 0.0
-        
-        intersection = words_a & words_b
-        union = words_a | words_b
-        
-        return len(intersection) / len(union) if union else 0.0
-    
     def _get_portuguese_variant(self, sub) -> str:
         """
         Detect if Portuguese subtitle is pt-BR or pt-PT.
@@ -1784,17 +1696,6 @@ class SubtitleManager:
                 traceback.print_exc()
 
         return result
-
-    def list_providers(self) -> List[str]:
-        """List available subtitle providers"""
-        if not self.is_available():
-            return []
-        
-        try:
-            from subliminal.extensions import provider_manager
-            return [p.name for p in provider_manager]
-        except ImportError:
-            return []
 
     @staticmethod
     def extract_tmdb_info_from_path(path: Path) -> Tuple[Optional[int], Optional[str], Optional[int]]:
