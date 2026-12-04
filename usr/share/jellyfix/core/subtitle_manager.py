@@ -777,10 +777,13 @@ class SubtitleManager:
 
         video_stem = video_path.stem.casefold()
         for candidate in candidates:
-            if not candidate.is_file() or candidate.suffix.lower() not in SUBTITLE_EXTENSIONS:
+            if candidate.suffix.lower() not in SUBTITLE_EXTENSIONS:
                 continue
-            # A download cut off before writeback leaves an empty file; fetching it again repairs it.
-            if candidate.stat().st_size == 0:
+            try:
+                # A download cut off before writeback leaves an empty file; fetching it again repairs it.
+                if not candidate.is_file() or candidate.stat().st_size == 0:
+                    continue
+            except FileNotFoundError:
                 continue
             parsed = parse_subtitle_name(candidate.stem)
             language = parsed['language']
@@ -1655,7 +1658,26 @@ class SubtitleManager:
         subtitle_path = video_path.with_suffix(f".{language_code_for_filename(language)}{extension}")
         # As readable as its video, since the media server often reads under its own account.
         write_atomically(subtitle_path, sub.content, mode=video_path.stat().st_mode & 0o666)
+        self._remove_empty_sidecars(video_path, language, subtitle_path)
         return subtitle_path
+
+    @staticmethod
+    def _remove_empty_sidecars(video_path: Path, language: str, kept: Path) -> None:
+        """Remove the empty sidecars of one language a download has just replaced under another spelling."""
+        from ..utils.helpers import SUBTITLE_EXTENSIONS, parse_subtitle_name
+
+        video_stem = video_path.stem.casefold()
+        for candidate in video_path.parent.iterdir():
+            if candidate == kept or candidate.suffix.lower() not in SUBTITLE_EXTENSIONS:
+                continue
+            parsed = parse_subtitle_name(candidate.stem)
+            if parsed['language'] != language or parsed['base_name'].casefold() != video_stem:
+                continue
+            try:
+                if candidate.is_file() and candidate.stat().st_size == 0:
+                    candidate.unlink()
+            except FileNotFoundError:
+                pass
 
     def _save_subtitles(self, video, video_path: Path, 
                         downloaded_subs: List) -> Dict[str, List[Path]]:

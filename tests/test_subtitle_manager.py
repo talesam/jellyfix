@@ -408,6 +408,29 @@ def test_one_download_per_language(monkeypatch, tmp_path, search):
     assert (tmp_path / "Movie.por.srt").read_bytes().endswith(b"best\n")
 
 
+def test_download_replaces_empty_sidecar(monkeypatch, tmp_path):
+    monkeypatch.setattr("jellyfix.core.subtitle_manager.get_config", lambda: DummyConfig())
+
+    def fake_download(subtitles, provider_configs):
+        for sub in subtitles:
+            sub.content = SRT_HEADER + b"best\n"
+
+    monkeypatch.setattr("subliminal.download_subtitles", fake_download)
+    manager = SubtitleManager()
+    video = tmp_path / "Movie.mkv"
+    video.write_bytes(b"video")
+    (tmp_path / "Movie.pt-BR.srt").write_bytes(b"")
+    (tmp_path / "Movie.eng.srt").write_bytes(b"")
+    monkeypatch.setattr("jellyfix.core.subtitle_manager.scan_video", lambda path: path.name)
+    best = DownloadedSubtitle(Language("por"), None, release_info="best")
+    monkeypatch.setattr("subliminal.AsyncProviderPool", FakePool({"Movie.mkv": [best]}, []))
+
+    manager._search_by_hash(video, manager._build_languages(["por"]))
+
+    # The empty English sidecar is no Portuguese one, so it waits for its own download.
+    assert sorted(p.name for p in tmp_path.iterdir() if p.is_file()) == ["Movie.eng.srt", "Movie.mkv", "Movie.por.srt"]
+
+
 def test_account_edit_reaches_existing_manager(monkeypatch):
     monkeypatch.setattr("jellyfix.core.subtitle_manager.get_config", lambda: DummyConfig())
     manager = SubtitleManager()
