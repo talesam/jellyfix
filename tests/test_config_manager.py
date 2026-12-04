@@ -265,6 +265,18 @@ class TestPrivateFiles:
         monkeypatch.setattr(Path, "chmod", read_only_chmod)
         assert ConfigManager().get("tmdb_api_key") == "saved"
 
+    def test_read_only_home_without_folder(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path))
+
+        def read_only_mkdir(path, mode=0o777, parents=False, exist_ok=False):
+            raise OSError(errno.EROFS, "Read-only file system")
+
+        monkeypatch.setattr(Path, "mkdir", read_only_mkdir)
+        manager = ConfigManager()
+        assert manager.get("tmdb_api_key", "default") == "default"
+        with pytest.raises(OSError):
+            manager.set("tmdb_api_key", "new")
+
     def test_saved_files_owner_only(self, monkeypatch, tmp_path):
         """Guards: security: config.json holds API keys and passwords."""
         monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path))

@@ -25,7 +25,12 @@ class ConfigManager:
         config.json holds API keys and passwords; a directory left open by an
         older version is closed here.
         """
-        self.config_dir.mkdir(mode=0o700, exist_ok=True)
+        try:
+            self.config_dir.mkdir(mode=0o700, exist_ok=True)
+        except OSError as e:
+            # Reads find no file and saves report their own failure.
+            get_logger().warning(f"Config directory unavailable, settings will not be saved: {e}")
+            return
         if stat.S_IMODE(self.config_dir.stat().st_mode) & 0o077:
             try:
                 self.config_dir.chmod(0o700)
