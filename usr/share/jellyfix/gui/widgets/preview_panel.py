@@ -133,7 +133,7 @@ class PreviewPanel(Gtk.Box):
         
         # Store current operation for search callback
         self.current_operation = None
-        self.on_metadata_changed = None  # Callback when metadata is manually changed
+        self.on_search_title = None  # Called with the operation whose title is searched by hand
         self.on_download_subs_clicked_callback = None # Callback for subtitle download
         
         # From/To card
@@ -324,43 +324,17 @@ class PreviewPanel(Gtk.Box):
         self.current_operation = None
     
     def _on_search_clicked(self, button):
-        """Handle search button click - open manual search dialog"""
-        from ..windows.search_dialog import SearchDialog
-        import re
-
-        # Get parent window
-        parent = self.get_root()
-
-        # Detecta o tipo (filme vs série) a partir da operação atual:
-        # se o destino planejado contiver "SxxExx" assumimos série; caso
-        # contrário tratamos como filme.
-        is_movie = True
-        if self.current_operation is not None:
-            dest_name = self.current_operation.destination.name
-            if re.search(r'[Ss]\d{1,2}[Ee]\d{1,4}', dest_name):
-                is_movie = False
-
-        # Create and show dialog
-        dialog = SearchDialog(
-            parent=parent,
-            is_movie=is_movie,
-            on_select=self._on_metadata_selected
-        )
-        dialog.present(parent)
-    
-    def _on_metadata_selected(self, metadata):
-        """Handle metadata selection from search dialog"""
-        if self.on_metadata_changed and self.current_operation:
-            self.on_metadata_changed(self.current_operation, metadata)
+        if self.on_search_title and self.current_operation:
+            self.on_search_title(self.current_operation)
     
     def _on_download_subs_clicked(self, button):
         """Handle download subtitles button click"""
         if self.on_download_subs_clicked_callback and self.current_operation:
             self.on_download_subs_clicked_callback(self.current_operation)
 
-    def set_metadata_callback(self, callback):
-        """Set callback for when metadata is manually changed"""
-        self.on_metadata_changed = callback
+    def set_search_title_callback(self, callback):
+        """Set the callback that opens the manual title search for an operation"""
+        self.on_search_title = callback
 
     def set_download_subs_callback(self, callback):
         """Set callback for download subtitles button"""

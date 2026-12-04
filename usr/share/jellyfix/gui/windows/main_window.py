@@ -285,7 +285,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         self.preview_panel = PreviewPanel()
         self.preview_panel.set_vexpand(True)
         self.preview_panel.set_hexpand(True)
-        self.preview_panel.set_metadata_callback(self._on_metadata_changed)
+        self.preview_panel.set_search_title_callback(self._open_title_search)
         self.preview_panel.set_download_subs_callback(self.on_download_subtitles)
 
         toolbar.set_content(self.preview_panel)
@@ -1295,6 +1295,19 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             if normalize_spaces(mi.title or '').lower() == ref_title:
                 siblings.append(src)
         return siblings
+
+    def _open_title_search(self, operation):
+        """Let the user pick the TMDB title for one operation's video by hand."""
+        from .search_dialog import SearchDialog
+        from ...utils.helpers import parse_operation_for_search
+
+        parsed = parse_operation_for_search(operation)
+        SearchDialog(
+            image_manager=self.operations_handler.image_manager,
+            query=parsed['title'],
+            is_movie=not parsed['is_episode'],
+            on_select=lambda metadata: self._on_metadata_changed(operation, metadata),
+        ).present(self)
 
     def _on_metadata_changed(self, operation, metadata):
         """
