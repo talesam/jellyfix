@@ -72,3 +72,17 @@ def test_title_search_is_not_offered_on_a_folder_named_like_a_video(tmp_path):
     PreviewPanel.show_operation(panel, RenameOperation(folder, tmp_path / "Movie (2023)", "rename", "test"))
 
     panel.search_button.set_visible.assert_called_once_with(False)
+
+
+def test_escape_in_the_search_entry_closes_the_dialog():
+    from unittest.mock import patch
+
+    dialog = Mock()
+    with patch("jellyfix.gui.windows.search_dialog.Gtk") as gtk:
+        SearchDialog._build_ui(dialog, is_movie=True)
+    handlers = {call.args[0]: call.args[1] for call in gtk.SearchEntry.return_value.connect.call_args_list}
+    entry = Mock()
+
+    handlers["stop-search"](entry)
+
+    entry.get_ancestor.return_value.close.assert_called_once_with()

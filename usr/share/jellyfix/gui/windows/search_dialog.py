@@ -132,6 +132,8 @@ class SearchDialog(Adw.Dialog):
         self.search_entry.set_hexpand(True)
         self.search_entry.set_placeholder_text(_("Enter movie or series name..."))
         self.search_entry.connect("activate", self._on_search)
+        # The entry takes Escape for itself, so it would not reach the dialog.
+        self.search_entry.connect("stop-search", lambda entry: entry.get_ancestor(Adw.Dialog).close())
         search_box.append(self.search_entry)
         
         search_button = Gtk.Button(label=_("Search"))
