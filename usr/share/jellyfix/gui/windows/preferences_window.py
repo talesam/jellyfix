@@ -232,7 +232,7 @@ class PreferencesWindow(Adw.PreferencesWindow):
         # Remove non-media files
         self.remove_non_media_row = Adw.SwitchRow(
             title=_("Remove Non-Media Files"),
-            subtitle=_("Remove all files that are not .srt or .mp4")
+            subtitle=_("Remove every file except videos and subtitles (images, NFO and hidden files included)")
         )
         self.remove_non_media_row.set_active(self.config.remove_non_media)
         self.remove_non_media_row.connect("notify::active", self._on_remove_non_media_changed)

@@ -90,7 +90,8 @@ def show_help():
 
     # File Cleanup Options
     console.print("[bold cyan]FILE CLEANUP OPTIONS[/bold cyan]")
-    console.print("  [green]--remove-non-media[/green]      Remove all files that are not .srt or .mp4")
+    console.print("  [green]--remove-non-media[/green]      Remove every file except videos and subtitles")
+    console.print("                          (images, NFO and hidden files included)")
     console.print()
 
     # Metadata Options
@@ -235,7 +236,7 @@ def parse_args():
 
     # File cleanup
     parser.add_argument('--remove-non-media', action='store_true', default=None,
-                       help='Remove all files that are not .srt or .mp4')
+                       help='Remove every file except videos and subtitles (images, NFO and hidden files included)')
 
     # Metadata
     parser.add_argument('--no-metadata', action='store_true', default=None,
