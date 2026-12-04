@@ -50,7 +50,7 @@ def run_cli():
                 return cli.run_direct() or 0
             else:
                 # No workdir: show main menu
-                cli.run()
+                return cli.run()
         else:
             # Non-interactive scriptable mode
             from .non_interactive import NonInteractiveCLI

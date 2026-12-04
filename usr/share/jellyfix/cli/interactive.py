@@ -60,16 +60,18 @@ class InteractiveCLI:
         self.config = config
         self.logger = get_logger()
         self.config_manager = ConfigManager()
+        self.operations_failed = False
 
     def run(self):
-        """Run interactive mode"""
+        """Run interactive mode; returns the exit status."""
         show_banner()
 
         while True:
             choice = self._main_menu()
 
-            if not choice:
-                break
+            # questionary answers None when the prompt is interrupted (Ctrl+C)
+            if choice is None:
+                return 1
 
             if choice == "scan":
                 self._scan_library()
@@ -92,7 +94,7 @@ class InteractiveCLI:
                 console.clear()
                 show_banner()
             elif choice == "exit":
-                break
+                return 1 if self.operations_failed else 0
 
     def run_direct(self):
         """Run direct processing on the configured workdir (when --workdir is provided)"""
@@ -139,6 +141,8 @@ class InteractiveCLI:
                 style=custom_style
             ).ask()
 
+            if confirm is None:
+                return 1
             if not confirm:
                 show_info(_("Operation cancelled"))
                 return 0
@@ -371,6 +375,8 @@ class InteractiveCLI:
         # Execute
         self.logger.info(_("Executing operations..."))
         stats = renamer.execute_operations(dry_run=False)
+        if stats['failed'] > 0:
+            self.operations_failed = True
 
         # Show results
         show_execution_results(stats)

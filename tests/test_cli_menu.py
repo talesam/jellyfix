@@ -1,5 +1,6 @@
-"""The interactive menu changes files only when jellyfix runs with --execute."""
+"""The interactive menu: dry-run unless --execute, and its exit status."""
 
+import os
 from pathlib import Path
 
 import pytest
@@ -64,3 +65,33 @@ def test_download_subtitles_follows_mode(library, monkeypatch, dry_run):
     _cli(monkeypatch, dry_run=dry_run)._download_subtitles_menu()
 
     assert downloads == ([] if dry_run else [[library / VIDEO]])
+
+
+def test_interrupted_confirmation_exits_nonzero(library, monkeypatch):
+    monkeypatch.setattr(interactive.questionary, "confirm", _answer(None))
+    cli = _cli(monkeypatch, dry_run=False)
+    cli.config.work_dir = library
+
+    assert cli.run_direct() == 1
+    assert (library / VIDEO).exists()
+
+
+def test_interrupted_main_menu_exits_nonzero(library, monkeypatch):
+    monkeypatch.setattr(interactive.questionary, "select", _answer(None))
+
+    assert _cli(monkeypatch, dry_run=True).run() == 1
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores the read-only folder")
+def test_menu_exit_reports_failed_operations(library, monkeypatch):
+    menu = iter(["process", "exit"])
+    monkeypatch.setattr(
+        interactive.questionary, "select", lambda *a, **kw: type("Question", (), {"ask": lambda self: next(menu)})()
+    )
+    library.chmod(0o555)
+    try:
+        status = _cli(monkeypatch, dry_run=False).run()
+    finally:
+        library.chmod(0o755)
+
+    assert status == 1
