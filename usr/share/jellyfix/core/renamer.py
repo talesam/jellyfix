@@ -403,6 +403,8 @@ class Renamer:
         self._planned_titles = []
         self.video_operations_map = {}  # Mapa: video_stem -> operação de vídeo
         self.work_dir = directory.resolve()  # Working directory for organizing files
+        if self.metadata_fetcher:
+            self.metadata_fetcher.forget_failed_requests()
 
         # Coleta todos os arquivos de legendas para processamento inteligente
         subtitle_files = []

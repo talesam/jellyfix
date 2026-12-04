@@ -89,6 +89,8 @@ class MetadataFetcher:
         self._interactive_choices_cache = {}
         # Cache de buscas sem resultado para evitar re-pesquisa
         self._failed_searches: set = set()
+        # Requests that failed (timeout, network, server) this plan; the next plan asks again.
+        self._failed_requests: set = set()
         # Cache de buscas por ID. A GUI chama get_*_by_id a cada clique no
         # preview; sem isso cada clique pagava uma ida ao TMDB (+ rate limit)
         # para redescobrir dados que não mudam durante a execução.
@@ -266,6 +268,7 @@ class MetadataFetcher:
         # Searches that failed under the previous key may succeed now.
         self._tmdb = None
         self._failed_searches.clear()
+        self._failed_requests.clear()
         if not self.config.tmdb_api_key:
             self.logger.warning(_("TMDB API key not set. Use: export TMDB_API_KEY=your_key"))
             return None
@@ -352,6 +355,10 @@ class MetadataFetcher:
         self._id_cache[cache_key] = counts
         return counts
 
+    def forget_failed_requests(self) -> None:
+        """Let the next plan ask TMDB again for titles whose request failed."""
+        self._failed_requests.clear()
+
     def _search_with_fallback(self, search: Callable[[str], Any], title: str):
         """TMDB results for title, dropping trailing words until a search finds any.
 
@@ -393,7 +400,7 @@ class MetadataFetcher:
         if cache_key in self._interactive_choices_cache:
             self.logger.debug(f"Using the cached choice for '{clean_title}' ({year})")
             return self._interactive_choices_cache[cache_key]
-        if cache_key in self._failed_searches:
+        if cache_key in self._failed_searches or cache_key in self._failed_requests:
             self.logger.debug(f"No TMDB answer for '{clean_title}' ({year}) earlier in this run, skipping")
             return None
 
@@ -420,8 +427,8 @@ class MetadataFetcher:
             else:
                 result = self._confident_candidate(tmdb, results, media_type, clean_title, year)
         except _TMDB_ERRORS as e:
-            # Remembered for the run only: every file of the title gets one answer and one timeout.
-            self._failed_searches.add(cache_key)
+            # Remembered for this plan only: every file of the title gets one answer and one timeout.
+            self._failed_requests.add(cache_key)
             self.logger.warning(
                 _("TMDB search for '%(title)s' failed: %(error)s") % {'title': _printable(clean_title), 'error': e}
             )

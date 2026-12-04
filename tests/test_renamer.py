@@ -268,6 +268,9 @@ class _Catalog:
         ("Dark", None): Metadata(title="Dark", year=2017, tmdb_id=70523),
     }
 
+    def forget_failed_requests(self):
+        pass
+
     def search_movie(self, title, year=None, interactive=False):
         return None
 

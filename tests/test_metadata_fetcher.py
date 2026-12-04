@@ -210,6 +210,28 @@ def test_request_failure_answers_whole_run(stub_fetcher):
     assert asked == ["Dark"]
 
 
+def test_next_plan_retries_request(stub_fetcher, tmp_path):
+    from jellyfix.core.renamer import Renamer
+
+    fetcher = stub_fetcher(shows=[_show(70523, "Dark", "2017-12-01")])
+    answer = fetcher._tmdb["search"].tv_shows
+    asked = []
+
+    def flaky(term):
+        asked.append(term)
+        if len(asked) == 1:
+            raise requests.Timeout("read timed out")
+        return answer(term)
+
+    fetcher._tmdb["search"].tv_shows = flaky
+    assert fetcher.search_tvshow("Dark", 2017) is None
+
+    # The GUI keeps one fetcher for the session; a rescan after the network returns asks again.
+    Renamer(metadata_fetcher=fetcher).plan_operations(tmp_path)
+
+    assert fetcher.search_tvshow("Dark", 2017).tmdb_id == 70523
+
+
 def test_undecodable_file_name_no_match(stub_fetcher):
     # A Latin-1 name read as UTF-8 keeps its bytes as lone surrogates.
     title = b"A\xe7\xe3o Total".decode("utf-8", "surrogateescape")
