@@ -523,7 +523,7 @@ def test_hidden_folders_left_alone(tmp_path, config):
         assert sources == {release / "Zodiac.2007.mkv"}
 
 
-def test_appledouble_files_not_videos(tmp_path, config):
+def test_appledouble_files_ignored(tmp_path, config):
     root = tmp_path / "Filmes"
     release = root / "Alien.1979"
     release.mkdir(parents=True)
