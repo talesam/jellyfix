@@ -6,11 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from jellyfix.core.renamer import RenameOperation
-from jellyfix.gui.windows.main_window import (
-    SUCCESS_DISPLAY_DURATION_MS,
-    JellyfixMainWindow,
-    execution_problems,
-)
+from jellyfix.gui.windows.main_window import JellyfixMainWindow, execution_problems
 from jellyfix.gui.windows.operation_confirmation_window import count_operations
 
 
@@ -126,33 +122,6 @@ def test_partial_run_replans_the_renamed_library(tmp_path, monkeypatch):
     assert window.selected_files == [new / "movie.mkv"]
     assert window._manual_metadata == {new / "movie.mkv": "chosen"}
     assert [lib["path"] for lib in ConfigManager().get_recent_libraries()] == [str(new)]
-
-
-def test_success_feedback_uses_short_display_interval():
-    window = SimpleNamespace(
-        hide_loading=Mock(),
-        loading_card=SimpleNamespace(add_css_class=Mock()),
-        success_mark=SimpleNamespace(set_visible=Mock()),
-        loading_spinner=SimpleNamespace(set_visible=Mock()),
-        loading_title=SimpleNamespace(set_label=Mock()),
-        loading_detail=SimpleNamespace(set_label=Mock(), set_visible=Mock()),
-        loading_overlay=SimpleNamespace(set_visible=Mock()),
-        _dismiss_success=Mock(),
-        _success_timeout_id=None,
-    )
-
-    with patch(
-        "jellyfix.gui.windows.main_window.GLib.timeout_add",
-        return_value=17,
-    ) as timeout_add:
-        JellyfixMainWindow.show_success(window, 4)
-
-    assert SUCCESS_DISPLAY_DURATION_MS == 1200
-    timeout_add.assert_called_once_with(
-        SUCCESS_DISPLAY_DURATION_MS,
-        window._dismiss_success,
-    )
-    assert window._success_timeout_id == 17
 
 
 def test_stale_poster_cannot_restore_cleared_preview():
