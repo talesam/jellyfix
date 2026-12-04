@@ -35,7 +35,7 @@ def test_subtitles_follow_their_video():
     ]
 
 
-def test_filtered_subtitle_not_indented():
+def test_indent_follows_shown_video():
     video, subtitle, other = _grouped([_op("Heat.mkv"), _op("Heat.por.srt"), _op("poster.jpg", "delete")])
 
     _mark_indented([subtitle, other])
