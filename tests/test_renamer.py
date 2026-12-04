@@ -482,6 +482,25 @@ def test_linked_named_video_stays(tmp_path, config):
     assert renamer.operations == []
 
 
+def test_case_only_folder_rename(tmp_path, config, monkeypatch):
+    root = tmp_path / "avatar (2009)"
+    root.mkdir()
+    (root / "Avatar.2009.mkv").write_bytes(b"x")
+    titled = tmp_path / "Avatar (2009)"
+    # A case-insensitive filesystem finds the chosen folder under the title's spelling.
+    titled.mkdir()
+    real_samefile = os.path.samefile
+    monkeypatch.setattr(
+        os.path, "samefile", lambda a, b: {Path(a), Path(b)} == {root, titled} or real_samefile(a, b)
+    )
+
+    ops = _plan(root)
+
+    assert ops[-1].source == root and ops[-1].destination == titled
+    assert not ops[-1].will_overwrite
+    assert _destination(ops, root / "Avatar.2009.mkv") == root / "Avatar (2009).mkv"
+
+
 @pytest.mark.parametrize(
     ("folder", "planned", "renamed", "flattened"),
     [

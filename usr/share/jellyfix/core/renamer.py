@@ -182,6 +182,16 @@ def video_companions(video_path: Path) -> List[Path]:
     return companions
 
 
+def _case_only_rename(source: Path, destination: Path) -> bool:
+    """Whether destination is source itself under other letter case, as a case-insensitive filesystem finds it."""
+    return (
+        source.name != destination.name
+        and source.name.casefold() == destination.name.casefold()
+        and not destination.is_symlink()
+        and os.path.samefile(source, destination)
+    )
+
+
 @dataclass
 class RenameOperation:
     """Representa uma operação de renomeação"""
@@ -193,7 +203,11 @@ class RenameOperation:
     @property
     def will_overwrite(self) -> bool:
         """Verifica se vai sobrescrever um arquivo existente"""
-        return self.destination.exists() and self.source != self.destination
+        return (
+            self.destination.exists()
+            and self.source != self.destination
+            and not (self.source.exists() and _case_only_rename(self.source, self.destination))
+        )
 
 
 class Renamer:
@@ -278,7 +292,11 @@ class Renamer:
             _title_key(self.work_dir.name) not in titles
             or (self.work_dir.name != folder and not self._renamable(chosen))
             or os.path.lexists(inside)
-            or (self.work_dir.name != folder and os.path.lexists(self.work_dir.parent / folder))
+            or (
+                self.work_dir.name != folder
+                and os.path.lexists(self.work_dir.parent / folder)
+                and not _case_only_rename(self.work_dir, self.work_dir.parent / folder)
+            )
             or not self._unplanned_videos_match(is_show, year, titles)
         ):
             return None
