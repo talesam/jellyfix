@@ -212,7 +212,14 @@ class InteractiveCLI:
                 title=f"{status} {video.name}",
                 value=video
             ))
-            
+
+        if self.config.dry_run:
+            console.print("[bold]" + _("Videos found (✓ has subtitles, ✗ has none):") + "[/bold]")
+            for choice in choices:
+                console.print(f"  {escape(choice.title)}")
+            self._show_dry_run_notice()
+            return
+
         # Select videos
         selected_videos = questionary.checkbox(
             _("Select videos to download subtitles for:"),
@@ -316,6 +323,12 @@ class InteractiveCLI:
         # Wait for user
         questionary.press_any_key_to_continue().ask()
 
+    def _show_dry_run_notice(self):
+        """Tell the menu user that nothing changed and how to apply, then wait for a key."""
+        show_warning(_("DRY-RUN mode: No changes will be made"))
+        show_info(_("Run 'jellyfix --execute' to apply changes"))
+        questionary.press_any_key_to_continue().ask()
+
     def _process_files(self):
         """Process files: scan, plan, preview, execute"""
         # Select directory
@@ -344,6 +357,10 @@ class InteractiveCLI:
 
         # Show preview
         show_operation_preview(renamer, limit=50)
+
+        if self.config.dry_run:
+            self._show_dry_run_notice()
+            return
 
         # Confirm
         confirm = questionary.confirm(_("Execute these operations?"), default=False, style=custom_style).ask()
