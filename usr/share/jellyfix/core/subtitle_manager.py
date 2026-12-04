@@ -31,9 +31,8 @@ try:
     from subliminal import download_best_subtitles, scan_video  # noqa: F401
     from subliminal import list_subtitles, AsyncProviderPool  # noqa: F401
     from subliminal import compute_score
-    from subliminal.subtitle import FORMAT_TO_EXTENSION, get_subtitle_format
     from subliminal.video import Video, Movie  # noqa: F401
-    from babelfish import Language, LanguageConvertError, LanguageReverseError
+    from babelfish import Language
     HAS_SUBLIMINAL = True
 except ImportError:
     HAS_SUBLIMINAL = False
@@ -140,6 +139,8 @@ def _babelfish_language(code: str) -> "Language":
     Jellyfix writes the bibliographic codes (fre, ger), while Language()
     reads only the terminological ones (fra, deu).
     """
+    from babelfish import LanguageReverseError
+
     try:
         return Language.fromalpha3b(code)
     except LanguageReverseError:
@@ -148,6 +149,8 @@ def _babelfish_language(code: str) -> "Language":
 
 def _language_code(language: "Language") -> str:
     """Jellyfix's ISO 639-2/B code of a babelfish Language."""
+    from babelfish import LanguageConvertError
+
     try:
         return language.alpha3b
     except LanguageConvertError:
@@ -1635,12 +1638,14 @@ class SubtitleManager:
 
     def _write_subtitle(self, sub: Any, video_path: Path, language: str) -> Path:
         """Write a downloaded subtitle beside its video as <video>.<language><format extension>."""
+        from subliminal.subtitle import FORMAT_TO_EXTENSION, get_subtitle_format
+
         from ..utils.helpers import language_code_for_filename
 
         text = self._subtitle_text(sub)
         # Providers also return ASS or MicroDVD; the extension must name the format.
         subtitle_format = getattr(sub, 'subtitle_format', None) or get_subtitle_format(text)
-        extension = FORMAT_TO_EXTENSION.get(subtitle_format, '.srt')
+        extension = FORMAT_TO_EXTENSION.get(subtitle_format, '.srt') if subtitle_format else '.srt'
         # language_code_for_filename writes por-pt as pt-PT, which Jellyfin resolves.
         subtitle_path = video_path.with_suffix(f".{language_code_for_filename(language)}{extension}")
         subtitle_path.write_text(text, encoding='utf-8')

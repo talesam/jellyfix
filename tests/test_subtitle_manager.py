@@ -174,7 +174,7 @@ def test_existing_subtitles_ignore_other_video_sidecars(monkeypatch, tmp_path):
     assert manager._existing_subtitle_languages(video) == {}
 
 
-def test_forced_sidecar_does_not_satisfy_full_language(monkeypatch, tmp_path):
+def test_forced_sidecar_leaves_language_missing(monkeypatch, tmp_path):
     monkeypatch.setattr("jellyfix.core.subtitle_manager.get_config", lambda: DummyConfig())
     manager = SubtitleManager()
     video = tmp_path / "Movie.mkv"
@@ -340,7 +340,7 @@ def test_downloaded_subtitle_written_as_its_format(monkeypatch, tmp_path, path, 
 
 
 @pytest.mark.parametrize("path", ["manual", "hash"])
-def test_existing_sidecar_not_overwritten(monkeypatch, tmp_path, path):
+def test_existing_sidecar_kept(monkeypatch, tmp_path, path):
     """Guards: data loss: a download never replaces the user's subtitle."""
     monkeypatch.setattr("jellyfix.core.subtitle_manager.get_config", lambda: DummyConfig())
     downloads = []

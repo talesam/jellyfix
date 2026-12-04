@@ -846,10 +846,8 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             self.logger.debug("Not a movie or episode, skipping poster fetch")
             return
 
-        # ATALHO: o cache de imagem é indexado por tipo e tmdb_id, que já está
-        # no destino planejado. Se o poster está em disco, mostra na hora — antes
-        # cada clique pagava um GET no TMDB só para redescobrir poster_path
-        # (~0,3-0,5s, ou pendurado se a API estivesse lenta).
+        # Posters are cached by media type and TMDB id, both known here, so a
+        # cached poster shows without a TMDB request.
         image_manager = self.operations_handler.image_manager
         if tmdb_id and image_manager:
             cached_poster = image_manager.get_cached_images(

@@ -45,7 +45,7 @@ def test_poster_stops_after_second_connection_failure(image_download):
     assert manager.cache.index == {}
 
 
-def test_poster_does_not_retry_or_cache_http_errors(image_download):
+def test_poster_http_error_fails_once(image_download):
     manager, session = image_download
     session.get.return_value.raise_for_status.side_effect = requests.HTTPError("404")
 
