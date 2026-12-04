@@ -1,28 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 #
-# image_manager.py - Poster and backdrop downloading and caching
+# image_manager.py - Poster downloading and caching
 #
 
 """
-Image downloading and caching for movie/TV show posters and backdrops.
+Image downloading and caching for movie/TV show posters.
 
-This module handles downloading poster and backdrop images from TMDB
-and caching them locally for faster access.
-
-Usage:
-    from core.image_manager import ImageManager
-
-    img_manager = ImageManager()
-
-    # Download poster
-    poster_path = img_manager.download_poster(metadata, size='w342')
-
-    # Download backdrop
-    backdrop_path = img_manager.download_backdrop(metadata, size='w1280')
-
-    # Get cached images
-    cached = img_manager.get_cached_images(tmdb_id=550)
+This module downloads poster images from TMDB and caches them locally for
+faster access.
 """
 
 from pathlib import Path
@@ -35,7 +21,7 @@ from ..utils.i18n import _
 
 
 class ImageManager:
-    """Manages poster and backdrop downloading and caching"""
+    """Manages poster downloading and caching"""
 
     # TMDB image sizes
     # https://developers.themoviedb.org/3/getting-started/images
@@ -43,13 +29,6 @@ class ImageManager:
         'small': 'w185',
         'medium': 'w342',
         'large': 'w500',
-        'original': 'original'
-    }
-
-    BACKDROP_SIZES = {
-        'small': 'w300',
-        'medium': 'w780',
-        'large': 'w1280',
         'original': 'original'
     }
 
@@ -161,42 +140,6 @@ class ImageManager:
         url = self._build_image_url(metadata.poster_path, size_code)
         return self._download_image(url, cache_key)
 
-    def download_backdrop(self, metadata, size: str = 'large') -> Optional[Path]:
-        """
-        Download movie/TV show backdrop and return local path.
-
-        Args:
-            metadata: Metadata object with backdrop_path and tmdb_id
-            size: Backdrop size ('small', 'medium', 'large', 'original')
-
-        Returns:
-            Path to cached backdrop, or None if unavailable
-        """
-        # Check if metadata has backdrop_path
-        if not hasattr(metadata, 'backdrop_path') or not metadata.backdrop_path:
-            self.logger.debug("No backdrop_path in metadata")
-            return None
-
-        if not hasattr(metadata, 'tmdb_id') or not metadata.tmdb_id:
-            self.logger.debug("No tmdb_id in metadata")
-            return None
-
-        # Map size to TMDB size code
-        size_code = self.BACKDROP_SIZES.get(size, 'w1280')
-
-        # Generate cache key
-        cache_key = f"backdrop_{metadata.tmdb_id}_{size_code}"
-
-        # Check cache first
-        cached_path = self.cache.get(cache_key)
-        if cached_path:
-            self.logger.debug(f"Using cached backdrop: {cached_path}")
-            return Path(cached_path)
-
-        # Download image
-        url = self._build_image_url(metadata.backdrop_path, size_code)
-        return self._download_image(url, cache_key)
-
     def get_cached_images(self, tmdb_id: int) -> Dict[str, Optional[str]]:
         """
         Get all cached images for a TMDB ID.
@@ -225,27 +168,3 @@ class ImageManager:
             result['backdrop'] = backdrop_path
 
         return result
-
-    def clear_cache(self):
-        """Clear all cached images"""
-        self.logger.info(_("Clearing image cache..."))
-        self.cache.clear_all()
-        self.logger.info(_("Image cache cleared"))
-
-    def get_cache_stats(self) -> Dict:
-        """
-        Get cache statistics.
-
-        Returns:
-            Dictionary with cache statistics
-        """
-        stats = self.cache.get_cache_stats()
-
-        # Convert size to MB
-        size_mb = stats['total_size'] / (1024 * 1024)
-
-        return {
-            'total_files': stats['total_files'],
-            'total_size_mb': round(size_mb, 2),
-            'oldest_entry': stats['oldest_entry']
-        }
