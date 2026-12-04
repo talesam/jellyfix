@@ -13,7 +13,7 @@ import pytest
 
 SCRIPT = Path(__file__).resolve().parent.parent / "usr" / "bin" / "jellyfix-batch"
 # Every external command jellyfix-batch and the stand-in jellyfix run.
-TOOLS = ("basename", "cat", "chmod", "date", "dirname", "mkdir", "pkill", "readlink", "realpath", "sleep")
+TOOLS = ("basename", "cat", "chmod", "date", "dirname", "mkdir", "pgrep", "readlink", "realpath", "sleep", "tail")
 
 
 def _bash_jobs_path(tmp_path: Path) -> str:
@@ -152,11 +152,18 @@ def test_batch_log_holds_jellyfix_output(tmp_path, runner_path):
     assert "Traceback: boom" in text
 
 
-def test_batch_interrupt_stops_running_jobs(tmp_path):
+def test_batch_interrupt_waits_for_rollback(tmp_path):
     media_dir = tmp_path / "show"
     media_dir.mkdir()
     marks = tmp_path / "marks"
-    bin_dir = _install(tmp_path, 'echo started >> "$MARKS"\nsleep 2\necho finished >> "$MARKS"\n')
+    bin_dir = _install(
+        tmp_path,
+        "trap 'sleep 1; echo rolled-back >> \"$MARKS\"; exit 143' TERM\n"
+        'echo started >> "$MARKS"\n'
+        "sleep 5 &\n"
+        "wait $!\n"
+        'echo finished >> "$MARKS"\n',
+    )
 
     batch = subprocess.Popen(
         [str(bin_dir / "jellyfix-batch"), "-n", "-l", str(tmp_path / "logs"), str(media_dir)],
@@ -170,8 +177,9 @@ def test_batch_interrupt_stops_running_jobs(tmp_path):
     batch.send_signal(signal.SIGINT)
 
     assert batch.wait(timeout=10) == 130
-    time.sleep(3)
-    assert marks.read_text(encoding="utf-8") == "started\n"
+    assert marks.read_text(encoding="utf-8") == "started\nrolled-back\n"
+    time.sleep(5)
+    assert marks.read_text(encoding="utf-8") == "started\nrolled-back\n"
 
 
 @pytest.mark.parametrize(
@@ -223,7 +231,7 @@ def test_batch_interrupt_terminates_parallel(tmp_path, sig):
     fake_parallel = Path(path) / "parallel"
     fake_parallel.write_text(
         "#!/bin/sh\n"
-        "trap 'echo term >> \"$MARKS\"; exit 143' TERM\n"
+        "trap 'sleep 1; echo term >> \"$MARKS\"; exit 143' TERM\n"
         'echo started >> "$MARKS"\n'
         "sleep 5 &\n"
         "wait $!\n"
@@ -244,9 +252,6 @@ def test_batch_interrupt_terminates_parallel(tmp_path, sig):
     batch.send_signal(sig)
 
     assert batch.wait(timeout=10) == 130
-    deadline = time.monotonic() + 5
-    while marks.read_text(encoding="utf-8") == "started\n" and time.monotonic() < deadline:
-        time.sleep(0.05)
     assert marks.read_text(encoding="utf-8") == "started\nterm\n"
 
 

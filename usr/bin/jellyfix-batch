@@ -268,8 +268,10 @@ if command -v parallel &> /dev/null; then
     printf '%s\0' "${VALID_DIRS[@]}" | \
         parallel -0 -j "$MAX_JOBS" --line-buffer --termseq TERM,600000,KILL,25 process_dir '{}' '{#}' &
     PARALLEL_PID=$!
+    # O GNU Parallel só termina depois que os jobs desfazem o que mudaram.
     stop_parallel() {
         kill -TERM "$PARALLEL_PID" 2>/dev/null || true
+        wait "$PARALLEL_PID" || true
         echo -e "\n${RED}Operação cancelada${NC}" >&2
         exit 130
     }
@@ -295,13 +297,17 @@ else
 
     # Jobs em segundo plano ignoram SIGINT: sem isto, Ctrl+C encerraria só o
     # script e cada jellyfix seguiria renomeando. jobs -p lista só filhos
-    # ainda não colhidos, cujo PID não pode ter sido reutilizado.
+    # ainda não colhidos, cujo PID não pode ter sido reutilizado. Cada
+    # jellyfix desfaz o que mudou antes de sair, e o prompt só volta depois.
     stop_jobs() {
-        local pid pids
+        local pid pids workers=()
         mapfile -t pids < <(jobs -p)
         for pid in "${pids[@]}"; do
-            pkill -TERM -P "$pid" || true
-            kill -TERM "$pid" 2>/dev/null || true
+            mapfile -t -O "${#workers[@]}" workers < <(pgrep -P "$pid")
+        done
+        kill -TERM "${workers[@]}" "${pids[@]}" 2>/dev/null || true
+        for pid in "${workers[@]}"; do
+            tail --pid="$pid" -f /dev/null
         done
         echo -e "\n${RED}Operação cancelada${NC}" >&2
         exit 130
