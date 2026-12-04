@@ -1,5 +1,6 @@
 """TMDB matches a person settles: the interactive choice and the low-confidence review log."""
 
+import sys
 from pathlib import Path
 from typing import Any, NamedTuple, Optional
 
@@ -41,6 +42,9 @@ def choose_candidate(results, fields: TmdbFields, search_title: str, year: Optio
 
     Raises ChoiceUnavailable when questionary is missing or there is no terminal.
     """
+    # Piped input (yes | jellyfix) would answer the prompt with its first result.
+    if sys.stdin is None or not sys.stdin.isatty():
+        raise ChoiceUnavailable(_("standard input is not a terminal"))
     try:
         import questionary
         from rich.console import Console

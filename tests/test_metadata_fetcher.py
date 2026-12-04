@@ -149,6 +149,7 @@ def _answer(index):
 
 @pytest.mark.parametrize(("index", "expected_id"), [(0, 603), (1, 604), (-1, None)])
 def test_interactive_choice_table(stub_fetcher, monkeypatch, index, expected_id):
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
     monkeypatch.setattr("questionary.select", _answer(index))
     config_module.get_config().ask_on_multiple_results = True
     fetcher = stub_fetcher(movies=[
@@ -165,7 +166,7 @@ def _prompt_fails(message, choices, **kwargs):
     raise EOFError("Input is not a terminal")
 
 
-@pytest.mark.parametrize("unavailable", ["no questionary", "no terminal"])
+@pytest.mark.parametrize("unavailable", ["no questionary", "no terminal", "piped stdin"])
 @pytest.mark.parametrize(
     ("movies", "expected_id"),
     [
@@ -176,8 +177,13 @@ def _prompt_fails(message, choices, **kwargs):
 def test_unavailable_prompt_uses_gate(stub_fetcher, monkeypatch, unavailable, movies, expected_id):
     if unavailable == "no questionary":
         monkeypatch.setitem(sys.modules, "questionary", None)
-    else:
+    elif unavailable == "no terminal":
+        monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
         monkeypatch.setattr("questionary.select", _prompt_fails)
+    else:
+        # `yes | jellyfix`: questionary reads the piped line and answers the first result.
+        monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: False))
+        monkeypatch.setattr("questionary.select", _answer(0))
     config_module.get_config().ask_on_multiple_results = True
     fetcher = stub_fetcher(movies=movies)
 
