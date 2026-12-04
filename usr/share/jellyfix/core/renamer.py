@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import signal
+import stat
 import threading
 
 from ..utils.helpers import (
@@ -192,6 +193,17 @@ def video_companions(video_path: Path) -> List[Path]:
     return companions
 
 
+def _mount_points() -> set:
+    """Every mount point this process sees, bind mounts of the same filesystem included."""
+    try:
+        with open("/proc/self/mountinfo", encoding="utf-8") as mountinfo:
+            fields = [line.split()[4] for line in mountinfo]
+    except FileNotFoundError:
+        # No procfs: os.path.ismount alone decides.
+        return set()
+    return {re.sub(r"\\([0-7]{3})", lambda escape: chr(int(escape.group(1), 8)), field) for field in fields}
+
+
 def _case_only_rename(source: Path, destination: Path) -> bool:
     """Whether destination is source itself under other letter case, as a case-insensitive filesystem finds it."""
     if source.name == destination.name or not os.path.lexists(destination):
@@ -324,11 +336,17 @@ class Renamer:
 
     def _renamable(self, chosen: Path) -> bool:
         """Whether the chosen folder can take another name without breaking its path."""
-        return (
-            not chosen.is_symlink()
-            and not os.path.ismount(self.work_dir)
-            and os.access(self.work_dir.parent, os.W_OK)
-        )
+        if (
+            chosen.is_symlink()
+            or os.path.ismount(self.work_dir)
+            or str(self.work_dir) in _mount_points()
+            or not os.access(self.work_dir.parent, os.W_OK)
+        ):
+            return False
+        # In a sticky folder (/tmp, a shared 1777 library) only the owner may rename an entry.
+        parent = os.stat(self.work_dir.parent)
+        user = os.geteuid()
+        return not parent.st_mode & stat.S_ISVTX or user in (0, parent.st_uid, os.stat(self.work_dir).st_uid)
 
     def _unplanned_videos_match(self, is_show: bool, year: Optional[int], titles: set) -> bool:
         """Whether every main video under work_dir left out of the plan is that title, by its name alone."""

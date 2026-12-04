@@ -467,6 +467,57 @@ def test_fixed_work_dir_keeps_name(tmp_path, config, monkeypatch, blocked):
     assert (root / "Avatar (2009)" / "Avatar (2009) - 1080p.mkv").is_file()
 
 
+def test_sticky_parent_keeps_name(tmp_path, config, monkeypatch):
+    library = tmp_path / "shared"
+    root = library / "Avatar.2009"
+    root.mkdir(parents=True)
+    library.chmod(0o1755)
+    (root / "Avatar.2009.1080p.mkv").write_bytes(b"x")
+    # Another user owns both: a sticky folder lets only the owner rename what it holds.
+    monkeypatch.setattr(os, "geteuid", lambda: os.stat(root).st_uid + 1)
+    renamer = Renamer()
+
+    ops = renamer.plan_operations(root, scan_library(root))
+
+    assert not any(op.source == root for op in ops)
+
+
+_BIND_RUN = """
+import sys
+from pathlib import Path
+from jellyfix.core.renamer import Renamer
+from jellyfix.core.scanner import scan_library
+from jellyfix.utils.config import Config, set_config
+
+root = Path(sys.argv[1])
+set_config(Config(work_dir=root, fetch_metadata=False, dry_run=False))
+renamer = Renamer()
+renamer.plan_operations(root, scan_library(root))
+print(renamer.execute_operations(dry_run=False)["failed"], sorted(p.name for p in root.iterdir()))
+"""
+
+
+def test_bind_mounted_folder_keeps_name(tmp_path):
+    if shutil.which("unshare") is None:
+        pytest.skip("unshare is not installed")
+    source = tmp_path / "source" / "Avatar.2009"
+    source.mkdir(parents=True)
+    (source / "Avatar.2009.mkv").write_bytes(b"x")
+    target = tmp_path / "library" / "Avatar.2009"
+    target.mkdir(parents=True)
+    script = 'mount --bind "$1" "$2" || exit 77; exec "$3" -c "$4" "$2"'
+    result = subprocess.run(
+        ["unshare", "-Urm", "sh", "-c", script, "sh", str(source), str(target), sys.executable, _BIND_RUN],
+        env={**os.environ, "PYTHONPATH": str(Path(renamer_module.__file__).parents[2])},
+        capture_output=True, text=True, timeout=60, check=False,
+    )
+    if result.returncode == 77 or "unshare: " in result.stderr:
+        pytest.skip(f"no bind mount in a user namespace: {result.stderr.strip()}")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split("\n")[-2] == "0 ['Avatar (2009)']"
+
+
 def test_linked_named_video_stays(tmp_path, config):
     real = tmp_path / "downloads" / "Avatar (2009)"
     real.mkdir(parents=True)
