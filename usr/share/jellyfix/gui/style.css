@@ -301,6 +301,16 @@ row.row-selected:hover {
     font-weight: 700;
 }
 
+listview.sim-list {
+    background: none;
+    padding: 6px 12px 12px;
+}
+
+listview.sim-list > row {
+    padding: 3px 0;
+    background: none;
+}
+
 .sim-row {
     border-radius: 10px;
     padding: 10px 12px;
