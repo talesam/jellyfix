@@ -9,8 +9,18 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "usr" / "share"))
 
+from jellyfix.utils import config_manager as config_manager_module
 from jellyfix.utils.config_manager import ConfigManager
 from jellyfix.utils.config import Config
+
+CREDENTIAL_VARIABLES = ("TMDB_API_KEY", "OPENSUBTITLES_USERNAME",
+                        "OPENSUBTITLES_PASSWORD", "OPENSUBTITLES_APIKEY")
+
+
+@pytest.fixture(autouse=True)
+def no_credentials_in_environment(monkeypatch):
+    for name in CREDENTIAL_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture
@@ -180,6 +190,45 @@ class TestCorruptedFile:
                 if path.read_bytes() == damaged]
         assert kept, "the damaged config.json was overwritten"
 
+    def test_corrupt_file_restores_backup(self, config_manager):
+        config_manager.set("a", 1)
+        config_manager.set("b", 2)
+        config_manager.config_file.write_text("{ not valid")
+
+        assert config_manager.load() == {"a": 1}
+        config_manager.set("c", 3)
+        assert config_manager.load() == {"a": 1, "c": 3}
+
+    def test_each_corruption_kept_private(self, config_manager):
+        """Guards: recovery: a second corruption keeps the first one's copy."""
+        damaged = [b'{"tmdb_api_key": "one", ', b'{"tmdb_api_key": "two", ']
+        for content in damaged:
+            config_manager.config_file.write_bytes(content)
+            config_manager.config_file.chmod(0o644)
+            assert config_manager.load() == {}
+
+        kept = {path.read_bytes(): stat.S_IMODE(path.stat().st_mode)
+                for path in config_manager.config_dir.iterdir()}
+        assert {content: kept.get(content) for content in damaged} == {
+            damaged[0]: 0o600, damaged[1]: 0o600,
+        }
+
+    def test_unreadable_file_not_replaced(self, config_manager, monkeypatch):
+        """Guards: data loss: a read error must not turn into a one-key save."""
+        config_manager.set("tmdb_api_key", "secret")
+        saved = config_manager.config_file.read_bytes()
+
+        def failing_open(*args, **kwargs):
+            raise OSError(5, "Input/output error")
+
+        monkeypatch.setattr(config_manager_module, "open", failing_open, raising=False)
+        assert config_manager.get("tmdb_api_key", "default") == "default"
+        with pytest.raises(OSError):
+            config_manager.set("other", 1)
+        with pytest.raises(OSError):
+            config_manager.remove("tmdb_api_key")
+        assert config_manager.config_file.read_bytes() == saved
+
     def test_non_object_json_returns_empty(self, config_manager):
         config_manager.config_file.write_text("[1, 2]")
         assert config_manager.load() == {}
@@ -256,3 +305,12 @@ class TestConfigPersistentSettings:
             {"username": "first", "password": "one"},
         ]
         assert (config.opensubtitles_username, config.opensubtitles_password) == ("second", "env")
+
+    def test_saved_key_not_from_environment(self, config_manager):
+        config_manager.set_tmdb_api_key("saved-key")
+
+        config = Config()
+        config.load_persistent_settings()
+
+        assert config.tmdb_api_key == "saved-key"
+        assert not config.tmdb_api_key_from_env

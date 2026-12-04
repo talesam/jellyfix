@@ -32,34 +32,59 @@ class ConfigManager:
                 get_logger().warning(f"Config directory stays readable by others: {e}")
 
     def load(self) -> Dict[str, Any]:
-        """
-        Carrega configurações do arquivo JSON.
+        """Return the saved settings, or {} when there is no config file.
 
-        Returns:
-            Dicionário com configurações ou dict vazio se arquivo não existir
+        A config.json that does not parse is moved aside and config.bak, the
+        copy taken before the last save, takes its place. Raises OSError when
+        the file exists but cannot be read, so no caller saves over it.
         """
-        if not self.config_file.exists():
-            return {}
-
         try:
-            with open(self.config_file, 'r', encoding='utf-8') as f:
-                config = json.load(f)
-            if not isinstance(config, dict):
-                raise ValueError(f"top level is {type(config).__name__}, not an object")
-            return config
-        except ValueError as e:
-            # Moved aside so the next save cannot replace the only copy of
-            # the user's keys and passwords.
-            corrupt_file = self.config_file.with_name(self.config_file.name + '.corrupt')
-            try:
-                os.replace(self.config_file, corrupt_file)
-            except OSError as move_error:
-                get_logger().warning(f"Config file corrupted ({self.config_file}): {e}; "
-                                     f"could not move it aside: {move_error} — using defaults")
-            else:
-                get_logger().warning(f"Config file corrupted: {e}; moved to {corrupt_file} "
-                                     "— using defaults")
+            return self._read_object(self.config_file)
+        except FileNotFoundError:
             return {}
+        except ValueError as e:
+            self._move_aside_corrupt(e)
+            return self._restore_backup()
+
+    @staticmethod
+    def _read_object(path: Path) -> Dict[str, Any]:
+        with open(path, 'r', encoding='utf-8') as f:
+            config = json.load(f)
+        if not isinstance(config, dict):
+            raise ValueError(f"top level is {type(config).__name__}, not an object")
+        return config
+
+    def _move_aside_corrupt(self, error: ValueError):
+        """Keep a damaged config.json under a name of its own, for the owner to repair."""
+        fd, corrupt_name = tempfile.mkstemp(dir=self.config_dir,
+                                            prefix=f"{self.config_file.name}.",
+                                            suffix='.corrupt')
+        os.close(fd)
+        try:
+            os.replace(self.config_file, corrupt_name)
+            os.chmod(corrupt_name, 0o600)
+        except OSError:
+            Path(corrupt_name).unlink(missing_ok=True)
+            raise
+        get_logger().warning(f"Config file corrupted: {error}; moved to {corrupt_name}")
+
+    def _restore_backup(self) -> Dict[str, Any]:
+        backup_file = self.config_file.with_suffix('.bak')
+        try:
+            config = self._read_object(backup_file)
+        except FileNotFoundError:
+            return {}
+        except (OSError, ValueError) as e:
+            get_logger().warning(f"Config backup unusable ({backup_file}): {e} — using defaults")
+            return {}
+        self.save(config)
+        get_logger().warning(f"Config restored from {backup_file}")
+        return config
+
+    def _load_or_empty(self) -> Dict[str, Any]:
+        """load() for readers: an unreadable file is reported and read as empty."""
+        try:
+            return self.load()
         except OSError as e:
             get_logger().warning(f"Config file unreadable ({self.config_file}): {e} — using defaults")
             return {}
@@ -103,8 +128,7 @@ class ConfigManager:
         Returns:
             Valor da configuração ou default
         """
-        config = self.load()
-        return config.get(key, default)
+        return self._load_or_empty().get(key, default)
 
     def set(self, key: str, value: Any):
         """
@@ -151,7 +175,7 @@ class ConfigManager:
 
     def get_opensubtitles_accounts(self) -> list:
         """Return normalized accounts, migrating the legacy single login."""
-        config = self.load()
+        config = self._load_or_empty()
         accounts = []
         seen = set()
         for account in config.get('opensubtitles_accounts') or []:
@@ -288,7 +312,7 @@ class ConfigManager:
 
     def get_keep_recent_libraries(self) -> bool:
         """Get whether to keep recent libraries across sessions (default: False)."""
-        config = self.load()
+        config = self._load_or_empty()
         if 'keep_recent_libraries' in config:
             return bool(config['keep_recent_libraries'])
         # Migration from legacy inverse key
