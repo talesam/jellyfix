@@ -442,6 +442,30 @@ def test_linked_work_dir_keeps_name(tmp_path, config):
     assert (real / "Avatar (2009)" / "Avatar (2009) - 1080p.mkv").is_file()
 
 
+@pytest.mark.parametrize("blocked", ["read-only-parent", "mount-point"])
+def test_fixed_work_dir_keeps_name(tmp_path, config, monkeypatch, blocked):
+    if blocked == "read-only-parent" and os.geteuid() == 0:
+        pytest.skip("root ignores directory permissions")
+    library = tmp_path / "library"
+    root = library / "Avatar.2009"
+    root.mkdir(parents=True)
+    (root / "Avatar.2009.1080p.mkv").write_bytes(b"x")
+    if blocked == "mount-point":
+        real_ismount = os.path.ismount
+        monkeypatch.setattr(os.path, "ismount", lambda path: Path(path) == root or real_ismount(path))
+    else:
+        library.chmod(0o555)
+    try:
+        renamer = Renamer()
+        renamer.plan_operations(root, scan_library(root))
+        stats = renamer.execute_operations(dry_run=False)
+    finally:
+        library.chmod(0o755)
+
+    assert stats["failed"] == 0
+    assert (root / "Avatar (2009)" / "Avatar (2009) - 1080p.mkv").is_file()
+
+
 @pytest.mark.parametrize(
     ("folder", "planned", "renamed", "flattened"),
     [

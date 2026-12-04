@@ -256,7 +256,8 @@ class Renamer:
         returned operation, which execute_operations runs last. Otherwise each
         title keeps its subfolder ("Batman/" with two movies, "Others/Her.mkv").
         ``chosen`` is the path the user opened: a symbolic link to work_dir
-        would dangle after the rename, so its folder keeps its name.
+        would dangle after the rename, so its folder keeps its name, as does
+        a mount point or a folder whose parent this user cannot write.
         """
         if not self.config.organize_folders or not self._planned_titles:
             return None
@@ -275,7 +276,7 @@ class Renamer:
         inside = self.work_dir / folder
         if (
             _title_key(self.work_dir.name) not in titles
-            or (self.work_dir.name != folder and chosen.is_symlink())
+            or (self.work_dir.name != folder and not self._renamable(chosen))
             or os.path.lexists(inside)
             or (self.work_dir.name != folder and os.path.lexists(self.work_dir.parent / folder))
             or not self._unplanned_videos_match(is_show, year, titles)
@@ -292,6 +293,14 @@ class Renamer:
             reason=_("Rename the chosen folder to its title: %(source)s → %(target)s") % {
                 'source': self.work_dir.name, 'target': folder,
             },
+        )
+
+    def _renamable(self, chosen: Path) -> bool:
+        """Whether the chosen folder can take another name without breaking its path."""
+        return (
+            not chosen.is_symlink()
+            and not os.path.ismount(self.work_dir)
+            and os.access(self.work_dir.parent, os.W_OK)
         )
 
     def _unplanned_videos_match(self, is_show: bool, year: Optional[int], titles: set) -> bool:
