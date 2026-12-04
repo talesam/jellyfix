@@ -191,9 +191,12 @@ fi
 # Função para processar uma pasta
 process_dir() {
     local dir="$1"
-    local basename_dir
+    local job="$2"
+    local basename_dir stamp
     basename_dir="$(basename "$dir")"
-    local log_file="$LOG_DIR/$(date +%Y%m%d_%H%M%S)_${basename_dir}.log"
+    printf -v stamp '%(%Y%m%d_%H%M%S)T' -1
+    # O número do job separa pastas de mesmo nome iniciadas no mesmo segundo
+    local log_file="$LOG_DIR/${stamp}_${job}_${basename_dir}.log"
 
     # Construir comando jellyfix
     local cmd=(jellyfix --workdir "$dir" --non-interactive --yes)
@@ -245,7 +248,7 @@ if command -v parallel &> /dev/null; then
     echo -e "${CYAN}ℹ${NC}  Usando GNU Parallel"
 
     if printf '%s\0' "${VALID_DIRS[@]}" | \
-        parallel -0 -j "$MAX_JOBS" --line-buffer process_dir; then
+        parallel -0 -j "$MAX_JOBS" --line-buffer process_dir '{}' '{#}'; then
         FAIL_COUNT=0
     else
         FAIL_COUNT=$?
@@ -257,14 +260,14 @@ else
     FAIL_COUNT=0
     RUNNING=0
 
-    for dir in "${VALID_DIRS[@]}"; do
+    for i in "${!VALID_DIRS[@]}"; do
         # Aguardar uma vaga se já tem MAX_JOBS rodando
         if (( RUNNING >= MAX_JOBS )); then
             wait -n || FAIL_COUNT=$((FAIL_COUNT + 1))
             RUNNING=$((RUNNING - 1))
         fi
 
-        process_dir "$dir" &
+        process_dir "${VALID_DIRS[i]}" "$((i + 1))" &
         RUNNING=$((RUNNING + 1))
     done
 
