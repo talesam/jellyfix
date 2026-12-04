@@ -137,10 +137,10 @@ class SubtitleResultRow(Gtk.ListBoxRow):
             return f"{count / 1000000:.1f}M"
 
 
-class SubtitleSearchDialog(Adw.Window):
+class SubtitleSearchDialog(Adw.Dialog):
     """Dialog for manually searching subtitles"""
 
-    def __init__(self, parent: Gtk.Window, video_path: Path,
+    def __init__(self, video_path: Path,
                  initial_query: str = "",
                  is_episode: bool = False,
                  season: Optional[int] = None,
@@ -148,8 +148,7 @@ class SubtitleSearchDialog(Adw.Window):
                  year: Optional[int] = None,
                  on_download: Optional[Callable[[Path], None]] = None):
         super().__init__()
-        
-        self.parent = parent
+
         self.video_path = video_path
         self.is_episode = is_episode
         self.season = season
@@ -163,9 +162,8 @@ class SubtitleSearchDialog(Adw.Window):
         
         # Window properties
         self.set_title(_("Search Subtitles"))
-        self.set_default_size(600, 500)
-        self.set_modal(True)
-        self.set_transient_for(parent)
+        self.set_content_width(600)
+        self.set_content_height(500)
         
         # Build UI
         self._build_ui()
@@ -278,7 +276,7 @@ class SubtitleSearchDialog(Adw.Window):
         content_box.append(self.status_label)
         
         main_box.append(content_box)
-        self.set_content(main_box)
+        self.set_child(main_box)
     
     def _on_type_toggle(self, button):
         """Handle type toggle"""
@@ -381,6 +379,10 @@ class SubtitleSearchDialog(Adw.Window):
         thread = threading.Thread(target=do_download, daemon=True)
         thread.start()
     
+    def _close_once(self):
+        self.close()
+        return GLib.SOURCE_REMOVE
+
     def _on_download_complete(self, path: Optional[Path]):
         """Handle download completion"""
         if path:
@@ -391,7 +393,7 @@ class SubtitleSearchDialog(Adw.Window):
                 self.on_download(path)
             
             # Close dialog after short delay
-            GLib.timeout_add(1000, self.close)
+            GLib.timeout_add(1000, self._close_once)
         else:
             self.status_label.set_text(_("Download failed"))
             self.download_btn.set_sensitive(True)

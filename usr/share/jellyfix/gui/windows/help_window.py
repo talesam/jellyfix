@@ -18,21 +18,17 @@ from ...utils.i18n import _
 from ...utils.config import APP_VERSION
 
 
-class HelpWindow(Adw.Window):
+class HelpWindow(Adw.Dialog):
     """Help and documentation window"""
 
-    def __init__(self, parent):
-        """
-        Initialize help window.
-
-        Args:
-            parent: Parent window
-        """
-        super().__init__(transient_for=parent, modal=True)
+    def __init__(self):
+        """Initialize help window."""
+        super().__init__()
 
         # Window properties
         self.set_title(_("Jellyfix Help"))
-        self.set_default_size(800, 600)
+        self.set_content_width(800)
+        self.set_content_height(600)
 
         # Build UI
         self._build_ui()
@@ -206,10 +202,12 @@ class HelpWindow(Adw.Window):
 
         # Add content to scrolled window
         scrolled.set_child(content_box)
+        # The dialog focuses the links at the end; the text opens at its top.
+        scrolled.get_child().set_scroll_to_focus(False)
         main_box.append(scrolled)
 
         # Set content
-        self.set_content(main_box)
+        self.set_child(main_box)
 
     def _add_section(self, parent, title, content):
         """

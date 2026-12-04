@@ -39,17 +39,18 @@ OPERATION_STYLES = {
 }
 
 
-class SimulationWindow(Adw.Window):
+class SimulationWindow(Adw.Dialog):
     """Pré-visualização detalhada das operações planejadas."""
 
-    def __init__(self, parent, operations, work_dir=None):
-        super().__init__(transient_for=parent, modal=True)
+    def __init__(self, operations, work_dir=None):
+        super().__init__()
 
         self.operations = list(operations or [])
         self.work_dir = work_dir
 
         self.set_title(_("Simulation — nothing will be changed"))
-        self.set_default_size(980, 720)
+        self.set_content_width(980)
+        self.set_content_height(720)
 
         toolbar = Adw.ToolbarView()
 
@@ -103,7 +104,7 @@ class SimulationWindow(Adw.Window):
         footer.append(fechar)
 
         toolbar.add_bottom_bar(footer)
-        self.set_content(toolbar)
+        self.set_child(toolbar)
 
         self._render()
 

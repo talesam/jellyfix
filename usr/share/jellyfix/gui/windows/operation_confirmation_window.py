@@ -21,18 +21,17 @@ def count_operations(operations) -> dict:
     return counts
 
 
-class OperationConfirmationWindow(Adw.Window):
+class OperationConfirmationWindow(Adw.Dialog):
     """Show a semantic summary before applying filesystem changes."""
 
-    def __init__(self, parent, operations, on_confirm):
-        super().__init__(transient_for=parent, modal=True)
+    def __init__(self, operations, on_confirm):
+        super().__init__()
 
         self.operations = list(operations or [])
         self.on_confirm = on_confirm
 
         self.set_title(_("Review changes"))
-        self.set_default_size(620, 500)
-        self.set_resizable(False)
+        self.set_content_width(620)
 
         toolbar = Adw.ToolbarView()
         header = Adw.HeaderBar()
@@ -55,7 +54,7 @@ class OperationConfirmationWindow(Adw.Window):
 
         content.append(self._build_actions())
         toolbar.set_content(content)
-        self.set_content(toolbar)
+        self.set_child(toolbar)
 
     def _build_heading(self) -> Gtk.Widget:
         heading = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)

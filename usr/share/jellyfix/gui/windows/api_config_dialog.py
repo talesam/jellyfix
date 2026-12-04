@@ -20,24 +20,20 @@ from ...utils.config import get_config
 from ...utils.config_manager import ConfigManager
 
 
-class APIConfigDialog(Adw.Window):
+class APIConfigDialog(Adw.Dialog):
     """API Configuration dialog"""
 
-    def __init__(self, parent):
-        """
-        Initialize API configuration dialog.
-
-        Args:
-            parent: Parent window
-        """
-        super().__init__(transient_for=parent, modal=True)
+    def __init__(self):
+        """Initialize API configuration dialog."""
+        super().__init__()
 
         self.logger = get_logger()
         self.config_manager = ConfigManager()
 
         # Window properties
         self.set_title(_("API Configuration"))
-        self.set_default_size(660, 680)
+        self.set_content_width(660)
+        self.set_content_height(680)
 
         # Build UI
         self._build_ui()
@@ -231,7 +227,7 @@ class APIConfigDialog(Adw.Window):
         self.toast_overlay.set_child(main_box)
 
         # Set content
-        self.set_content(self.toast_overlay)
+        self.set_child(self.toast_overlay)
 
     def _toast(self, message: str):
         """Show a toast inside this dialog."""

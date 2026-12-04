@@ -646,10 +646,9 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         from .operation_confirmation_window import OperationConfirmationWindow
 
         OperationConfirmationWindow(
-            parent=self,
             operations=operations,
             on_confirm=self._execute_operations_with_loading,
-        ).present()
+        ).present(self)
 
     def _execute_operations_with_loading(self):
         """Execute planned operations under the blocking loading state."""
@@ -705,10 +704,9 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             from .simulation_window import SimulationWindow
 
             SimulationWindow(
-                parent=self,
                 operations=operations,
                 work_dir=self.operations_handler.current_directory,
-            ).present()
+            ).present(self)
             return
 
         problems = execution_problems(stats)
@@ -1365,7 +1363,6 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         parsed = parse_operation_for_search(operation)
 
         dialog = SubtitleSearchDialog(
-            parent=self,
             video_path=operation.source,
             initial_query=parsed['title'],
             is_episode=parsed['is_episode'],
@@ -1374,7 +1371,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             year=parsed['year'],
             on_download=lambda path: self._on_manual_subtitle_downloaded(path)
         )
-        dialog.present()
+        dialog.present(self)
     
     def _on_manual_subtitle_downloaded(self, path):
         """Handle subtitle downloaded from manual search"""

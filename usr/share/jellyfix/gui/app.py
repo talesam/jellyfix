@@ -159,12 +159,10 @@ class JellyfixApplication(Adw.Application):
     def _on_configure_api(self, action, param):
         """Show API configuration dialog"""
         from .windows.api_config_dialog import APIConfigDialog
-        dialog = APIConfigDialog(self.window)
-        dialog.present()
+        APIConfigDialog().present(self.window)
 
     def _on_help(self, action, param):
         """Show help window"""
         from .windows.help_window import HelpWindow
-        help_window = HelpWindow(self.window)
-        help_window.present()
+        HelpWindow().present(self.window)
 
