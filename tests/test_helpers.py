@@ -323,6 +323,12 @@ class TestNormalizeLanguageCode:
         ("Movie.gl", "glg"),
         ("Movie.eu", "baq"),
         ("Movie.glg", "glg"),
+        # Title and release words of 2-3 letters are not languages.
+        ("Show.S01E01.web", None),
+        ("Movie.Big", None),
+        ("The.Movie.the", None),
+        ("Movie.sub", None),
+        ("Movie.Up", None),
     ],
 )
 def test_subtitle_language_tokens(stem, language):
