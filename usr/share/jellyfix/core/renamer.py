@@ -35,6 +35,16 @@ def _title_key(name: str) -> str:
     return clean_filename(name).lower()
 
 
+def _media_folder_name(title: str, year: Optional[int], metadata) -> str:
+    """Jellyfin folder name "Title (Year) [tmdbid-N]"; the provider tag needs metadata."""
+    name = f"{title} ({year})" if year else title
+    if metadata and metadata.tmdb_id:
+        return f"{name} [tmdbid-{metadata.tmdb_id}]"
+    if metadata and metadata.imdb_id:
+        return f"{name} [imdbid-{metadata.imdb_id}]"
+    return name
+
+
 def _operation_type(source: Path, destination: Path) -> str:
     """'move_rename', 'move' or 'rename', from what differs between the two paths."""
     folder_changed = destination.parent != source.parent
@@ -457,14 +467,6 @@ class Renamer:
         Retorna a operação planejada ou None.
         """
         title = clean_filename(metadata.title)
-        year = metadata.year
-
-        # Build folder suffix with TMDB ID
-        folder_suffix = ""
-        if metadata.tmdb_id:
-            folder_suffix = f" [tmdbid-{metadata.tmdb_id}]"
-        elif metadata.imdb_id:
-            folder_suffix = f" [imdbid-{metadata.imdb_id}]"
 
         # Detect quality tag
         quality_tag = None
@@ -473,14 +475,8 @@ class Renamer:
             if not quality_tag and self.config.use_ffprobe:
                 quality_tag = detect_video_resolution(file_path)
 
-        # Build new name
-        if year:
-            base_name = f"{title} ({year})"
-        else:
-            base_name = f"{title}"
-
         # Jellyfin groups versions only when the full folder name is the prefix.
-        base_name += folder_suffix
+        base_name = _media_folder_name(title, metadata.year, metadata)
         if quality_tag:
             new_name = f"{base_name} - {quality_tag}{file_path.suffix}"
         else:
@@ -647,34 +643,11 @@ class Renamer:
                 _("✗ Could not find the season and episode in '%s'; episode not renamed") % file_path.name
             )
             return None
-        season, episode_start, episode_end = self._align_episode_with_tmdb(
-            file_path, metadata, *se_info
-        )
+        episode = self._align_episode_with_tmdb(file_path, metadata, *se_info)
 
         title = clean_filename(metadata.title)
-        year = metadata.year
-
-        # Build folder suffix with TMDB ID
-        folder_suffix = ""
-        if metadata.tmdb_id:
-            folder_suffix = f" [tmdbid-{metadata.tmdb_id}]"
-        elif metadata.imdb_id:
-            folder_suffix = f" [imdbid-{metadata.imdb_id}]"
-
-        # Format episode part
-        if episode_end != episode_start:
-            episode_part = f"S{season:02d}E{episode_start:02d}-E{episode_end:02d}"
-        else:
-            episode_part = f"S{season:02d}E{episode_start:02d}"
-
-        new_name = f"{title} - {episode_part}{file_path.suffix}"
-
-        if year:
-            expected_series_folder = f"{title} ({year}){folder_suffix}"
-        else:
-            expected_series_folder = f"{title}{folder_suffix}"
         series_folder, new_series_folder, new_path = self._episode_destination(
-            file_path, new_name, season, expected_series_folder,
+            file_path, title, _media_folder_name(title, metadata.year, metadata), episode,
             (media_info.title if media_info else None, title, metadata.original_title),
         )
 
@@ -683,11 +656,11 @@ class Renamer:
 
             if new_series_folder != series_folder:
                 reason = _("Manual correction: %(source)s → %(target)s") % {
-                    'source': series_folder.name, 'target': expected_series_folder,
+                    'source': series_folder.name, 'target': new_series_folder.name,
                 }
             else:
                 reason = _("Manual correction: %(source)s → %(target)s") % {
-                    'source': file_path.name, 'target': new_name,
+                    'source': file_path.name, 'target': new_path.name,
                 }
 
             if not self._claim_video_destination(file_path, new_path):
@@ -704,14 +677,21 @@ class Renamer:
 
         return None
 
-    def _episode_destination(self, file_path: Path, new_name: str, season: int,
-                             expected_series_folder: str, titles: tuple) -> tuple:
+    def _episode_destination(self, file_path: Path, title: str, expected_series_folder: str,
+                             episode: tuple, titles: tuple) -> tuple:
         """Plan an episode's place: (series folder, new series folder, new path).
 
-        Expected layout: Series Folder/Season XX/episode. With organize_folders
-        off the episode keeps its folder. ``titles`` are the candidate names
-        of the work folder when it is the series folder itself.
+        Jellyfin layout: "Series Folder/Season XX/Series - S01E01-E02.ext", from
+        ``episode`` (season, first, last). With organize_folders off the
+        episode keeps its folder. ``titles`` are the candidate names of the
+        work folder when it is the series folder itself.
         """
+        season, episode_start, episode_end = episode
+        new_name = f"{title} - S{season:02d}E{episode_start:02d}"
+        if episode_end != episode_start:
+            new_name += f"-E{episode_end:02d}"
+        new_name += file_path.suffix
+
         if file_path.parent.name.lower().startswith('season'):
             series_folder = file_path.parent.parent
         else:
@@ -728,6 +708,18 @@ class Renamer:
         else:
             new_series_folder = self.work_dir / expected_series_folder
         return series_folder, new_series_folder, new_series_folder / format_season_folder(season) / new_name
+
+    def _apply_lookup(self, title: str, year: Optional[int], metadata) -> tuple:
+        """Report a metadata lookup and return the (title, year) to name the media with."""
+        if not metadata:
+            self.logger.warning(_("✗ Not found: %s") % title)
+            return title, year
+        title = clean_filename(metadata.title)
+        year = metadata.year or year
+        self.logger.info(_("✓ Found: %(title)s (%(year)s) [ID: %(id)s]") % {
+            'title': title, 'year': year, 'id': metadata.tmdb_id,
+        })
+        return title, year
 
     def _plan_video_rename(self, file_path: Path):
         """Planeja renomeação de um arquivo de vídeo"""
@@ -777,7 +769,6 @@ class Renamer:
             return
 
         # Fetch metadata if configured
-        folder_suffix = ""
         metadata = None
         if self.metadata_fetcher and self.config.fetch_metadata:
             # IDEMPOTÊNCIA / CORREÇÃO MANUAL: se a pasta já tem [tmdbid-N],
@@ -793,23 +784,7 @@ class Renamer:
             if metadata is None:
                 self.logger.info(_("🔍 Searching: %s") % title)
                 metadata = self.metadata_fetcher.search_movie(title, year, interactive=self.config.interactive)
-
-            if metadata:
-                # Use title and year from metadata
-                title = clean_filename(metadata.title)
-                year = metadata.year or year
-
-                # Add provider ID
-                if metadata.tmdb_id:
-                    folder_suffix = f" [tmdbid-{metadata.tmdb_id}]"
-                elif metadata.imdb_id:
-                    folder_suffix = f" [imdbid-{metadata.imdb_id}]"
-
-                self.logger.info(_("✓ Found: %(title)s (%(year)s) [ID: %(id)s]") % {
-                    'title': title, 'year': year, 'id': metadata.tmdb_id,
-                })
-            else:
-                self.logger.warning(_("✗ Not found: %s") % title)
+            title, year = self._apply_lookup(title, year, metadata)
 
         # Detect quality tag
         quality_tag = None
@@ -822,12 +797,7 @@ class Renamer:
                 quality_tag = detect_video_resolution(file_path)
 
         # Share the full movie name, including provider ID, with the folder.
-        if year:
-            base_name = f"{title} ({year})"
-        else:
-            base_name = f"{title}"
-
-        base_name += folder_suffix
+        base_name = _media_folder_name(title, year, metadata)
         if quality_tag:
             new_name = f"{base_name} - {quality_tag}{file_path.suffix}"
         else:
@@ -888,7 +858,6 @@ class Renamer:
             return
 
         # Busca metadados se configurado
-        folder_suffix = ""
         year = None
         metadata = None
         if self.metadata_fetcher and self.config.fetch_metadata:
@@ -912,44 +881,14 @@ class Renamer:
                 metadata = self.metadata_fetcher.search_tvshow(
                     title, year=search_year, interactive=self.config.interactive
                 )
+            title, year = self._apply_lookup(title, year, metadata)
 
-            if metadata:
-                # Usa título dos metadados
-                title = clean_filename(metadata.title)
-                year = metadata.year
-
-                # Adiciona ID do provedor
-                if metadata.tmdb_id:
-                    folder_suffix = f" [tmdbid-{metadata.tmdb_id}]"
-                elif metadata.imdb_id:
-                    folder_suffix = f" [imdbid-{metadata.imdb_id}]"
-                self.logger.info(_("✓ Found: %(title)s (%(year)s) [ID: %(id)s]") % {
-                    'title': title, 'year': year, 'id': metadata.tmdb_id,
-                })
-            else:
-                self.logger.warning(_("✗ Not found: %s") % title)
-
-        season, episode_start, episode_end = self._align_episode_with_tmdb(
+        episode = self._align_episode_with_tmdb(
             file_path, metadata, media_info.season, media_info.episode_start,
             media_info.episode_end or media_info.episode_start,
         )
-
-        # Jellyfin format: "Series Name - S01E01.ext"
-        # Ref: https://jellyfin.org/docs/general/server/media/shows
-        if episode_end != episode_start:
-            episode_part = f"S{season:02d}E{episode_start:02d}-E{episode_end:02d}"
-        else:
-            episode_part = f"S{season:02d}E{episode_start:02d}"
-
-        new_name = f"{title} - {episode_part}{file_path.suffix}"
-
-        # Define o nome esperado da pasta da série (com ano e ID se encontrado metadados)
-        if year:
-            expected_series_folder = f"{title} ({year}){folder_suffix}"
-        else:
-            expected_series_folder = f"{title}{folder_suffix}"
         series_folder, new_series_folder, new_path = self._episode_destination(
-            file_path, new_name, season, expected_series_folder,
+            file_path, title, _media_folder_name(title, year, metadata), episode,
             (original_title, title, metadata.original_title if metadata else None),
         )
 
@@ -959,11 +898,11 @@ class Renamer:
             # Se mudou a pasta da série, inclui isso na razão
             if new_series_folder != series_folder:
                 reason = _("Organize with metadata: %(source)s → %(target)s") % {
-                    'source': series_folder.name, 'target': expected_series_folder,
+                    'source': series_folder.name, 'target': new_series_folder.name,
                 }
             else:
                 reason = _("Standardize episode name: %(source)s → %(target)s") % {
-                    'source': file_path.name, 'target': new_name,
+                    'source': file_path.name, 'target': new_path.name,
                 }
 
             if not self._claim_video_destination(file_path, new_path):
