@@ -138,7 +138,6 @@ def test_resolve_survives_tmdb_failure(manager, episode):
 def test_batch_level2_queries_original_title(monkeypatch, manager, episode):
     """O caminho da CLI: metadata_map com ``titles`` do resolvedor."""
     monkeypatch.setattr(subtitle_manager, "scan_video", lambda path: path.name)
-    monkeypatch.setattr(subtitle_manager, "download_best_subtitles", lambda *a, **k: {})
     queries, _ = _install(monkeypatch, manager, {ORIGINAL: [FakeSub("por"), FakeSub("eng")]})
     titles = manager.resolve_search_titles(episode, TRANSLATED, is_episode=True)
 
@@ -150,7 +149,8 @@ def test_batch_level2_queries_original_title(monkeypatch, manager, episode):
         }},
     )
 
-    assert queries == [ORIGINAL]
+    # The hash query names no series; the title query names the original one.
+    assert queries == [None, ORIGINAL]
     assert set(result[episode]) == {"por", "eng"}
 
 

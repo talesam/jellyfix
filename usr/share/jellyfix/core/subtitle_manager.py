@@ -28,7 +28,7 @@ from ..utils.i18n import _
 from ..utils.config import get_config
 
 try:
-    from subliminal import download_best_subtitles, scan_video  # noqa: F401
+    from subliminal import scan_video  # noqa: F401
     from subliminal import list_subtitles, AsyncProviderPool  # noqa: F401
     from subliminal import compute_score
     from subliminal.video import Video, Movie  # noqa: F401
@@ -980,36 +980,22 @@ class SubtitleManager:
                     except Exception as e:
                         self.logger.info(f"scan_video failed for {vp.name}: {e}")
 
-        grouped_paths: Dict[frozenset, List[Path]] = {}
-        for video_path in scanned:
-            grouped_paths.setdefault(
-                frozenset(missing_by_video[video_path]), []
-            ).append(video_path)
+        listed: Dict[Path, List[Any]] = {}
+        try:
+            with AsyncProviderPool(providers=use_providers,
+                                   provider_configs=self._get_provider_configs()) as pool:
+                for vpath, video_obj in scanned.items():
+                    listed[vpath] = pool.list_subtitles(
+                        video_obj, self._build_languages(list(missing_by_video[vpath]))
+                    )
+        except Exception as e:
+            self.logger.warning(f"Batch hash search failed: {e}")
 
-        for missing_languages, group_paths in grouped_paths.items():
-            group_scanned = {path: scanned[path] for path in group_paths}
-            try:
-                hash_results = download_best_subtitles(
-                    set(group_scanned.values()),
-                    self._build_languages(list(missing_languages)),
-                    providers=use_providers,
-                    provider_configs=self._get_provider_configs(),
-                    pool_class=AsyncProviderPool,
-                    min_score=min_score,
-                )
-            except Exception as e:
-                self.logger.warning(f"Batch hash search failed: {e}")
-                hash_results = {}
-
-            # Map results back to paths and save subtitles
-            video_to_path = {v: p for p, v in group_scanned.items()}
-            for video_obj, subs in hash_results.items():
-                vpath = video_to_path.get(video_obj)
-                if vpath and subs:
-                    saved = self._save_subtitles(video_obj, vpath, subs)
-                    if saved:
-                        all_results.setdefault(vpath, {}).update(saved)
-                        self.logger.info(_("Level 1 (hash) found: %s for %s") % (", ".join(saved.keys()), vpath.name))
+        for vpath, subs in listed.items():
+            saved = self._download_best_per_language(scanned[vpath], vpath, subs, min_score)
+            if saved:
+                all_results.setdefault(vpath, {}).update(saved)
+                self.logger.info(_("Level 1 (hash) found: %s for %s") % (", ".join(saved.keys()), vpath.name))
 
         # Phase 2: Level 2 fallback for videos still missing languages
         meta = metadata_map or {}
@@ -1168,24 +1154,10 @@ class SubtitleManager:
             # Scan video for information (hash, size, etc.)
             video = scan_video(video_path)
 
-            # Download best subtitles using AsyncProviderPool for parallel queries
-            subtitles = download_best_subtitles(
-                {video},
-                langs,
-                providers=providers or self._get_providers(),
-                provider_configs=self._get_provider_configs(),
-                pool_class=AsyncProviderPool,
-                min_score=min_score,
-            )
-
-            if not subtitles or not subtitles[video]:
-                return {}
-
-            downloaded_subs = subtitles[video]
-            self.logger.info(_("Found %d subtitles by hash for: %s") % 
-                           (len(downloaded_subs), video_path.name))
-
-            return self._save_subtitles(video, video_path, downloaded_subs)
+            with AsyncProviderPool(providers=providers or self._get_providers(),
+                                   provider_configs=self._get_provider_configs()) as pool:
+                subtitles = pool.list_subtitles(video, langs)
+            return self._download_best_per_language(video, video_path, subtitles, min_score)
 
         except Exception as e:
             self.logger.info(f"Hash search failed for {video_path.name}: {e}")
@@ -1218,7 +1190,6 @@ class SubtitleManager:
             self.logger.info(f"Level 2 searching: '{search_name}' for {[lg.alpha3 for lg in langs]}")
             video = Video.fromname(search_name)
 
-            # Use list_subtitles to get all candidates (more control than download_best_subtitles)
             with AsyncProviderPool(providers=providers or self._get_providers(),
                                    provider_configs=self._get_provider_configs()) as pool:
                 all_subtitles = pool.list_subtitles(video, langs)
@@ -1283,24 +1254,9 @@ class SubtitleManager:
                 self.logger.info(f"Level 2: No validated subtitles for '{title}' ({year})")
                 return {}
             
-            # Agrupa por idioma, da melhor para a pior. Antes ficava a PRIMEIRA
-            # da lista (ordem dos provedores) e, se o download dela falhasse,
-            # o idioma era dado como "não encontrado" mesmo havendo outras.
-            by_lang: Dict[str, List[Any]] = {}
-            for sub in self._rank_subtitles(validated_subs, video):
-                by_lang.setdefault(self._subtitle_language_code(sub), []).append(sub)
-
             self.logger.info(_("Found %d validated subtitles by title for: %s") %
-                           (len(by_lang), video_path.name))
-
-            result: Dict[str, List[Path]] = {}
-            for lang, candidates in by_lang.items():
-                for sub in candidates[:TITLE_SEARCH_DOWNLOAD_ATTEMPTS]:
-                    saved = self._save_subtitles(video, video_path, [sub])
-                    if lang in saved:
-                        result.update(saved)
-                        break
-            return result
+                           (len(validated_subs), video_path.name))
+            return self._download_best_per_language(video, video_path, validated_subs)
 
         except Exception as e:
             self.logger.error(f"Title search failed: {e}")
@@ -1328,15 +1284,33 @@ class SubtitleManager:
                     break
         return None
 
+    def _download_best_per_language(self, video: Any, video_path: Path, subtitles: List[Any],
+                                    min_score: int = 0) -> Dict[str, List[Path]]:
+        """Download the best subtitle per sidecar code, trying the next ones only when a download fails."""
+        by_lang: Dict[str, List[Any]] = {}
+        for sub in self._rank_subtitles(subtitles, video, min_score):
+            by_lang.setdefault(self._subtitle_language_code(sub), []).append(sub)
+
+        result: Dict[str, List[Path]] = {}
+        for lang, candidates in by_lang.items():
+            for sub in candidates[:TITLE_SEARCH_DOWNLOAD_ATTEMPTS]:
+                saved = self._save_subtitles(video, video_path, [sub])
+                if lang in saved:
+                    result.update(saved)
+                    break
+        return result
+
     @staticmethod
-    def _rank_subtitles(subtitles: List[Any], video: Any) -> List[Any]:
-        """Ordena pelo score do subliminal (estável: empate mantém a ordem do provedor)."""
+    def _rank_subtitles(subtitles: List[Any], video: Any, min_score: int = 0) -> List[Any]:
+        """Best subliminal score first, dropping those below min_score; ties keep the provider order."""
         def score(sub: Any) -> int:
             try:
                 return compute_score(sub, video)
             except Exception:
                 return 0
-        return sorted(subtitles, key=score, reverse=True)
+        scored = [(score(sub), sub) for sub in subtitles]
+        return [sub for value, sub in sorted(scored, key=lambda pair: pair[0], reverse=True)
+                if value >= min_score]
 
     def _get_portuguese_variant(self, sub) -> str:
         """

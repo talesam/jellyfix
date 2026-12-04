@@ -179,7 +179,28 @@ def test_forced_sidecar_leaves_language_missing(monkeypatch, tmp_path):
     assert manager._existing_subtitle_languages(video) == {}
 
 
-def test_batch_groups_videos_by_languages_still_missing(monkeypatch, tmp_path):
+class FakePool:
+    """AsyncProviderPool stand-in: answers list_subtitles from a table, records each call."""
+
+    def __init__(self, answers, listed):
+        self.answers = answers
+        self.listed = listed
+
+    def __call__(self, **kwargs):
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        return False
+
+    def list_subtitles(self, video, languages):
+        self.listed.append((video, set(languages)))
+        return list(self.answers.get(video, []))
+
+
+def test_batch_lists_only_missing_languages(monkeypatch, tmp_path):
     monkeypatch.setattr("jellyfix.core.subtitle_manager.get_config", lambda: DummyConfig())
     manager = SubtitleManager()
     first = tmp_path / "First.mkv"
@@ -187,29 +208,15 @@ def test_batch_groups_videos_by_languages_still_missing(monkeypatch, tmp_path):
     first.write_bytes(b"first")
     second.write_bytes(b"second")
     (tmp_path / "First.eng.srt").write_text("English", encoding="utf-8")
-    calls = []
+    listed = []
+    monkeypatch.setattr("jellyfix.core.subtitle_manager.scan_video", lambda path: path.name)
+    monkeypatch.setattr("jellyfix.core.subtitle_manager.AsyncProviderPool", FakePool({}, listed))
 
-    monkeypatch.setattr(
-        "jellyfix.core.subtitle_manager.scan_video", lambda path: path.name
-    )
-
-    def fake_download(videos, languages, **kwargs):
-        calls.append((set(videos), set(languages)))
-        return {}
-
-    monkeypatch.setattr(
-        "jellyfix.core.subtitle_manager.download_best_subtitles", fake_download
-    )
-
-    result = manager.download_subtitles_batch(
-        [first, second], languages=["eng", "por"]
-    )
+    result = manager.download_subtitles_batch([first, second], languages=["eng", "por"])
 
     assert result[first] == {"eng": []}
-    assert ({"First.mkv"}, manager._build_languages(["por"])) in calls
-    assert (
-        {"Second.mkv"}, manager._build_languages(["eng", "por"])
-    ) in calls
+    assert ("First.mkv", manager._build_languages(["por"])) in listed
+    assert ("Second.mkv", manager._build_languages(["eng", "por"])) in listed
 
 
 def test_empty_download_rotates_to_next_opensubtitles_account(monkeypatch):
@@ -365,7 +372,8 @@ def test_existing_sidecar_kept(monkeypatch, tmp_path, path):
 
 
 
-def test_one_download_per_language(monkeypatch, tmp_path):
+@pytest.mark.parametrize("search", ["single", "batch"])
+def test_one_download_per_language(monkeypatch, tmp_path, search):
     monkeypatch.setattr("jellyfix.core.subtitle_manager.get_config", lambda: DummyConfig())
     downloads = []
 
@@ -381,8 +389,15 @@ def test_one_download_per_language(monkeypatch, tmp_path):
     # A hash search for por and por-BR answers one subtitle each, best first.
     best = DownloadedSubtitle(Language("por"), None, release_info="best")
     other = DownloadedSubtitle(Language("por", "BR"), None, release_info="other")
+    monkeypatch.setattr("jellyfix.core.subtitle_manager.scan_video", lambda path: path.name)
+    monkeypatch.setattr(
+        "jellyfix.core.subtitle_manager.AsyncProviderPool", FakePool({"Movie.mkv": [best, other]}, [])
+    )
 
-    saved = manager._save_subtitles(None, video, [best, other])
+    if search == "single":
+        saved = manager._search_by_hash(video, manager._build_languages(["por"]))
+    else:
+        saved = manager.download_subtitles_batch([video], languages=["por"])[video]
 
     assert downloads == [best]
     assert saved == {"por": [tmp_path / "Movie.por.srt"]}
