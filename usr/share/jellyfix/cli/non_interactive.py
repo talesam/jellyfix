@@ -106,8 +106,8 @@ class NonInteractiveCLI:
             self.logger.warning(_("  Failed: %d") % stats['failed'])
         if stats['skipped'] > 0:
             self.logger.warning(_("  Skipped: %d") % stats['skipped'])
-        
-        return 0
+
+        return 1 if stats['failed'] > 0 else 0
 
     def _show_operations_preview(self, operations):
         """Show compact operations preview with color-coded operation types"""

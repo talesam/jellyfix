@@ -40,3 +40,16 @@ def test_default_is_dry_run(tmp_path, library, mode):
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert [p.name for p in library.iterdir()] == [VIDEO]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores the read-only folder")
+@pytest.mark.parametrize("mode", [["--yes"], ["--non-interactive"]], ids=["interactive", "non-interactive"])
+def test_failed_operation_exits_nonzero(tmp_path, library, mode):
+    library.chmod(0o555)
+    try:
+        result = _run_cli(tmp_path, library, "--execute", *mode)
+    finally:
+        library.chmod(0o755)
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert (library / VIDEO).exists()

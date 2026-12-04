@@ -148,7 +148,7 @@ class InteractiveCLI:
 
         # Show results
         show_execution_results(stats)
-        return 0
+        return 1 if stats['failed'] > 0 else 0
 
     def _main_menu(self) -> Optional[str]:
         """

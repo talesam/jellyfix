@@ -121,6 +121,12 @@ def show_help():
     console.print("  [yellow]jellyfix[/yellow] --workdir /path/to/media --execute --log jellyfix.log")
     console.print()
 
+    console.print("[bold cyan]EXIT STATUS[/bold cyan]")
+    console.print("  0  Success, or nothing to do")
+    console.print("  1  At least one operation failed, invalid directory, error or interruption")
+    console.print("  2  Invalid command-line option")
+    console.print()
+
     # Configuration
     console.print("[bold cyan]CONFIGURATION[/bold cyan]")
     console.print("  Config file: [cyan]~/.jellyfix/config.json[/cyan]")
