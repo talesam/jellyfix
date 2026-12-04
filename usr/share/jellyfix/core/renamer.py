@@ -693,8 +693,11 @@ class Renamer:
             new_series_folder = series_folder
 
         # Full path
-        new_folder = new_series_folder / season_folder_name
-        new_path = new_folder / new_name
+        if self.config.organize_folders:
+            new_path = new_series_folder / season_folder_name / new_name
+        else:
+            new_series_folder = series_folder
+            new_path = file_path.parent / new_name
 
         if new_path != file_path:
             pasta_mudou = new_path.parent != file_path.parent
@@ -833,7 +836,9 @@ class Renamer:
         expected_folder = base_name
 
         # Define destination
-        if parent_folder != expected_folder:
+        if not self.config.organize_folders:
+            new_path = file_path.parent / new_name
+        elif parent_folder != expected_folder:
             # Determine if work_dir is a media folder or a container folder
             if file_path.parent.resolve() == self.work_dir:
                 # Files are directly in work_dir
@@ -979,8 +984,11 @@ class Renamer:
             new_series_folder = series_folder
 
         # Define o caminho completo do arquivo
-        new_folder = new_series_folder / season_folder_name
-        new_path = new_folder / new_name
+        if self.config.organize_folders:
+            new_path = new_series_folder / season_folder_name / new_name
+        else:
+            new_series_folder = series_folder
+            new_path = file_path.parent / new_name
 
         if new_path != file_path:
             # Detecta o tipo de operação com mais precisão

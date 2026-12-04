@@ -268,3 +268,32 @@ def test_media_work_dir_renamed_beside(tmp_path, config, work_name, filename, ex
     destination = _destination(_plan(root), video)
 
     assert destination == tmp_path / expected
+
+
+def test_organize_off_keeps_current_folders(tmp_path, config):
+    config.organize_folders = False
+    root = tmp_path / "Library"
+    show = root / "Dark"
+    show.mkdir(parents=True)
+    movie = root / "Her.2013.mkv"
+    episode = show / "Dark.S01E02.mkv"
+    for video in (movie, episode):
+        video.write_bytes(b"x")
+
+    ops = _plan(root)
+
+    assert _destination(ops, movie) == root / "Her (2013).mkv"
+    assert _destination(ops, episode) == show / "Dark - S01E02.mkv"
+
+
+def test_organize_off_manual_episode_stays(tmp_path):
+    video = tmp_path / "Dark Ep 3.mkv"
+    video.write_bytes(b"x")
+    renamer = _tv_renamer(tmp_path)
+    renamer.config.organize_folders = False
+
+    ops = renamer.replan_for_video_with_metadata(
+        video_path=video, metadata=_FakeTvMetadata(), work_dir=tmp_path
+    )
+
+    assert ops[0].destination == tmp_path / "Dark - S01E03.mkv"
