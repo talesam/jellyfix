@@ -95,7 +95,7 @@ def episode(tmp_path):
 
 def _install(monkeypatch, manager, catalog):
     queries, saved = [], []
-    monkeypatch.setattr(subtitle_manager, "AsyncProviderPool", FakePool(catalog, queries))
+    monkeypatch.setattr("subliminal.AsyncProviderPool", FakePool(catalog, queries))
 
     def fake_save(video, video_path, subs):
         saved.extend(subs)
@@ -240,7 +240,7 @@ def test_movie_year_mismatch_still_rejected(monkeypatch, manager, tmp_path):
     sub.movie_name = "Movie"
     queries, _ = _install(monkeypatch, manager, {})
     monkeypatch.setattr(
-        subtitle_manager, "AsyncProviderPool",
+        "subliminal.AsyncProviderPool",
         FakePool({None: [sub]}, queries),  # Movie não tem .series → None
     )
 

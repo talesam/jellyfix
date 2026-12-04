@@ -28,10 +28,9 @@ from ..utils.i18n import _
 from ..utils.config import get_config
 
 try:
-    from subliminal import scan_video  # noqa: F401
-    from subliminal import list_subtitles, AsyncProviderPool  # noqa: F401
+    from subliminal import scan_video
     from subliminal import compute_score
-    from subliminal.video import Video, Movie  # noqa: F401
+    from subliminal.video import Video
     from babelfish import Language
     HAS_SUBLIMINAL = True
 except ImportError:
@@ -980,6 +979,8 @@ class SubtitleManager:
                     except Exception as e:
                         self.logger.info(f"scan_video failed for {vp.name}: {e}")
 
+        from subliminal import AsyncProviderPool
+
         listed: Dict[Path, List[Any]] = {}
         try:
             with AsyncProviderPool(providers=use_providers,
@@ -1152,6 +1153,8 @@ class SubtitleManager:
         """
         try:
             # Scan video for information (hash, size, etc.)
+            from subliminal import AsyncProviderPool
+
             video = scan_video(video_path)
 
             with AsyncProviderPool(providers=providers or self._get_providers(),
@@ -1188,6 +1191,8 @@ class SubtitleManager:
                     search_name = f"{title}.mkv"
 
             self.logger.info(f"Level 2 searching: '{search_name}' for {[lg.alpha3 for lg in langs]}")
+            from subliminal import AsyncProviderPool
+
             video = Video.fromname(search_name)
 
             with AsyncProviderPool(providers=providers or self._get_providers(),
@@ -1458,6 +1463,8 @@ class SubtitleManager:
                     search_name = f"{query} ({year}).mkv"
                 else:
                     search_name = f"{query}.mkv"
+
+            from subliminal import AsyncProviderPool
 
             self.logger.info(_("Manual search: %s") % search_name)
             video = Video.fromname(search_name)

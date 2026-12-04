@@ -210,7 +210,7 @@ def test_batch_lists_only_missing_languages(monkeypatch, tmp_path):
     (tmp_path / "First.eng.srt").write_text("English", encoding="utf-8")
     listed = []
     monkeypatch.setattr("jellyfix.core.subtitle_manager.scan_video", lambda path: path.name)
-    monkeypatch.setattr("jellyfix.core.subtitle_manager.AsyncProviderPool", FakePool({}, listed))
+    monkeypatch.setattr("subliminal.AsyncProviderPool", FakePool({}, listed))
 
     result = manager.download_subtitles_batch([first, second], languages=["eng", "por"])
 
@@ -391,7 +391,7 @@ def test_one_download_per_language(monkeypatch, tmp_path, search):
     other = DownloadedSubtitle(Language("por", "BR"), None, release_info="other")
     monkeypatch.setattr("jellyfix.core.subtitle_manager.scan_video", lambda path: path.name)
     monkeypatch.setattr(
-        "jellyfix.core.subtitle_manager.AsyncProviderPool", FakePool({"Movie.mkv": [best, other]}, [])
+        "subliminal.AsyncProviderPool", FakePool({"Movie.mkv": [best, other]}, [])
     )
 
     if search == "single":

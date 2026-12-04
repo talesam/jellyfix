@@ -192,11 +192,11 @@ def test_unavailable_prompt_uses_gate(stub_fetcher, monkeypatch, unavailable, mo
     assert (metadata.tmdb_id if metadata else None) == expected_id
 
 
-def test_request_failure_not_cached(stub_fetcher):
+def test_request_failure_retried_next_time(stub_fetcher):
     reloaded = _movie(604, "The Matrix Reloaded", "2003-05-15")
     answers = {
         "The Matrix Reloaded": requests.Timeout("read timed out"),
-        # The shortened query a failure used to fall through to.
+        # A shortened query would match this other film.
         "The Matrix": [_movie(603, "The Matrix", "1999-03-31")],
     }
     fetcher = stub_fetcher(movies=answers)
