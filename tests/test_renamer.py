@@ -272,6 +272,31 @@ def test_media_work_dir_renamed_beside(tmp_path, config, work_name, filename, ex
     assert destination == tmp_path / expected
 
 
+@pytest.mark.parametrize(
+    ("work_name", "filenames", "expected"),
+    [
+        ("Batman", ["Batman.1989.mkv", "Batman.Returns.1992.mkv"], "Batman/Batman (1989)/Batman (1989).mkv"),
+        ("Alien [Quadrilogy]", ["Alien.1979.mkv", "Aliens.1986.mkv"], "Alien [Quadrilogy]/Alien (1979)/Alien (1979).mkv"),
+        (
+            "Avatar (2009)",
+            ["Avatar.2009.1080p.mkv", "Avatar.2009.2160p.mkv"],
+            "Avatar (2009)/Avatar (2009) - 1080p.mkv",
+        ),
+        ("The.Crown.S03", ["The.Crown.S03E01.mkv", "The.Crown.S03E02.mkv"], "The Crown/Season 03/The Crown - S03E01.mkv"),
+    ],
+    ids=["two-movies", "collection", "versions", "episodes"],
+)
+def test_work_dir_of_one_title_only(tmp_path, config, work_name, filenames, expected):
+    root = tmp_path / work_name
+    root.mkdir()
+    for name in filenames:
+        (root / name).write_bytes(b"x")
+
+    ops = _plan(root)
+
+    assert _destination(ops, root / filenames[0]) == tmp_path / expected
+
+
 def test_organize_off_keeps_current_folders(tmp_path, config):
     config.organize_folders = False
     root = tmp_path / "Library"

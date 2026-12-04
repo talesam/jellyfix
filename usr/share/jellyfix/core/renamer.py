@@ -151,6 +151,7 @@ class Renamer:
         # um planejador isolado (testes, GUI) nunca esbarre em atributo ausente.
         self.planned_destinations: set = set()
         self.video_operations_map: Dict[str, RenameOperation] = {}
+        self._one_title_folders: Dict[Path, bool] = {}
         # Usa o metadata_fetcher fornecido (com cache de escolhas) ou cria novo
         if metadata_fetcher:
             self.metadata_fetcher = metadata_fetcher
@@ -187,7 +188,9 @@ class Renamer:
         release information ("The.Crown.S03.1080p", "Avatar (2009)"): a title
         merely contained in the name ("Her" in "Others") is a container.
         Accepts both the filename-derived and the TMDB titles so that
-        translated names don't cause false negatives.
+        translated names don't cause false negatives. A folder holding more
+        than one movie or show ("Batman/" with Batman and Batman Returns) is
+        a container whatever its name.
         """
         folder_key = _title_key(self.work_dir.name)
         for t in titles:
@@ -196,16 +199,34 @@ class Renamer:
             title_key = _title_key(t)
             if not title_key:
                 continue
-            if folder_key == title_key:
-                return True
             rest = folder_key[len(title_key):]
-            if (
+            if folder_key == title_key or (
                 folder_key.startswith(title_key)
                 and rest.startswith(" ")
                 and _RE_RELEASE_INFO_START.match(rest.lstrip())
             ):
-                return True
+                return self._work_dir_holds_one_title()
         return False
+
+    def _work_dir_holds_one_title(self) -> bool:
+        """Are the videos directly in work_dir versions of one movie or episodes of one show?"""
+        if self.work_dir not in self._one_title_folders:
+            titles = set()
+            for path in self.work_dir.iterdir():
+                if (
+                    path.name.startswith('.')
+                    or not is_video_file(path)
+                    or not path.is_file()
+                    or is_extras_path(path, self.work_dir)
+                ):
+                    continue
+                media_info = detect_media_type(path)
+                if media_info.is_tvshow():
+                    titles.add((_title_key(media_info.title or ''), None))
+                else:
+                    titles.add((_title_key(media_info.title or path.stem), media_info.year))
+            self._one_title_folders[self.work_dir] = len(titles) <= 1
+        return self._one_title_folders[self.work_dir]
 
     def plan_operations(self, directory: Path, scan_result=None) -> List[RenameOperation]:
         """
