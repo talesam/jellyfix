@@ -290,14 +290,15 @@ class OperationsHandler:
             Each video the correction could name, with its new operations
         """
         renamer = Renamer(metadata_fetcher=self.metadata_fetcher)
-        work_dir = Path(work_dir).resolve()
+        # Unresolved, so a chosen folder opened through a link keeps its name.
+        chosen = Path(work_dir)
         replanned = {}
         for video, metadata in corrections.items():
-            new_operations = self._replan_video_ops(operations, video, metadata, renamer, work_dir)
+            new_operations = self._replan_video_ops(operations, video, metadata, renamer, chosen)
             if new_operations:
                 replanned[video] = new_operations
         if replanned:
-            _drop_stale_folder_rename(operations, work_dir)
+            _drop_stale_folder_rename(operations, chosen.resolve())
         return replanned
 
     def _replan_video_ops(self, operations, video_source, metadata, renamer, work_dir):

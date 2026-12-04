@@ -86,6 +86,22 @@ def test_correction_drops_stale_folder_rename(tmp_path):
     assert [op.destination.parent for op in operations] == [chosen / "Alien (1979) [tmdbid-348]"]
 
 
+def test_correction_keeps_linked_folder(tmp_path):
+    real = tmp_path / "downloads" / "Alien.1979"
+    real.mkdir(parents=True)
+    (real / "Alien.1979.720p.mkv").write_bytes(b"video")
+    chosen = tmp_path / "library" / "Alien.1979"
+    chosen.parent.mkdir()
+    chosen.symlink_to(real)
+    fetcher = Mock()
+    fetcher.search_movie.return_value = ALIENS
+
+    operations = _correct(fetcher, chosen, {chosen / "Alien.1979.720p.mkv": ALIEN})
+
+    assert not any(op.source == real for op in operations)
+    assert [op.destination.parent for op in operations] == [real / "Alien (1979) [tmdbid-348]"]
+
+
 def _opening_window():
     return SimpleNamespace(_start_scan=Mock(), _report_open_failure=Mock(), _is_busy=lambda: False)
 
