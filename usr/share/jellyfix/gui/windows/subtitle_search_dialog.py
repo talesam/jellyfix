@@ -14,6 +14,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
 from gi.repository import Gtk, Adw, GLib, Pango
+from gettext import ngettext
 from pathlib import Path
 from typing import Optional, Callable, List
 import re
@@ -343,7 +344,9 @@ class SubtitleSearchDialog(Adw.Dialog):
             self.placeholder.set_description(_("Try a different search term"))
             return
         
-        self.status_label.set_text(_("Found {} subtitles").format(len(results)))
+        self.status_label.set_text(
+            ngettext("Found %d subtitle", "Found %d subtitles", len(results)) % len(results)
+        )
         
         for result in results:
             row = SubtitleResultRow(result)

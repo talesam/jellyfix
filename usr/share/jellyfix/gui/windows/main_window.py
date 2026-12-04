@@ -214,7 +214,8 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         self.loading_spinner.set_visible(False)
         self.loading_title.set_label(_("Changes applied successfully"))
         self.loading_detail.set_label(
-            _("{} operations completed").format(operation_count)
+            ngettext("%d operation completed", "%d operations completed", operation_count)
+            % operation_count
         )
         self.loading_detail.set_visible(True)
         self.loading_overlay.set_visible(True)
@@ -442,7 +443,9 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         self._apply_manual_corrections(operations)
 
         # Show success toast
-        toast = Adw.Toast(title=_("{} operations ready").format(len(operations)))
+        toast = Adw.Toast(title=ngettext(
+            "%d operation ready", "%d operations ready", len(operations)
+        ) % len(operations))
         toast.set_timeout(3)  # 3 seconds
         self.toast_overlay.add_toast(toast)
 
@@ -1379,11 +1382,19 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
 
         # Show success toast with count of operations
         if episodes_updated:
-            title = _("Updated: {title} ({year}) - applied to {count} episodes").format(
-                title=metadata.title, year=metadata.year, count=episodes_updated + 1
-            )
+            count = episodes_updated + 1
+            title = ngettext(
+                "Updated: {title} ({year}) - applied to {count} episode",
+                "Updated: {title} ({year}) - applied to {count} episodes",
+                count,
+            ).format(title=metadata.title, year=metadata.year, count=count)
         else:
-            title = f"Updated: {metadata.title} ({metadata.year}) - {len(new_operations)} operations"
+            count = len(new_operations)
+            title = ngettext(
+                "Updated: {title} ({year}) - {count} operation",
+                "Updated: {title} ({year}) - {count} operations",
+                count,
+            ).format(title=metadata.title, year=metadata.year, count=count)
         toast = Adw.Toast(title=title)
         toast.set_timeout(3)
         self.toast_overlay.add_toast(toast)
