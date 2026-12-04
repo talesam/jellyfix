@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 from typing import Optional, Dict, Any
 
+from .atomic_write import write_atomically
 from .logger import get_logger
 
 
@@ -99,23 +100,11 @@ class ConfigManager:
         content = json.dumps(config, indent=4, ensure_ascii=False).encode('utf-8')
         try:
             if self.config_file.exists():
-                self._replace_private(self.config_file.with_suffix('.bak'),
+                write_atomically(self.config_file.with_suffix('.bak'),
                                       self.config_file.read_bytes())
-            self._replace_private(self.config_file, content)
+            write_atomically(self.config_file, content)
         except OSError as e:
             raise OSError(f"Failed to save config: {e}") from e
-
-    def _replace_private(self, path: Path, content: bytes):
-        """Atomically replace path with a file only its owner can read."""
-        fd, tmp_name = tempfile.mkstemp(dir=self.config_dir, prefix=f".{path.name}.",
-                                        suffix='.tmp')
-        try:
-            with os.fdopen(fd, 'wb') as f:
-                f.write(content)
-            os.replace(tmp_name, path)
-        except BaseException:
-            Path(tmp_name).unlink(missing_ok=True)
-            raise
 
     def get(self, key: str, default: Any = None) -> Any:
         """

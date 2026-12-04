@@ -30,10 +30,10 @@ from typing import Optional, Dict, Any
 import json
 import hashlib
 import logging
-import os
-import tempfile
 import threading
 from datetime import datetime, timedelta
+
+from .atomic_write import write_atomically
 
 _log = logging.getLogger(__name__)
 
@@ -82,21 +82,9 @@ class CacheManager:
         """Atomically replace the index file; the caller holds ``_lock``."""
         content = json.dumps(self.index, indent=2, ensure_ascii=False).encode('utf-8')
         try:
-            self._replace_file(self.index_file, content)
+            write_atomically(self.index_file, content)
         except OSError as e:
             _log.warning("Could not save cache index %s: %s", self.index_file, e)
-
-    def _replace_file(self, path: Path, content: bytes):
-        """Replace path atomically, so a reader never sees a partial file."""
-        fd, tmp_name = tempfile.mkstemp(dir=self.cache_dir, prefix=f".{path.name}.",
-                                        suffix='.tmp')
-        try:
-            with os.fdopen(fd, 'wb') as f:
-                f.write(content)
-            os.replace(tmp_name, path)
-        except BaseException:
-            Path(tmp_name).unlink(missing_ok=True)
-            raise
 
     def _cleanup_expired(self):
         """Remove expired cache entries"""
@@ -198,7 +186,7 @@ class CacheManager:
             filename = self._generate_filename(key, ext)
             file_path = self.cache_dir / filename
 
-            self._replace_file(file_path, content)
+            write_atomically(file_path, content)
 
             # Update index
             self.index[key] = {
