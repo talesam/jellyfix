@@ -410,8 +410,25 @@ class SubtitleManager:
             accounts.insert(0, account)
         return accounts
 
+    def _sync_opensubtitles_accounts(self) -> None:
+        """Follow account edits made after this manager was created; the main window keeps one."""
+        accounts = self._configured_opensubtitles_accounts()
+        if accounts == self._opensubtitles_accounts:
+            return
+        self._opensubtitles_accounts = accounts
+        self._opensubtitles_account_index = 0
+        self._exhausted_opensubtitles_accounts.clear()
+        self._quota_cache.clear()
+        # The stored session token belongs to the account used before the edit.
+        try:
+            from subliminal.cache import region
+            region.invalidate(hard=True)
+        except Exception as e:
+            self.logger.debug(f"Could not invalidate OpenSubtitles session: {e}")
+
     def _active_opensubtitles_account(self) -> Dict[str, str]:
         """Return the account currently used by the provider."""
+        self._sync_opensubtitles_accounts()
         if not self._opensubtitles_accounts:
             return {}
         return self._opensubtitles_accounts[self._opensubtitles_account_index]
@@ -470,6 +487,7 @@ class SubtitleManager:
 
     def _has_opensubtitles_login(self) -> bool:
         """Whether opensubtitles.com credentials are configured."""
+        self._sync_opensubtitles_accounts()
         return bool(self._opensubtitles_accounts)
 
     def _opensubtitles_login(self, username: str, password: str, apikey: str) -> Tuple[Any, Dict[str, str]]:

@@ -11,6 +11,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "usr" / "share")
 from jellyfix.core.subtitle_manager import SubtitleManager, _patch_opensubtitlescom_languages
 
 
+@pytest.fixture(autouse=True)
+def private_subtitle_cache(monkeypatch, tmp_path):
+    """Keep subliminal's session cache and account marker out of the real home."""
+    monkeypatch.setattr("jellyfix.core.subtitle_manager._cache_dir", lambda: tmp_path / "cache")
+
+
 class DummyConfig:
     kept_languages = ["por", "eng"]
     subtitle_providers = ["opensubtitlescom"]
@@ -380,3 +386,15 @@ def test_one_download_per_language_in_a_batch(monkeypatch, tmp_path):
     assert downloads == [best]
     assert saved == {"por": [tmp_path / "Movie.por.srt"]}
     assert (tmp_path / "Movie.por.srt").read_bytes().endswith(b"best\n")
+
+
+def test_account_edit_reaches_existing_manager(monkeypatch):
+    monkeypatch.setattr("jellyfix.core.subtitle_manager.get_config", lambda: DummyConfig())
+    manager = SubtitleManager()
+    manager.config.opensubtitles_accounts = [{"username": "old", "password": "one"}]
+    assert manager._get_provider_configs()["opensubtitlescom"].get("username") == "old"
+
+    manager.config.opensubtitles_accounts = [{"username": "new", "password": "two"}]
+
+    assert manager._get_provider_configs()["opensubtitlescom"]["username"] == "new"
+    assert manager._has_opensubtitles_login()
