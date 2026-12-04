@@ -153,7 +153,14 @@ class InteractiveCLI:
 
         # Show results
         show_execution_results(stats)
+        self._follow_renamed_work_dir(workdir, renamer)
         return 1 if stats['failed'] > 0 else 0
+
+    def _follow_renamed_work_dir(self, chosen: Path, renamer: Renamer):
+        """Point config.work_dir at the chosen folder's new name when the run renamed it."""
+        if renamer.work_dir != chosen.resolve():
+            self.config.work_dir = renamer.work_dir
+            show_info(_("Library folder renamed to: %s") % renamer.work_dir)
 
     def _main_menu(self) -> Optional[str]:
         """
@@ -380,6 +387,7 @@ class InteractiveCLI:
 
         # Show results
         show_execution_results(stats)
+        self._follow_renamed_work_dir(workdir, renamer)
 
         questionary.press_any_key_to_continue().ask()
 

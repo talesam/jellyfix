@@ -609,7 +609,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             complete_callback=self.on_execution_complete
         )
 
-    def on_execution_complete(self, operations, dry_run=False, stats=None):
+    def on_execution_complete(self, operations, dry_run=False, stats=None, work_dir=None):
         """
         Handle execution completion.
 
@@ -617,8 +617,11 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             operations: The operations that were run or previewed
             dry_run: Whether this was a dry run
             stats: Renamer.execute_operations counts of a real run
+            work_dir: The chosen folder's path after a real run
         """
         self.hide_loading()
+        if work_dir is not None:
+            self._follow_renamed_library(Path(work_dir))
 
         if dry_run:
             self.logger.info(f"Dry-run complete: {len(operations)} operations previewed")
@@ -652,6 +655,25 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         # foram movidos. Volta para a tela inicial, pronta para um novo scan.
         self._reset_to_welcome()
         self.show_success(len(operations))
+
+    def _follow_renamed_library(self, work_dir):
+        """Move the library path, the selection below it and its recent entry to the chosen folder's new name."""
+        from ...utils.config_manager import ConfigManager
+
+        current = Path(self.operations_handler.current_directory)
+        if work_dir == current.resolve():
+            return
+
+        def follow(path):
+            return work_dir / path.relative_to(current) if path.is_relative_to(current) else path
+
+        self.selected_folders = [follow(p) for p in self.selected_folders]
+        self.selected_files = [follow(p) for p in self.selected_files]
+        self._manual_metadata = {follow(video): metadata for video, metadata in self._manual_metadata.items()}
+        self.operations_handler.current_directory = work_dir
+        config_manager = ConfigManager()
+        config_manager.remove_recent_library(str(current))
+        config_manager.add_recent_library(str(work_dir))
 
     def _reset_to_welcome(self):
         """Volta a janela ao estado inicial depois de organizar.

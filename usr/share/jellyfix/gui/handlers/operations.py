@@ -276,7 +276,7 @@ class OperationsHandler:
                     )
 
                 # Update UI on main thread
-                GLib.idle_add(self._on_execution_complete, ops, stats, complete_callback)
+                GLib.idle_add(self._on_execution_complete, ops, stats, renamer.work_dir, complete_callback)
 
             except Exception as e:
                 self.logger.error(f"Execution failed: {e}")
@@ -288,7 +288,7 @@ class OperationsHandler:
         thread = threading.Thread(target=execute_task, daemon=True)
         thread.start()
 
-    def _on_execution_complete(self, operations: List, stats: dict,
+    def _on_execution_complete(self, operations: List, stats: dict, work_dir: Optional[Path],
                                callback: Optional[Callable] = None):
         """
         Handle execution completion.
@@ -296,10 +296,11 @@ class OperationsHandler:
         Args:
             operations: The operations that were run
             stats: Renamer.execute_operations counts
+            work_dir: The chosen folder's path after the run, renamed when the plan renamed it
             callback: Optional callback to run
         """
         if callback:
-            callback(operations, stats=stats)
+            callback(operations, stats=stats, work_dir=work_dir)
 
         return False  # Remove from GLib idle queue
 

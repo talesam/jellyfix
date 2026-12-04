@@ -99,6 +99,35 @@ def test_failed_run_reports_and_replans():
     alert.return_value.present.assert_called_once_with(window)
 
 
+def test_partial_run_replans_the_renamed_library(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    from jellyfix.utils.config_manager import ConfigManager
+
+    old = tmp_path / "Movie.Name.2023"
+    new = tmp_path / "Movie Name (2023)"
+    ConfigManager().add_recent_library(str(old))
+    window = SimpleNamespace(
+        hide_loading=Mock(),
+        _scan=Mock(),
+        operations_handler=SimpleNamespace(current_directory=old),
+        selected_folders=[old / "Extras"],
+        selected_files=[old / "movie.mkv"],
+        _manual_metadata={old / "movie.mkv": "chosen"},
+    )
+    window._follow_renamed_library = lambda work_dir: JellyfixMainWindow._follow_renamed_library(window, work_dir)
+    window._rescan = lambda: JellyfixMainWindow._rescan(window)
+    stats = {"renamed": 2, "moved": 0, "deleted": 0, "failed": 1, "skipped": 0, "reverted": 0}
+
+    with patch("jellyfix.gui.windows.main_window.Adw.AlertDialog"):
+        JellyfixMainWindow.on_execution_complete(window, [object()] * 3, stats=stats, work_dir=new)
+
+    window._scan.assert_called_once_with(new)
+    assert window.selected_folders == [new / "Extras"]
+    assert window.selected_files == [new / "movie.mkv"]
+    assert window._manual_metadata == {new / "movie.mkv": "chosen"}
+    assert [lib["path"] for lib in ConfigManager().get_recent_libraries()] == [str(new)]
+
+
 def test_success_feedback_uses_short_display_interval():
     window = SimpleNamespace(
         hide_loading=Mock(),

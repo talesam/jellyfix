@@ -106,6 +106,9 @@ class NonInteractiveCLI:
             self.logger.warning(_("  Failed: %d") % stats['failed'])
         if stats['skipped'] > 0:
             self.logger.warning(_("  Skipped: %d") % stats['skipped'])
+        if renamer.work_dir != workdir.resolve():
+            self.config.work_dir = renamer.work_dir
+            self.logger.info(_("Library folder renamed to: %s") % renamer.work_dir)
 
         return 1 if stats['failed'] > 0 else 0
 

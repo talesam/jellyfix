@@ -7,6 +7,7 @@ import pytest
 
 from jellyfix.cli import interactive
 from jellyfix.cli.interactive import InteractiveCLI
+from jellyfix.cli.non_interactive import NonInteractiveCLI
 from jellyfix.core.subtitle_manager import SubtitleManager
 from jellyfix.utils import config as config_module
 from jellyfix.utils.config import Config
@@ -95,3 +96,30 @@ def test_menu_exit_reports_failed_operations(library, monkeypatch):
         library.chmod(0o755)
 
     assert status == 1
+
+
+@pytest.fixture
+def media_folder(library, monkeypatch) -> Path:
+    """A chosen folder the run renames to its title, ``movie name (2023)``."""
+    folder = library / "Movie.Name.2023"
+    folder.mkdir()
+    (library / VIDEO).rename(folder / VIDEO)
+    monkeypatch.setattr(InteractiveCLI, "_select_directory", lambda self: folder)
+    return folder
+
+
+@pytest.mark.parametrize("entry", ["process", "direct", "non-interactive"])
+def test_execute_follows_the_renamed_chosen_folder(media_folder, monkeypatch, entry):
+    cli = _cli(monkeypatch, dry_run=False)
+    cli.config.work_dir = media_folder
+    cli.config.auto_confirm = True
+    if entry == "process":
+        cli._process_files()
+    elif entry == "direct":
+        cli.run_direct()
+    else:
+        NonInteractiveCLI(cli.config).run()
+
+    renamed = media_folder.parent / "movie name (2023)"
+    assert not media_folder.exists()
+    assert cli.config.work_dir == renamed.resolve()
