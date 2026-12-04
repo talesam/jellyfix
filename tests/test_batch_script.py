@@ -90,3 +90,36 @@ def test_batch_fails_when_a_folder_fails(tmp_path):
     )
 
     assert result.returncode == 1, result.stdout + result.stderr
+
+
+def test_batch_logs_default_to_state_dir(tmp_path):
+    media_dir = tmp_path / "show"
+    media_dir.mkdir()
+
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    fake_jellyfix = fake_bin / "jellyfix"
+    fake_jellyfix.write_text(
+        "#!/bin/sh\n"
+        'for arg; do [ "$prev" = --log ] && : > "$arg"; prev=$arg; done\n',
+        encoding="utf-8",
+    )
+    fake_jellyfix.chmod(0o755)
+
+    state_dir = tmp_path / "state"
+    env = os.environ.copy()
+    env["PATH"] = f"{fake_bin}:{env['PATH']}"
+    env["XDG_STATE_HOME"] = str(state_dir)
+
+    result = subprocess.run(
+        [str(SCRIPT), "-n", str(media_dir)],
+        env=env,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        timeout=60,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert len(list((state_dir / "jellyfix" / "logs").glob("*_show.log"))) == 1

@@ -21,7 +21,7 @@ NC='\033[0m' # No Color
 MAX_JOBS=5
 DRY_RUN=false
 VERBOSE=false
-LOG_DIR="/tmp/jellyfix-logs"
+LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/jellyfix/logs"
 USE_FFPROBE=false
 
 # Função de ajuda
@@ -36,7 +36,7 @@ ${BOLD}OPÇÕES:${NC}
     -j, --jobs NUM        Número de jobs paralelos (padrão: 5)
     -n, --dry-run         Modo simulação (não modifica arquivos)
     -v, --verbose         Saída detalhada
-    -l, --log-dir DIR     Diretório para logs (padrão: /tmp/jellyfix-logs)
+    -l, --log-dir DIR     Diretório para logs (padrão: ~/.local/state/jellyfix/logs)
     -f, --ffprobe         Usar ffprobe para detecção de qualidade
     -h, --help            Mostrar esta ajuda
 
