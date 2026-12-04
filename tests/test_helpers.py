@@ -16,21 +16,20 @@ from jellyfix.utils.helpers import (
     extract_quality_tag,
     extract_season_episode,
     extract_year,
-    has_language_code,
     is_image_file,
-    is_portuguese_subtitle,
     is_subtitle_file,
     is_video_file,
     normalize_language_code,
     normalize_spaces,
     parse_destination_for_search,
-    parse_subtitle_filename,
-    get_base_name,
     format_season_folder,
+    parse_subtitle_name,
+    read_subtitle_text,
 )
 
 
 # ─── extract_year ────────────────────────────────────────────────────
+
 
 class TestExtractYear:
     def test_year_in_parentheses(self):
@@ -65,18 +64,22 @@ class TestExtractYear:
 
 # ─── extract_quality_tag ─────────────────────────────────────────────
 
+
 class TestExtractQualityTag:
-    @pytest.mark.parametrize("filename,expected", [
-        ("movie.1080p.mkv", "1080p"),
-        ("movie.720p.BluRay.mkv", "720p"),
-        ("movie.480p.mkv", "480p"),
-        ("movie.2160p.mkv", "2160p"),
-        ("movie.4K.mkv", "2160p"),
-        ("movie_1080p_bluray.mkv", "1080p"),
-        ("movie [1080p].mkv", "1080p"),
-        ("movie (720p).mkv", "720p"),
-        ("movie.8K.mkv", "8K"),
-    ])
+    @pytest.mark.parametrize(
+        "filename,expected",
+        [
+            ("movie.1080p.mkv", "1080p"),
+            ("movie.720p.BluRay.mkv", "720p"),
+            ("movie.480p.mkv", "480p"),
+            ("movie.2160p.mkv", "2160p"),
+            ("movie.4K.mkv", "2160p"),
+            ("movie_1080p_bluray.mkv", "1080p"),
+            ("movie [1080p].mkv", "1080p"),
+            ("movie (720p).mkv", "720p"),
+            ("movie.8K.mkv", "8K"),
+        ],
+    )
     def test_resolution_detection(self, filename, expected):
         assert extract_quality_tag(filename) == expected
 
@@ -88,6 +91,7 @@ class TestExtractQualityTag:
 
 
 # ─── extract_season_episode ──────────────────────────────────────────
+
 
 class TestExtractSeasonEpisode:
     def test_sxxexx(self):
@@ -124,38 +128,50 @@ class TestExtractSeasonEpisode:
     def test_two_digit_season(self):
         assert extract_season_episode("Show S12E01") == (12, 1, 1)
 
-    @pytest.mark.parametrize("name", [
-        # CRC32 dos grupos de anime contém "2039"/"1999" e virava ano,
-        # envenenando a busca no TMDB (série de 1998 procurada como 2039).
-        "[Elite] Serial Experiments Lain - 10 [BD 1080p AAC-FLAC] [DUAL] [75012039]",
-        "[Grupo] Show - 05 [19991234]",
-        "Show [ABC2019X]",
-    ])
+    @pytest.mark.parametrize(
+        "name",
+        [
+            # CRC32 dos grupos de anime contém "2039"/"1999" e virava ano,
+            # envenenando a busca no TMDB (série de 1998 procurada como 2039).
+            "[Elite] Serial Experiments Lain - 10 [BD 1080p AAC-FLAC] [DUAL] [75012039]",
+            "[Grupo] Show - 05 [19991234]",
+            "Show [ABC2019X]",
+        ],
+    )
     def test_hash_do_release_nao_e_ano(self, name):
         assert extract_year(name) is None
 
-    @pytest.mark.parametrize("name,expected", [
-        ("[Elite] Serial Experiments Lain - 01 [BD 1080p AAC-FLAC] [DUAL] [419E776F]", (1, 1, 1)),
-        ("[SubsPlease] Frieren - 12v2 (1080p)", (1, 12, 12)),
-        ("Naruto - 07", (1, 7, 7)),
-        # Anime longo: episódio de 4 dígitos ainda é episódio
-        ("One Piece - 1015 [1080p]", (1, 1015, 1015)),
-    ])
+    @pytest.mark.parametrize(
+        "name,expected",
+        [
+            ("[Elite] Serial Experiments Lain - 01 [BD 1080p AAC-FLAC] [DUAL] [419E776F]", (1, 1, 1)),
+            ("[SubsPlease] Frieren - 12v2 (1080p)", (1, 12, 12)),
+            ("Naruto - 07", (1, 7, 7)),
+            # Anime longo: episódio de 4 dígitos ainda é episódio
+            ("One Piece - 1015 [1080p]", (1, 1015, 1015)),
+            # Regressão: "- 100" caía na regra compacta e virava S01E00
+            ("Black Clover - 100 (BD 1920x1080 x.264) [YusukeFLA IceBlue]", (1, 100, 100)),
+            ("Black Clover - 101 (BD 1920x1080 x.264) [YusukeFLA IceBlue]", (1, 101, 101)),
+        ],
+    )
     def test_anime_absolute_numbering(self, name, expected):
         """Regressão: 'Título - 01' virava FILME e todo episódio caía no mesmo destino."""
         assert extract_season_episode(name) == expected
 
-    @pytest.mark.parametrize("name", [
-        "Mad Max - 2",              # sequência de filme, 1 dígito
-        "Filme - 720p",             # resolução
-        "Filme - 1080p",
-        "Blade Runner 2049 - 2160p",
-        "Filme - 2015",             # ano
-        "Filme - 2015 [1080p]",
-        "Show - 2015-01-15",        # data
-        "Spider-Man.2002.1080p.BluRay.x264-RARBG",
-        "Movie.2019.720p.WEB-DL-GalaxyRG",
-    ])
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "Mad Max - 2",  # sequência de filme, 1 dígito
+            "Filme - 720p",  # resolução
+            "Filme - 1080p",
+            "Blade Runner 2049 - 2160p",
+            "Filme - 2015",  # ano
+            "Filme - 2015 [1080p]",
+            "Show - 2015-01-15",  # data
+            "Spider-Man.2002.1080p.BluRay.x264-RARBG",
+            "Movie.2019.720p.WEB-DL-GalaxyRG",
+        ],
+    )
     def test_anime_pattern_does_not_catch_movies(self, name):
         assert extract_season_episode(name) is None
 
@@ -168,33 +184,59 @@ class TestExtractSeasonEpisode:
 
 # ─── is_video_file / is_subtitle_file / is_image_file ────────────────
 
+
 class TestFileTypeDetection:
-    @pytest.mark.parametrize("ext,expected", [
-        (".mkv", True), (".mp4", True), (".avi", True),
-        (".mov", True), (".webm", True), (".m4v", True),
-        (".srt", False), (".txt", False), (".jpg", False),
-    ])
+    @pytest.mark.parametrize(
+        "ext,expected",
+        [
+            (".mkv", True),
+            (".mp4", True),
+            (".avi", True),
+            (".mov", True),
+            (".webm", True),
+            (".m4v", True),
+            (".srt", False),
+            (".txt", False),
+            (".jpg", False),
+        ],
+    )
     def test_is_video_file(self, ext, expected):
         assert is_video_file(Path(f"file{ext}")) == expected
 
-    @pytest.mark.parametrize("ext,expected", [
-        (".srt", True), (".ass", True), (".ssa", True),
-        (".sub", True), (".vtt", True),
-        (".mkv", False), (".txt", False),
-    ])
+    @pytest.mark.parametrize(
+        "ext,expected",
+        [
+            (".srt", True),
+            (".ass", True),
+            (".ssa", True),
+            (".sub", True),
+            (".vtt", True),
+            (".mkv", False),
+            (".txt", False),
+        ],
+    )
     def test_is_subtitle_file(self, ext, expected):
         assert is_subtitle_file(Path(f"file{ext}")) == expected
 
-    @pytest.mark.parametrize("ext,expected", [
-        (".jpg", True), (".jpeg", True), (".png", True),
-        (".gif", True), (".webp", True), (".svg", True),
-        (".mkv", False), (".srt", False),
-    ])
+    @pytest.mark.parametrize(
+        "ext,expected",
+        [
+            (".jpg", True),
+            (".jpeg", True),
+            (".png", True),
+            (".gif", True),
+            (".webp", True),
+            (".svg", True),
+            (".mkv", False),
+            (".srt", False),
+        ],
+    )
     def test_is_image_file(self, ext, expected):
         assert is_image_file(Path(f"file{ext}")) == expected
 
 
 # ─── clean_filename ──────────────────────────────────────────────────
+
 
 class TestCleanFilename:
     def test_removes_forbidden_chars(self):
@@ -217,6 +259,7 @@ class TestCleanFilename:
 
 
 # ─── normalize_spaces ────────────────────────────────────────────────
+
 
 class TestNormalizeSpaces:
     def test_dots_to_spaces(self):
@@ -251,50 +294,24 @@ class TestNormalizeSpaces:
         assert "[" not in result
 
 
-# ─── has_language_code ────────────────────────────────────────────────
-
-class TestHasLanguageCode:
-    def test_eng_code(self):
-        assert has_language_code("movie.eng.srt") == "eng"
-
-    def test_por_code(self):
-        assert has_language_code("movie.por.srt") == "por"
-
-    def test_pt_code(self):
-        assert has_language_code("movie.pt.srt") == "por"
-
-    def test_pt_br_code(self):
-        assert has_language_code("movie.pt-BR.srt") == "por"
-
-    def test_pt_pt_code(self):
-        assert has_language_code("movie.pt-PT.srt") == "por-pt"
-        assert has_language_code("movie.pt_PT.srt") == "por-pt"
-
-    def test_pt_code_detected(self):
-        # Plain .pt. works fine
-        assert has_language_code("movie.pt.srt") == "por"
-
-    def test_no_code(self):
-        assert has_language_code("movie.srt") is None
-
-    def test_eng_forced(self):
-        assert has_language_code("movie.eng.forced.srt") == "eng"
-
-    def test_eng_sdh(self):
-        assert has_language_code("movie.eng.sdh.srt") == "eng"
-
-    def test_variant_number(self):
-        assert has_language_code("movie.eng2.srt") == "eng"
-
-
 # ─── normalize_language_code ──────────────────────────────────────────
 
+
 class TestNormalizeLanguageCode:
-    @pytest.mark.parametrize("code,expected", [
-        ("en", "eng"), ("pt", "por"), ("es", "spa"), ("fr", "fre"),
-        ("de", "ger"), ("it", "ita"), ("ja", "jpn"), ("ko", "kor"),
-        ("br", "por"),
-    ])
+    @pytest.mark.parametrize(
+        "code,expected",
+        [
+            ("en", "eng"),
+            ("pt", "por"),
+            ("es", "spa"),
+            ("fr", "fre"),
+            ("de", "ger"),
+            ("it", "ita"),
+            ("ja", "jpn"),
+            ("ko", "kor"),
+            ("br", "por"),
+        ],
+    )
     def test_two_letter_codes(self, code, expected):
         assert normalize_language_code(code) == expected
 
@@ -309,7 +326,57 @@ class TestNormalizeLanguageCode:
         assert normalize_language_code("pt_PT") == "por-pt"
 
 
+@pytest.mark.parametrize(
+    ("stem", "language"),
+    [
+        ("Movie.en", "eng"),
+        ("Movie.pt-BR", "por"),
+        ("Movie.nb", "nob"),
+        ("Movie.gl", "glg"),
+        ("Movie.eu", "baq"),
+        ("Movie.glg", "glg"),
+        ("Movie.por", "por"),
+        ("Movie.pt", "por"),
+        ("Movie.pt_BR", "por"),
+        ("Movie.pt-PT", "por-pt"),
+        ("Movie.pt_PT", "por-pt"),
+        ("Movie", None),
+        ("Movie.eng.forced", "eng"),
+        ("Movie.eng.sdh", "eng"),
+        ("Movie.eng2", "eng"),
+        # Title and release words of 2-3 letters are not languages.
+        ("Show.S01E01.web", None),
+        ("Movie.Big", None),
+        ("The.Movie.the", None),
+        ("Movie.sub", None),
+        ("Movie.Up", None),
+    ],
+)
+def test_subtitle_language_tokens(stem, language):
+    assert parse_subtitle_name(stem)["language"] == language
+
+
+@pytest.mark.parametrize(
+    ("stem", "base_name", "flags"),
+    [
+        ("Movie.por.forced", "Movie", {"forced": True, "hearing_impaired": False, "default": False}),
+        ("Movie.eng.sdh", "Movie", {"forced": False, "hearing_impaired": True, "default": False}),
+        ("Movie.por.default", "Movie", {"forced": False, "hearing_impaired": False, "default": True}),
+        ("My Movie.eng.forced", "My Movie", {"forced": True, "hearing_impaired": False, "default": False}),
+        ("Movie.pt-PT", "Movie", {"forced": False, "hearing_impaired": False, "default": False}),
+        ("Movie.pt_PT", "Movie", {"forced": False, "hearing_impaired": False, "default": False}),
+        ("Movie Name", "Movie Name", {"forced": False, "hearing_impaired": False, "default": False}),
+    ],
+)
+def test_subtitle_name_base_and_flags(stem, base_name, flags):
+    info = parse_subtitle_name(stem)
+
+    assert info["base_name"] == base_name
+    assert {key: info[key] for key in flags} == flags
+
+
 # ─── calculate_subtitle_quality ──────────────────────────────────────
+
 
 class TestCalculateSubtitleQuality:
     def test_empty_file(self, tmp_path):
@@ -327,7 +394,7 @@ class TestCalculateSubtitleQuality:
         # Needs > 100 bytes to pass the minimum size check
         blocks = []
         for i in range(1, 20):
-            blocks.append(f"{i}\n00:00:{i:02d},000 --> 00:00:{i+1:02d},000\nSubtitle line {i}\n")
+            blocks.append(f"{i}\n00:00:{i:02d},000 --> 00:00:{i + 1:02d},000\nSubtitle line {i}\n")
         f.write_text("\n".join(blocks))
         score = calculate_subtitle_quality(f)
         assert score > 0
@@ -341,10 +408,7 @@ class TestCalculateSubtitleQuality:
         small = tmp_path / "small.srt"
         large = tmp_path / "large.srt"
 
-        small_content = (
-            "1\n00:00:01,000 --> 00:00:02,000\nHello\n\n"
-            "2\n00:00:03,000 --> 00:00:04,000\nWorld\n"
-        )
+        small_content = "1\n00:00:01,000 --> 00:00:02,000\nHello\n\n2\n00:00:03,000 --> 00:00:04,000\nWorld\n"
         large_content = small_content * 20
 
         small.write_text(small_content)
@@ -353,42 +417,33 @@ class TestCalculateSubtitleQuality:
         assert calculate_subtitle_quality(large) > calculate_subtitle_quality(small)
 
 
-# ─── is_portuguese_subtitle ──────────────────────────────────────────
+@pytest.mark.parametrize(
+    ("data", "max_bytes", "expected"),
+    [
+        ("não está".encode(), 64, "não está"),
+        ("ããã".encode(), 5, "ãã"),
+        ("não".encode("latin-1"), 64, "não"),
+    ],
+    ids=["utf8", "utf8-cut-at-limit", "latin1"],
+)
+def test_read_subtitle_text_encodings(tmp_path, data, max_bytes, expected):
+    path = tmp_path / "movie.srt"
+    path.write_bytes(data)
 
-class TestIsPortugueseSubtitle:
-    def test_portuguese_content(self, tmp_path):
-        f = tmp_path / "test.srt"
-        f.write_text(
-            "1\n00:00:01,000 --> 00:00:02,000\n"
-            "Você não pode fazer isso para ele\n\n"
-            "2\n00:00:03,000 --> 00:00:04,000\n"
-            "Mas ela também vai com você sem onde ir\n\n"
-            "3\n00:00:05,000 --> 00:00:06,000\n"
-            "Como pode ser uma coisa muito boa\n"
-        )
-        assert is_portuguese_subtitle(f) is True
-
-    def test_english_content(self, tmp_path):
-        f = tmp_path / "test.srt"
-        f.write_text(
-            "1\n00:00:01,000 --> 00:00:02,000\n"
-            "You cannot do this\n\n"
-            "2\n00:00:03,000 --> 00:00:04,000\n"
-            "Where are we going now?\n"
-        )
-        assert is_portuguese_subtitle(f) is False
-
-    def test_nonexistent_file(self, tmp_path):
-        f = tmp_path / "nonexistent.srt"
-        assert is_portuguese_subtitle(f) is False
-
-    def test_non_srt_extension(self, tmp_path):
-        f = tmp_path / "test.txt"
-        f.write_text("Você não pode fazer isso")
-        assert is_portuguese_subtitle(f) is False
+    assert read_subtitle_text(path, max_bytes=max_bytes) == expected
 
 
 # ─── content-based subtitle language detection ──────────────────
+
+
+@pytest.mark.parametrize("name", ["missing.srt", "notes.txt"])
+def test_detection_needs_existing_subtitle(tmp_path, name):
+    path = tmp_path / name
+    if name.endswith(".txt"):
+        path.write_text("Você não pode fazer isso para ele, mas ela também vai com você", encoding="utf-8")
+
+    assert detect_subtitle_language(path) is None
+
 
 LANGUAGE_SAMPLES = {
     "por": (
@@ -415,10 +470,7 @@ LANGUAGE_SAMPLES = {
 
 
 def _srt(text):
-    return (
-        "1\n00:00:01,000 --> 00:00:03,000\n"
-        f"<i>{text}</i>\n"
-    )
+    return f"1\n00:00:01,000 --> 00:00:03,000\n<i>{text}</i>\n"
 
 
 @pytest.mark.parametrize("language", ["por", "eng", "fre", "spa"])
@@ -440,8 +492,7 @@ def test_extracts_dialogue_from_ass_and_vtt(tmp_path):
     )
     vtt = tmp_path / "Movie.vtt"
     vtt.write_text(
-        "WEBVTT\n\n00:00:01.000 --> 00:00:04.000\n"
-        f"<v Speaker>{LANGUAGE_SAMPLES['fre']}</v>\n",
+        f"WEBVTT\n\n00:00:01.000 --> 00:00:04.000\n<v Speaker>{LANGUAGE_SAMPLES['fre']}</v>\n",
         encoding="utf-8",
     )
 
@@ -474,8 +525,7 @@ def test_short_or_ambiguous_subtitle_remains_unknown(tmp_path):
 def test_markup_and_accessibility_cues_do_not_drive_detection(tmp_path):
     subtitle = tmp_path / "Movie.srt"
     subtitle.write_text(
-        "1\n00:00:01,000 --> 00:00:03,000\n"
-        f"[DOOR SLAMS] <font color=\"white\">{LANGUAGE_SAMPLES['por']}</font> ♪\n",
+        f'1\n00:00:01,000 --> 00:00:03,000\n[DOOR SLAMS] <font color="white">{LANGUAGE_SAMPLES["por"]}</font> ♪\n',
         encoding="utf-8",
     )
 
@@ -485,54 +535,8 @@ def test_markup_and_accessibility_cues_do_not_drive_detection(tmp_path):
     assert detect_subtitle_language(subtitle) == "por"
 
 
-# ─── parse_subtitle_filename ─────────────────────────────────────────
-
-class TestParseSubtitleFilename:
-    def test_lang_code(self):
-        info = parse_subtitle_filename(Path("Movie.eng.srt"))
-        assert info["language"] == "eng"
-
-    def test_forced_flag(self):
-        info = parse_subtitle_filename(Path("Movie.por.forced.srt"))
-        assert info["forced"] is True
-        assert info["language"] == "por"
-
-    def test_sdh_flag(self):
-        info = parse_subtitle_filename(Path("Movie.eng.sdh.srt"))
-        assert info["sdh"] is True
-
-    def test_default_flag(self):
-        info = parse_subtitle_filename(Path("Movie.por.default.srt"))
-        assert info["default"] is True
-
-    def test_pt_pt_lang_code(self):
-        info = parse_subtitle_filename(Path("Movie.pt-PT.srt"))
-        assert info["language"] == "por-pt"
-
-    def test_no_lang(self):
-        info = parse_subtitle_filename(Path("Movie.srt"))
-        assert info["language"] is None
-
-    def test_base_name(self):
-        info = parse_subtitle_filename(Path("My Movie.eng.forced.srt"))
-        assert info["base_name"] == "My Movie"
-
-
-# ─── get_base_name ───────────────────────────────────────────────────
-
-class TestGetBaseName:
-    def test_removes_lang_suffix(self):
-        assert get_base_name(Path("Movie.por.srt")) == "Movie"
-
-    def test_removes_regional_lang_suffix(self):
-        assert get_base_name(Path("Movie.pt-PT.srt")) == "Movie"
-        assert get_base_name(Path("Movie.pt_PT.srt")) == "Movie"
-
-    def test_video_file(self):
-        assert get_base_name(Path("Movie Name.mkv")) == "Movie Name"
-
-
 # ─── format_season_folder ────────────────────────────────────────────
+
 
 class TestFormatSeasonFolder:
     def test_single_digit(self):
@@ -543,6 +547,7 @@ class TestFormatSeasonFolder:
 
 
 # ─── parse_destination_for_search ─────────────────────────────────────
+
 
 class TestParseDestinationForSearch:
     def test_movie_with_year_and_quality(self):
@@ -590,3 +595,8 @@ class TestParseDestinationForSearch:
         info = parse_destination_for_search(dest)
         assert info["is_episode"] is True
         assert info["year"] is None
+
+
+def test_compact_episode_never_yields_episode_zero():
+    assert extract_season_episode("Show 101 HDTV") == (1, 1, 1)
+    assert extract_season_episode("Show 100 HDTV") is None

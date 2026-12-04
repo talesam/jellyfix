@@ -21,8 +21,20 @@ NC='\033[0m' # No Color
 MAX_JOBS=5
 DRY_RUN=false
 VERBOSE=false
-LOG_DIR="/tmp/jellyfix-logs"
+# A especificação XDG manda ignorar um XDG_STATE_HOME relativo
+STATE_HOME="${XDG_STATE_HOME:-}"
+if [[ "$STATE_HOME" != /* ]]; then
+    STATE_HOME="$HOME/.local/state"
+fi
+LOG_DIR="$STATE_HOME/jellyfix/logs"
+DEFAULT_LOG_DIR="$LOG_DIR"
 USE_FFPROBE=false
+
+# O jellyfix ao lado deste script, como nos outros lançadores; senão o do PATH
+JELLYFIX="$(dirname "$(readlink -f "$0")")/jellyfix"
+if [[ ! -x "$JELLYFIX" ]]; then
+    JELLYFIX=jellyfix
+fi
 
 # Função de ajuda
 show_help() {
@@ -36,7 +48,7 @@ ${BOLD}OPÇÕES:${NC}
     -j, --jobs NUM        Número de jobs paralelos (padrão: 5)
     -n, --dry-run         Modo simulação (não modifica arquivos)
     -v, --verbose         Saída detalhada
-    -l, --log-dir DIR     Diretório para logs (padrão: /tmp/jellyfix-logs)
+    -l, --log-dir DIR     Diretório para logs (padrão: ~/.local/state/jellyfix/logs)
     -f, --ffprobe         Usar ffprobe para detecção de qualidade
     -h, --help            Mostrar esta ajuda
 
@@ -118,8 +130,11 @@ if [ $# -eq 0 ]; then
     exit 1
 fi
 
-# Criar diretório de logs
+# Criar diretório de logs; o padrão fica privado, pois os logs listam a biblioteca
 mkdir -p "$LOG_DIR"
+if [[ "$LOG_DIR" == "$DEFAULT_LOG_DIR" ]]; then
+    chmod 700 "$LOG_DIR"
+fi
 
 # Banner
 echo -e "${BOLD}${CYAN}"
@@ -191,12 +206,15 @@ fi
 # Função para processar uma pasta
 process_dir() {
     local dir="$1"
-    local basename_dir
+    local job="$2"
+    local basename_dir stamp
     basename_dir="$(basename "$dir")"
-    local log_file="$LOG_DIR/$(date +%Y%m%d_%H%M%S)_${basename_dir}.log"
+    printf -v stamp '%(%Y%m%d_%H%M%S)T' -1
+    # O número do job separa pastas de mesmo nome iniciadas no mesmo segundo
+    local log_file="$LOG_DIR/${stamp}_${job}_${basename_dir}.log"
 
     # Construir comando jellyfix
-    local cmd=(jellyfix --workdir "$dir" --non-interactive --yes)
+    local cmd=("$JELLYFIX" --workdir "$dir" --non-interactive --yes)
 
     # Adicionar flags
     if [ "$DRY_RUN" = true ]; then
@@ -213,12 +231,11 @@ process_dir() {
         cmd+=(--use-ffprobe)
     fi
 
-    cmd+=(--log "$log_file")
-
     # Executar
     echo -e "${BLUE}▶${NC}  Iniciando: ${BOLD}$basename_dir${NC}"
 
-    if "${cmd[@]}" > /dev/null 2>&1; then
+    # O log guarda tudo o que o jellyfix mostraria: prévia, avisos e erros
+    if "${cmd[@]}" >> "$log_file" 2>&1; then
         echo -e "${GREEN}✅${NC} Concluído: ${BOLD}$basename_dir${NC} → Log: $log_file"
         return 0
     else
@@ -230,7 +247,7 @@ process_dir() {
 
 # Exportar função e variáveis para subshells
 export -f process_dir
-export DRY_RUN VERBOSE USE_FFPROBE LOG_DIR
+export DRY_RUN VERBOSE USE_FFPROBE LOG_DIR JELLYFIX
 export RED GREEN YELLOW BLUE MAGENTA CYAN BOLD NC
 
 # Hora de início
@@ -239,36 +256,91 @@ START_TIME=$(date +%s)
 echo -e "${BOLD}🚀 Iniciando processamento...${NC}"
 echo ""
 
+FAIL_LABEL=""
+
 # Verificar se GNU Parallel está disponível
 if command -v parallel &> /dev/null; then
-    # Usar GNU Parallel
+    # Usar GNU Parallel; o status de saída é o número de jobs que falharam
     echo -e "${CYAN}ℹ${NC}  Usando GNU Parallel"
 
+    # Em segundo plano, para que o wait abaixo atenda Ctrl+C e SIGTERM. Pelo
+    # manual, no término anormal o GNU Parallel encerra os jobs via --termseq.
     printf '%s\0' "${VALID_DIRS[@]}" | \
-        parallel -0 -j "$MAX_JOBS" --line-buffer process_dir
+        parallel -0 -j "$MAX_JOBS" --line-buffer --termseq TERM,600000,KILL,25 process_dir '{}' '{#}' &
+    PARALLEL_PID=$!
+    # O GNU Parallel só termina depois que os jobs desfazem o que mudaram. O
+    # Ctrl+C do terminal já chega a ele; repassar outro pedido o faria parar
+    # os jobs duas vezes.
+    stop_parallel() {
+        trap '' INT TERM
+        if [[ $1 == TERM ]]; then
+            kill -TERM "$PARALLEL_PID" 2>/dev/null || true
+        fi
+        wait "$PARALLEL_PID" || true
+        echo -e "\n${RED}Operação cancelada${NC}" >&2
+        exit 130
+    }
+    trap 'stop_parallel INT' INT
+    trap 'stop_parallel TERM' TERM
 
-    PARALLEL_EXIT=$?
+    if wait "$PARALLEL_PID"; then
+        FAIL_COUNT=0
+    else
+        FAIL_COUNT=$?
+        # 101 significa mais de 100 falhas; acima disso, erro do próprio parallel
+        if (( FAIL_COUNT == 101 )); then
+            FAIL_LABEL="mais de 100"
+        elif (( FAIL_COUNT > 101 )); then
+            FAIL_LABEL="desconhecido (GNU Parallel falhou com código $FAIL_COUNT)"
+        fi
+    fi
 else
     # Fallback: usar jobs do bash
     echo -e "${CYAN}ℹ${NC}  GNU Parallel não encontrado, usando jobs do bash"
 
-    FAILED=0
-    TOTAL=${#VALID_DIRS[@]}
-    COMPLETED=0
+    FAIL_COUNT=0
+    RUNNING=0
 
-    for dir in "${VALID_DIRS[@]}"; do
-        # Aguardar se já tem MAX_JOBS rodando
-        while [ $(jobs -r | wc -l) -ge $MAX_JOBS ]; do
-            sleep 0.5
+    # Jobs em segundo plano ignoram SIGINT: sem isto, Ctrl+C encerraria só o
+    # script e cada jellyfix seguiria renomeando. jobs -p lista só filhos
+    # ainda não colhidos, cujo PID não pode ter sido reutilizado. Cada
+    # jellyfix desfaz o que mudou antes de sair, e o prompt só volta depois;
+    # o tail herda o INT ignorado, então outro Ctrl+C não encurta a espera.
+    # Parados, os jobs não iniciam um jellyfix entre o pgrep e o kill.
+    stop_jobs() {
+        trap '' INT TERM
+        local pid pids workers=()
+        mapfile -t pids < <(jobs -p)
+        kill -STOP "${pids[@]}" 2>/dev/null || true
+        for pid in "${pids[@]}"; do
+            mapfile -t -O "${#workers[@]}" workers < <(pgrep -P "$pid")
         done
+        kill -TERM "${workers[@]}" "${pids[@]}" 2>/dev/null || true
+        kill -CONT "${pids[@]}" 2>/dev/null || true
+        for pid in "${workers[@]}"; do
+            tail --pid="$pid" -f /dev/null
+        done
+        echo -e "\n${RED}Operação cancelada${NC}" >&2
+        exit 130
+    }
+    trap stop_jobs INT TERM
 
-        # Processar em background
-        process_dir "$dir" &
+    for i in "${!VALID_DIRS[@]}"; do
+        # Aguardar uma vaga se já tem MAX_JOBS rodando
+        if (( RUNNING >= MAX_JOBS )); then
+            wait -n || FAIL_COUNT=$((FAIL_COUNT + 1))
+            RUNNING=$((RUNNING - 1))
+        fi
+
+        process_dir "${VALID_DIRS[i]}" "$((i + 1))" &
+        RUNNING=$((RUNNING + 1))
     done
 
     # Aguardar todos terminarem
-    wait
-    PARALLEL_EXIT=$?
+    while (( RUNNING > 0 )); do
+        wait -n || FAIL_COUNT=$((FAIL_COUNT + 1))
+        RUNNING=$((RUNNING - 1))
+    done
 fi
 
 # Hora de fim
@@ -282,26 +354,13 @@ echo -e "${BOLD}📊 Resumo${NC}"
 echo -e "${BOLD}${CYAN}════════════════════════════════════════════════════════════${NC}"
 echo ""
 
-# Contar sucessos e falhas nos logs
-SUCCESS_COUNT=0
-FAIL_COUNT=0
-
-shopt -s nullglob  # Evita problemas se não houver logs
-for log in "$LOG_DIR"/*.log; do
-    if [ -f "$log" ] && grep -q "operações planejadas" "$log" 2>/dev/null; then
-        ((SUCCESS_COUNT++)) || true
-    elif [ -f "$log" ]; then
-        ((FAIL_COUNT++)) || true
-    fi
-done
-shopt -u nullglob
-
 echo -e "  Pastas processadas: ${CYAN}${#VALID_DIRS[@]}${NC}"
+echo -e "  Pastas com erro: ${CYAN}${FAIL_LABEL:-$FAIL_COUNT}${NC}"
 echo -e "  Tempo total: ${CYAN}${DURATION}s${NC}"
 echo -e "  Logs salvos em: ${CYAN}$LOG_DIR${NC}"
 echo ""
 
-if [ $PARALLEL_EXIT -eq 0 ]; then
+if [ "$FAIL_COUNT" -eq 0 ]; then
     echo -e "${GREEN}${BOLD}🎉 Processamento concluído com sucesso!${NC}"
 else
     echo -e "${YELLOW}${BOLD}⚠️  Processamento concluído com alguns erros${NC}"
@@ -314,4 +373,6 @@ echo -e "   ${CYAN}ls -lh $LOG_DIR/${NC}"
 echo -e "   ${CYAN}tail -f $LOG_DIR/*.log${NC}"
 echo ""
 
-exit $PARALLEL_EXIT
+if [ "$FAIL_COUNT" -ne 0 ]; then
+    exit 1
+fi

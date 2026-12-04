@@ -25,10 +25,7 @@ RELEASES = {
     4: "Wynonna.Earp.S03E04.No.Cure.For.Crazy.1080p.BluRay.BRip.DDP5.1.x264-ViSUM",
     5: "Wynonna.Earp.S03E05.Jolene.720p.AMZN.WEB-DL.DD+5.1.H.264-ViSUM",
 }
-PT_BODY = (
-    "1\n00:00:01,000 --> 00:00:02,000\n"
-    "que não para com uma mais muito está você ele ela\n\n"
-) * 30
+PT_BODY = ("1\n00:00:01,000 --> 00:00:02,000\nque não para com uma mais muito está você ele ela\n\n") * 30
 EN_BODY = "1\n00:00:01,000 --> 00:00:02,000\nHello there my friend\n\n" * 30
 
 
@@ -52,9 +49,7 @@ def _plan(work_dir: Path):
     fetcher.get_tvshow_by_id.return_value = Metadata(
         title=TITLE, year=2016, media_type="tvshow", tmdb_id=65988, original_title="Wynonna Earp"
     )
-    fetcher.get_movie_by_id.return_value = Metadata(
-        title="Filme", year=2020, media_type="movie", tmdb_id=1
-    )
+    fetcher.get_movie_by_id.return_value = Metadata(title="Filme", year=2020, media_type="movie", tmdb_id=1)
     renamer = Renamer(metadata_fetcher=fetcher)
     return renamer, renamer.plan_operations(work_dir)
 

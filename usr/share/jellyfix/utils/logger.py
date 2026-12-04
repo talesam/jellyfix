@@ -5,19 +5,20 @@ from rich.console import Console
 from rich.theme import Theme
 from rich.markup import escape
 from pathlib import Path
-from datetime import datetime
-from typing import Optional
+from datetime import UTC, datetime
 
 # Tema customizado
-custom_theme = Theme({
-    "info": "cyan",
-    "success": "bold green",
-    "warning": "bold yellow",
-    "error": "bold red",
-    "action": "bold magenta",
-    "debug": "dim",
-    "title": "bold blue",
-})
+custom_theme = Theme(
+    {
+        "info": "cyan",
+        "success": "bold green",
+        "warning": "bold yellow",
+        "error": "bold red",
+        "action": "bold magenta",
+        "debug": "dim",
+        "title": "bold blue",
+    }
+)
 
 # Console global
 console = Console(theme=custom_theme)
@@ -26,7 +27,7 @@ console = Console(theme=custom_theme)
 class Logger:
     """Logger com suporte a cores e arquivo"""
 
-    def __init__(self, log_file: Optional[Path] = None, verbose: bool = False, quiet: bool = False):
+    def __init__(self, log_file: Path | None = None, verbose: bool = False, quiet: bool = False):
         self.log_file = log_file
         self.verbose = verbose
         self.quiet = quiet
@@ -36,7 +37,7 @@ class Logger:
     def _write_to_file(self, message: str, level: str):
         """Escreve mensagem no arquivo de log"""
         if self.log_file:
-            timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            timestamp = datetime.now(UTC).astimezone().strftime("%Y-%m-%d %H:%M:%S")
             with self._lock:
                 with open(self.log_file, "a", encoding="utf-8") as f:
                     f.write(f"[{timestamp}] [{level}] {message}\n")
@@ -86,7 +87,7 @@ class Logger:
 
 
 # Logger global
-_logger: Optional[Logger] = None
+_logger: Logger | None = None
 
 
 def get_logger() -> Logger:

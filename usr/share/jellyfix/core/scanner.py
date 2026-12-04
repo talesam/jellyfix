@@ -1,13 +1,19 @@
 """Scanner de arquivos e análise de bibliotecas"""
 
 from pathlib import Path
-from typing import List
 from dataclasses import dataclass, field
 from ..utils.helpers import (
-    detect_subtitle_language, is_video_file, is_subtitle_file, is_image_file,
-    is_extras_path, is_jellyfin_image, parse_subtitle_name
+    detect_subtitle_language,
+    is_video_file,
+    is_subtitle_file,
+    is_image_file,
+    in_hidden_folder,
+    is_extras_path,
+    is_jellyfin_image,
+    parse_subtitle_name,
 )
 from ..utils.config import get_config
+from ..utils.i18n import _
 from ..utils.logger import get_logger
 from .detector import detect_media_type
 
@@ -17,26 +23,26 @@ class ScanResult:
     """Resultado do scan de uma biblioteca"""
 
     # Arquivos encontrados
-    video_files: List[Path] = field(default_factory=list)
-    subtitle_files: List[Path] = field(default_factory=list)
-    image_files: List[Path] = field(default_factory=list)
-    other_files: List[Path] = field(default_factory=list)
+    video_files: list[Path] = field(default_factory=list)
+    subtitle_files: list[Path] = field(default_factory=list)
+    image_files: list[Path] = field(default_factory=list)
+    other_files: list[Path] = field(default_factory=list)
 
     # Legendas por categoria
-    variant_subtitles: List[Path] = field(default_factory=list)  # .lang2.srt, .lang3.srt, etc.
-    no_lang_subtitles: List[Path] = field(default_factory=list)  # .srt sem código
-    foreign_subtitles: List[Path] = field(default_factory=list)  # Idiomas estrangeiros
-    kept_subtitles: List[Path] = field(default_factory=list)  # Idiomas mantidos (.por, .eng, etc.)
+    variant_subtitles: list[Path] = field(default_factory=list)  # .lang2.srt, .lang3.srt, etc.
+    no_lang_subtitles: list[Path] = field(default_factory=list)  # .srt sem código
+    foreign_subtitles: list[Path] = field(default_factory=list)  # Idiomas estrangeiros
+    kept_subtitles: list[Path] = field(default_factory=list)  # Idiomas mantidos (.por, .eng, etc.)
 
     # Arquivos indesejados
-    unwanted_images: List[Path] = field(default_factory=list)
-    nfo_files: List[Path] = field(default_factory=list)
-    non_media_files: List[Path] = field(default_factory=list)  # Arquivos que não são .srt ou .mp4
+    unwanted_images: list[Path] = field(default_factory=list)
+    nfo_files: list[Path] = field(default_factory=list)
+    non_media_files: list[Path] = field(default_factory=list)  # Arquivos que não são .srt ou .mp4
 
     # Extras do Jellyfin (trailers, bastidores, samples...). Coletados só para
     # exibição/estatística: NUNCA entram em video_files, para não serem
     # renomeados como se fossem filmes.
-    extras_files: List[Path] = field(default_factory=list)
+    extras_files: list[Path] = field(default_factory=list)
 
     # Estatísticas
     total_movies: int = 0
@@ -45,12 +51,7 @@ class ScanResult:
     @property
     def total_files(self) -> int:
         """Total calculado dinamicamente após arquivos serem adicionados"""
-        return (
-            len(self.video_files) +
-            len(self.subtitle_files) +
-            len(self.image_files) +
-            len(self.other_files)
-        )
+        return len(self.video_files) + len(self.subtitle_files) + len(self.image_files) + len(self.other_files)
 
 
 class LibraryScanner:
@@ -77,8 +78,12 @@ class LibraryScanner:
 
         # Escaneia recursivamente (lazy — não materializa toda a árvore em memória)
         for file_path in self._iter_files(directory):
+            # Trash and NAS thumbnail folders are not part of the library.
+            if in_hidden_folder(file_path, directory):
+                continue
+
             # Hidden files (starting with '.') are only collected for removal
-            if file_path.name.startswith('.'):
+            if file_path.name.startswith("."):
                 if self.config.remove_non_media:
                     result.other_files.append(file_path)
                     result.non_media_files.append(file_path)
@@ -86,7 +91,7 @@ class LibraryScanner:
 
             # Extras do Jellyfin ficam de fora de QUALQUER operação: não são
             # filmes, não são lixo e não podem sair da pasta da mídia.
-            if is_extras_path(file_path):
+            if is_extras_path(file_path, directory):
                 result.extras_files.append(file_path)
                 continue
 
@@ -120,7 +125,7 @@ class LibraryScanner:
                 if self.config.remove_non_media:
                     result.non_media_files.append(file_path)
 
-            elif file_path.suffix.lower() == '.nfo':
+            elif file_path.suffix.lower() == ".nfo":
                 result.nfo_files.append(file_path)
                 # Marca NFO como non-media se configurado
                 if self.config.remove_non_media:
@@ -141,9 +146,9 @@ class LibraryScanner:
         o scan inteiro com OSError.
         """
         try:
-            entries = directory.rglob('*')
+            entries = directory.rglob("*")
         except OSError as e:
-            self.logger.warning(f"Não foi possível ler {directory}: {e}")
+            self.logger.warning(_("Could not read %(path)s: %(error)s") % {"path": directory, "error": e})
             return
 
         while True:
@@ -166,15 +171,15 @@ class LibraryScanner:
     def _categorize_subtitle(self, file_path: Path, result: ScanResult):
         """Categoriza um arquivo de legenda"""
         info = parse_subtitle_name(file_path.stem)
-        lang_code = info['language']
+        lang_code = info["language"]
 
         # .forced nunca é removida nem reclassificada (regra do projeto)
-        if info['forced']:
+        if info["forced"]:
             result.kept_subtitles.append(file_path)
             return
 
         # Variações (.por2.srt, .eng3.ass) de QUALQUER idioma e extensão
-        if info['variant'] is not None:
+        if info["variant"] is not None:
             result.variant_subtitles.append(file_path)
             return
 

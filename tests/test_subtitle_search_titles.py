@@ -95,7 +95,7 @@ def episode(tmp_path):
 
 def _install(monkeypatch, manager, catalog):
     queries, saved = [], []
-    monkeypatch.setattr(subtitle_manager, "AsyncProviderPool", FakePool(catalog, queries))
+    monkeypatch.setattr("subliminal.AsyncProviderPool", FakePool(catalog, queries))
 
     def fake_save(video, video_path, subs):
         saved.extend(subs)
@@ -138,32 +138,46 @@ def test_resolve_survives_tmdb_failure(manager, episode):
 def test_batch_level2_queries_original_title(monkeypatch, manager, episode):
     """O caminho da CLI: metadata_map com ``titles`` do resolvedor."""
     monkeypatch.setattr(subtitle_manager, "scan_video", lambda path: path.name)
-    monkeypatch.setattr(subtitle_manager, "download_best_subtitles", lambda *a, **k: {})
     queries, _ = _install(monkeypatch, manager, {ORIGINAL: [FakeSub("por"), FakeSub("eng")]})
     titles = manager.resolve_search_titles(episode, TRANSLATED, is_episode=True)
 
     result = manager.download_subtitles_batch(
         [episode],
-        metadata_map={episode: {
-            "title": TRANSLATED, "titles": titles, "year": 2016,
-            "is_episode": True, "season": 3, "episode": 1,
-        }},
+        metadata_map={
+            episode: {
+                "title": TRANSLATED,
+                "titles": titles,
+                "year": 2016,
+                "is_episode": True,
+                "season": 3,
+                "episode": 1,
+            }
+        },
     )
 
-    assert queries == [ORIGINAL]
+    # The hash query names no series; the title query names the original one.
+    assert queries == [None, ORIGINAL]
     assert set(result[episode]) == {"por", "eng"}
 
 
 def test_translated_title_is_fallback_only_for_missing_languages(monkeypatch, manager, episode):
     monkeypatch.setattr(manager, "_search_by_hash", lambda *a, **k: {})
-    queries, _ = _install(monkeypatch, manager, {
-        ORIGINAL: [FakeSub("eng")],
-        TRANSLATED: [FakeSub("por")],
-    })
+    queries, _ = _install(
+        monkeypatch,
+        manager,
+        {
+            ORIGINAL: [FakeSub("eng")],
+            TRANSLATED: [FakeSub("por")],
+        },
+    )
 
     result = manager.download_subtitles(
-        episode, languages=["por", "eng"], search_titles=[ORIGINAL, TRANSLATED],
-        is_episode=True, season=3, episode=1,
+        episode,
+        languages=["por", "eng"],
+        search_titles=[ORIGINAL, TRANSLATED],
+        is_episode=True,
+        season=3,
+        episode=1,
     )
 
     assert set(result) == {"por", "eng"}
@@ -175,7 +189,12 @@ def test_legacy_tmdb_title_argument_still_works(monkeypatch, manager, episode):
     queries, _ = _install(monkeypatch, manager, {ORIGINAL: [FakeSub("por")]})
 
     result = manager.download_subtitles(
-        episode, languages=["por"], tmdb_title=ORIGINAL, is_episode=True, season=3, episode=1,
+        episode,
+        languages=["por"],
+        tmdb_title=ORIGINAL,
+        is_episode=True,
+        season=3,
+        episode=1,
     )
 
     assert set(result) == {"por"}
@@ -188,7 +207,13 @@ def test_other_episode_subtitle_is_rejected(monkeypatch, manager, episode):
     _, saved = _install(monkeypatch, manager, {ORIGINAL: [wrong, right]})
 
     result = manager._search_by_title(
-        episode, ORIGINAL, 2016, {Language("por")}, is_episode=True, season=3, episode=1,
+        episode,
+        ORIGINAL,
+        2016,
+        {Language("por")},
+        is_episode=True,
+        season=3,
+        episode=1,
     )
 
     assert set(result) == {"por"}
@@ -201,7 +226,13 @@ def test_best_scored_subtitle_is_downloaded_first(monkeypatch, manager, episode)
     _, saved = _install(monkeypatch, manager, {ORIGINAL: [low, high]})
 
     manager._search_by_title(
-        episode, ORIGINAL, 2016, {Language("por")}, is_episode=True, season=3, episode=1,
+        episode,
+        ORIGINAL,
+        2016,
+        {Language("por")},
+        is_episode=True,
+        season=3,
+        episode=1,
     )
 
     assert saved == [high]
@@ -213,7 +244,13 @@ def test_failed_download_tries_next_candidate(monkeypatch, manager, episode):
     _, saved = _install(monkeypatch, manager, {ORIGINAL: [broken, fallback]})
 
     result = manager._search_by_title(
-        episode, ORIGINAL, 2016, {Language("por")}, is_episode=True, season=3, episode=1,
+        episode,
+        ORIGINAL,
+        2016,
+        {Language("por")},
+        is_episode=True,
+        season=3,
+        episode=1,
     )
 
     assert set(result) == {"por"}
@@ -226,7 +263,13 @@ def test_episode_air_year_does_not_reject_newer_seasons(monkeypatch, manager, ep
     _install(monkeypatch, manager, {ORIGINAL: [sub]})
 
     result = manager._search_by_title(
-        episode, ORIGINAL, 2016, {Language("por")}, is_episode=True, season=4, episode=1,
+        episode,
+        ORIGINAL,
+        2016,
+        {Language("por")},
+        is_episode=True,
+        season=4,
+        episode=1,
     )
 
     assert set(result) == {"por"}
@@ -240,7 +283,7 @@ def test_movie_year_mismatch_still_rejected(monkeypatch, manager, tmp_path):
     sub.movie_name = "Movie"
     queries, _ = _install(monkeypatch, manager, {})
     monkeypatch.setattr(
-        subtitle_manager, "AsyncProviderPool",
+        "subliminal.AsyncProviderPool",
         FakePool({None: [sub]}, queries),  # Movie não tem .series → None
     )
 

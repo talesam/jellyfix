@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 
 """
 Jellyfix - Nautilus Extension
@@ -17,7 +16,8 @@ from urllib.parse import unquote
 # Import 'gi' and explicitly require GTK and Nautilus versions.
 # This is mandatory in modern PyGObject to prevent warnings and ensure API compatibility.
 import gi
-gi.require_version('Gtk', '4.0')
+
+gi.require_version("Gtk", "4.0")
 
 from gi.repository import GObject, Nautilus
 
@@ -27,19 +27,13 @@ from gi.repository import GObject, Nautilus
 FOLDER_SCAN_MAX_ENTRIES = 5000
 FOLDER_SCAN_MAX_SECONDS = 0.15
 
-VIDEO_EXTENSIONS = {
-    '.mkv', '.mp4', '.avi', '.mov', '.wmv', '.flv', '.webm',
-    '.m4v', '.mpg', '.mpeg', '.3gp', '.ogv'
-}
-SUBTITLE_EXTENSIONS = {'.srt', '.vtt', '.ass', '.sub', '.ssa'}
+VIDEO_EXTENSIONS = {".mkv", ".mp4", ".avi", ".mov", ".wmv", ".flv", ".webm", ".m4v", ".mpg", ".mpeg", ".3gp", ".ogv"}
+SUBTITLE_EXTENSIONS = {".srt", ".vtt", ".ass", ".sub", ".ssa"}
 
 # --- Internationalization (i18n) Setup ---
 APP_NAME = "jellyfix"
 
-try:
-    gettext.bindtextdomain(APP_NAME, "/usr/share/locale")
-except Exception as e:
-    print(f"Jellyfix Extension: Could not set up localization: {e}")
+gettext.bindtextdomain(APP_NAME, "/usr/share/locale")
 
 
 def _(message):
@@ -55,13 +49,15 @@ class JellyfixExtension(GObject.GObject, Nautilus.MenuProvider):
     def __init__(self):
         """Initializes the extension."""
         super().__init__()
-        self.app_executable = 'jellyfix-gui'
+        self.app_executable = "jellyfix-gui"
 
         self.supported_subtitle_mimetypes = {
-            'application/x-subrip', 'text/vtt', 'application/x-ass',
-            'text/x-ssa', 'text/plain'  # text/plain for .sub files
+            "application/x-subrip",
+            "text/vtt",
+            "application/x-ass",
+            "text/x-ssa",
+            "text/plain",  # text/plain for .sub files
         }
-
 
     def get_file_items(self, *args):
         """
@@ -91,23 +87,23 @@ class JellyfixExtension(GObject.GObject, Nautilus.MenuProvider):
         folder_counts = self._count_media_in_folders(folders) if folders else (0, 0)
 
         if folder_counts is not None and (
-                len(video_files) + folder_counts[0] or len(subtitle_files) + folder_counts[1]):
-            label = self._build_label(len(video_files) + folder_counts[0],
-                                      len(subtitle_files) + folder_counts[1])
+            len(video_files) + folder_counts[0] or len(subtitle_files) + folder_counts[1]
+        ):
+            label = self._build_label(len(video_files) + folder_counts[0], len(subtitle_files) + folder_counts[1])
         elif folders and not video_files and not subtitle_files:
             if len(folders) == 1:
-                label = _('Organize Folder with Jellyfix')
+                label = _("Organize Folder with Jellyfix")
             else:
-                label = _('Organize {0} Folders with Jellyfix').format(len(folders))
+                label = _("Organize {0} Folders with Jellyfix").format(len(folders))
         else:
-            label = _('Organize Media with Jellyfix')
+            label = _("Organize Media with Jellyfix")
 
-        name = 'Jellyfix::Organize'
+        name = "Jellyfix::Organize"
 
         # Pass all selected items (files and folders)
         all_items = folders + video_files + subtitle_files
         menu_item = Nautilus.MenuItem(name=name, label=label)
-        menu_item.connect('activate', self._launch_application, all_items)
+        menu_item.connect("activate", self._launch_application, all_items)
         return [menu_item]
 
     def _count_media_in_folders(self, folders: list) -> tuple[int, int] | None:
@@ -139,7 +135,7 @@ class JellyfixExtension(GObject.GObject, Nautilus.MenuProvider):
                         if scanned > FOLDER_SCAN_MAX_ENTRIES or time.monotonic() > deadline:
                             return None
                         if entry.is_dir(follow_symlinks=False):
-                            if not entry.name.startswith('.'):
+                            if not entry.name.startswith("."):
                                 pending.append(entry.path)
                             continue
                         ext = os.path.splitext(entry.name)[1].lower()
@@ -159,25 +155,25 @@ class JellyfixExtension(GObject.GObject, Nautilus.MenuProvider):
         if num_videos > 0 and num_subtitles > 0:
             # Both videos and subtitles
             if num_videos == 1 and num_subtitles == 1:
-                return _('Organize 1 Video and 1 Subtitle')
+                return _("Organize 1 Video and 1 Subtitle")
             elif num_videos == 1:
-                return _('Organize 1 Video and {0} Subtitles').format(num_subtitles)
+                return _("Organize 1 Video and {0} Subtitles").format(num_subtitles)
             elif num_subtitles == 1:
-                return _('Organize {0} Videos and 1 Subtitle').format(num_videos)
+                return _("Organize {0} Videos and 1 Subtitle").format(num_videos)
             else:
-                return _('Organize {0} Videos and {1} Subtitles').format(num_videos, num_subtitles)
+                return _("Organize {0} Videos and {1} Subtitles").format(num_videos, num_subtitles)
         elif num_videos > 0:
             # Only videos
             if num_videos == 1:
-                return _('Organize Video')
+                return _("Organize Video")
             else:
-                return _('Organize {0} Videos').format(num_videos)
+                return _("Organize {0} Videos").format(num_videos)
         else:
             # Only subtitles
             if num_subtitles == 1:
-                return _('Organize Subtitle')
+                return _("Organize Subtitle")
             else:
-                return _('Organize {0} Subtitles').format(num_subtitles)
+                return _("Organize {0} Subtitles").format(num_subtitles)
 
     def _is_video_file(self, file_info: Nautilus.FileInfo) -> bool:
         """
@@ -190,7 +186,7 @@ class JellyfixExtension(GObject.GObject, Nautilus.MenuProvider):
         if not file_info or file_info.is_directory():
             return False
 
-        if (file_info.get_mime_type() or '').startswith('video/'):
+        if (file_info.get_mime_type() or "").startswith("video/"):
             return True
         return self._has_extension(file_info, VIDEO_EXTENSIONS)
 
@@ -204,7 +200,7 @@ class JellyfixExtension(GObject.GObject, Nautilus.MenuProvider):
         # Check mimetype first
         if file_info.get_mime_type() in self.supported_subtitle_mimetypes:
             # For text/plain, verify by extension
-            if file_info.get_mime_type() == 'text/plain':
+            if file_info.get_mime_type() == "text/plain":
                 return self._has_extension(file_info, SUBTITLE_EXTENSIONS)
             return True
 
@@ -218,7 +214,7 @@ class JellyfixExtension(GObject.GObject, Nautilus.MenuProvider):
         uri = file_info.get_uri()
         if not uri:
             return False
-        path = Path(unquote(uri.replace('file://', '')))
+        path = Path(unquote(uri.replace("file://", "")))
         return path.suffix.lower() in extensions
 
     def _get_file_path(self, file_info: Nautilus.FileInfo) -> str | None:
@@ -226,7 +222,7 @@ class JellyfixExtension(GObject.GObject, Nautilus.MenuProvider):
         Gets the local file path from a Nautilus.FileInfo object by parsing its URI.
         """
         uri = file_info.get_uri()
-        if not uri.startswith('file://'):
+        if not uri.startswith("file://"):
             return None
         # Decode URL-encoded characters (e.g., %20 -> space) and remove the prefix.
         return unquote(uri[7:])
@@ -243,44 +239,56 @@ class JellyfixExtension(GObject.GObject, Nautilus.MenuProvider):
 
         if not file_paths:
             self._show_error_notification(
-                _("No valid local files selected"),
-                _("Could not get the path for the selected files.")
+                _("No valid local files selected"), _("Could not get the path for the selected files.")
             )
             return
 
-        try:
-            cmd = [self.app_executable] + file_paths
-            print(f"Jellyfix Extension: Launching command: {cmd}")
+        cmd = [self.app_executable] + file_paths
 
-            log_path = "/tmp/jellyfix-gui-debug.log"
-            with open(log_path, "w") as log_file:
-                subprocess.Popen(cmd, stdout=log_file, stderr=log_file, start_new_session=True)
-                
+        # A private per-user log: a fixed /tmp name could be taken first by
+        # another account, and it would show everyone the selected paths.
+        state_home = os.environ.get("XDG_STATE_HOME", "")
+        if not os.path.isabs(state_home):
+            state_home = os.path.join(os.path.expanduser("~"), ".local", "state")
+        log_dir = Path(state_home) / "jellyfix"
+        try:
+            log_dir.mkdir(parents=True, exist_ok=True)
+            log_fd = os.open(log_dir / "nautilus.log", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            log_file = os.fdopen(log_fd, "wb")
+            # Flushed before the launch, which writes after it through the same file offset.
+            log_file.write(f"Launching command: {cmd}\n".encode())
+            log_file.flush()
+        except OSError as e:
+            # The log only helps debugging; it must not keep Jellyfix from starting.
+            print(f"Jellyfix Extension: Could not open the launch log, output discarded: {e}")
+            log_file = None
+        output = log_file if log_file is not None else subprocess.DEVNULL
+
+        try:
+            subprocess.Popen(cmd, stdout=output, stderr=output, start_new_session=True)
         except FileNotFoundError:
             print(f"Jellyfix Extension: Executable not found: {self.app_executable}")
             self._show_error_notification(
                 _("Application Not Found"),
-                _("Could not find '{0}'. Is Jellyfix installed?").format(self.app_executable)
+                _("Could not find '{0}'. Is Jellyfix installed?").format(self.app_executable),
             )
-        except Exception as e:
+        except OSError as e:
             print(f"Jellyfix Extension: Error launching '{self.app_executable}': {e}")
             self._show_error_notification(
-                _("Application Launch Error"),
-                _("Failed to start Jellyfix: {0}").format(str(e))
+                _("Application Launch Error"), _("Failed to start Jellyfix: {0}").format(str(e))
             )
+        finally:
+            if log_file is not None:
+                log_file.close()
 
     def _show_error_notification(self, title: str, message: str):
         """
         Displays a desktop error notification using 'notify-send'.
         """
         try:
-            subprocess.run([
-                'notify-send',
-                '--icon=dialog-error',
-                f'--app-name={APP_NAME}',
-                title,
-                message
-            ], check=False, timeout=5)
+            subprocess.run(
+                ["notify-send", "--icon=dialog-error", f"--app-name={APP_NAME}", title, message], check=False, timeout=5
+            )
         except (FileNotFoundError, subprocess.TimeoutExpired):
             # Fallback if 'notify-send' is not installed.
             print(f"ERROR: [{title}] {message}")

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # utils/http.py - Shared HTTP sessions with keep-alive and default timeout
 #
@@ -20,12 +19,11 @@ Two reasons this exists instead of calling ``requests.get`` directly:
 """
 
 import threading
-from typing import Dict, Optional
 
 import requests
 
 # Sessions are created lazily and shared per (host-group, timeout) pair.
-_sessions: Dict[tuple, "TimeoutSession"] = {}
+_sessions: dict[tuple, "TimeoutSession"] = {}
 _lock = threading.Lock()
 
 DEFAULT_TIMEOUT = 15
@@ -43,7 +41,7 @@ class TimeoutSession(requests.Session):
         return super().request(*args, **kwargs)
 
 
-def get_session(name: str, timeout: Optional[int] = None) -> TimeoutSession:
+def get_session(name: str, timeout: int | None = None) -> TimeoutSession:
     """
     Return a shared session for a logical group of requests.
 

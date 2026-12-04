@@ -47,6 +47,17 @@ class TestScanVideoFiles:
         result = scanner.scan(tmp_path)
         assert len(result.video_files) == 1
 
+    def test_extras_named_ancestor_ignored(self, scanner, tmp_path):
+        library = tmp_path / "other" / "Movies"
+        (library / "trailers").mkdir(parents=True)
+        (library / "Matrix.1999.1080p.mkv").write_bytes(b"\x00" * 100)
+        (library / "trailers" / "Matrix.mkv").write_bytes(b"\x00" * 100)
+
+        result = scanner.scan(library)
+
+        assert result.video_files == [library / "Matrix.1999.1080p.mkv"]
+        assert result.extras_files == [library / "trailers" / "Matrix.mkv"]
+
     def test_empty_directory(self, scanner, tmp_path):
         result = scanner.scan(tmp_path)
         assert result.total_files == 0
@@ -163,6 +174,19 @@ class TestHiddenFiles:
         (tmp_path / ".unmanic").write_text("hidden")
         result = scanner.scan(tmp_path)
         assert len(result.non_media_files) == 1
+
+    @pytest.mark.parametrize("enabled", [False, True])
+    def test_non_media_follows_option(self, mock_config, tmp_path, enabled):
+        mock_config.remove_non_media = enabled
+        with patch("jellyfix.core.scanner.get_config", return_value=mock_config):
+            scanner = LibraryScanner()
+        names = {"cover.jpg", "movie.nfo", "readme.txt", ".unmanic"}
+        for name in names:
+            (tmp_path / name).write_bytes(b"\x00" * 100)
+
+        result = scanner.scan(tmp_path)
+
+        assert {p.name for p in result.non_media_files} == (names if enabled else set())
 
     def test_non_media_includes_nfo_when_enabled(self, mock_config, tmp_path):
         mock_config.remove_non_media = True
