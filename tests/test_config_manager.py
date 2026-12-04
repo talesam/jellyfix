@@ -289,6 +289,18 @@ class TestConfigPersistentSettings:
 
         assert config.kept_languages == ["por-pt", "por", "eng"]
 
+    def test_startup_reads_file_once(self, config_manager, monkeypatch):
+        config_manager.set("fetch_metadata", False)
+        reads = []
+        load = ConfigManager.load
+        monkeypatch.setattr(ConfigManager, "load", lambda manager: reads.append(1) or load(manager))
+
+        config = Config()
+        config.load_persistent_settings()
+
+        assert config.fetch_metadata is False
+        assert len(reads) == 1
+
     def test_opensubtitles_accounts_are_loaded(self, config_manager):
         config_manager.set_opensubtitles_credentials("first", "one")
         config_manager.set_opensubtitles_credentials("second", "two")

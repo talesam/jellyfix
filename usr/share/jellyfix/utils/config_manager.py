@@ -83,7 +83,7 @@ class ConfigManager:
         get_logger().warning(f"Config restored from {backup_file}")
         return config
 
-    def _load_or_empty(self) -> dict[str, Any]:
+    def load_or_empty(self) -> dict[str, Any]:
         """load() for readers: an unreadable file is reported and read as empty."""
         try:
             return self.load()
@@ -117,7 +117,7 @@ class ConfigManager:
         Returns:
             Valor da configuração ou default
         """
-        return self._load_or_empty().get(key, default)
+        return self.load_or_empty().get(key, default)
 
     def set(self, key: str, value: Any):
         """
@@ -169,9 +169,9 @@ class ConfigManager:
             return accounts[0]["username"], accounts[0]["password"]
         return "", ""
 
-    def get_opensubtitles_accounts(self) -> list:
-        """Return normalized accounts, migrating the legacy single login."""
-        return self._normalize_accounts(self._load_or_empty())
+    def get_opensubtitles_accounts(self, saved: dict[str, Any] | None = None) -> list:
+        """Return normalized accounts, migrating the legacy single login; ``saved`` spares a second read."""
+        return self._normalize_accounts(self.load_or_empty() if saved is None else saved)
 
     @staticmethod
     def _normalize_accounts(config: dict[str, Any]) -> list:
@@ -288,7 +288,7 @@ class ConfigManager:
 
     def get_keep_recent_libraries(self) -> bool:
         """Get whether to keep recent libraries across sessions (default: False)."""
-        config = self._load_or_empty()
+        config = self.load_or_empty()
         if "keep_recent_libraries" in config:
             return bool(config["keep_recent_libraries"])
         # Migration from legacy inverse key

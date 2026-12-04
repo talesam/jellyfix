@@ -156,15 +156,16 @@ class Config:
         from .config_manager import ConfigManager
 
         config_mgr = ConfigManager()
+        saved = config_mgr.load_or_empty()
         explicit = set(explicit_keys or ())
 
         if not self.tmdb_api_key:
             env_tmdb_key = os.getenv("TMDB_API_KEY", "")
-            self.tmdb_api_key = env_tmdb_key or config_mgr.get_tmdb_api_key() or ""
+            self.tmdb_api_key = env_tmdb_key or saved.get("tmdb_api_key") or ""
             self.tmdb_api_key_from_env = bool(env_tmdb_key)
 
         # Carrega configurações do arquivo persistente
-        saved_languages = config_mgr.get("kept_languages")
+        saved_languages = saved.get("kept_languages")
         if saved_languages and "kept_languages" not in explicit:
             from .helpers import normalize_language_code
 
@@ -191,7 +192,7 @@ class Config:
         ]:
             if key in explicit:
                 continue
-            saved_value = config_mgr.get(key)
+            saved_value = saved.get(key)
             if saved_value is not None:
                 setattr(self, key, saved_value)
 
@@ -205,23 +206,21 @@ class Config:
         ]:
             if key in explicit:
                 continue
-            saved_value = config_mgr.get(key)
+            saved_value = saved.get(key)
             if saved_value is not None:
                 setattr(self, key, saved_value)
 
         # Subtitle download settings (file > default)
         for key in ["subtitle_providers", "subtitle_extra_providers", "subtitle_max_pages", "subtitle_timeout"]:
-            saved_value = config_mgr.get(key)
+            saved_value = saved.get(key)
             if saved_value is not None:
                 setattr(self, key, saved_value)
 
         if not self.opensubtitles_apikey:
-            self.opensubtitles_apikey = (
-                os.getenv("OPENSUBTITLES_APIKEY") or config_mgr.get("opensubtitles_apikey") or ""
-            )
-        self.load_opensubtitles_accounts(config_mgr)
+            self.opensubtitles_apikey = os.getenv("OPENSUBTITLES_APIKEY") or saved.get("opensubtitles_apikey") or ""
+        self.load_opensubtitles_accounts(config_mgr, saved)
 
-    def load_opensubtitles_accounts(self, config_mgr=None):
+    def load_opensubtitles_accounts(self, config_mgr=None, saved=None):
         """Rebuild the account list from the environment and the saved file.
 
         The account from the environment goes first, replacing a saved one with
@@ -232,7 +231,7 @@ class Config:
             from .config_manager import ConfigManager
 
             config_mgr = ConfigManager()
-        accounts = config_mgr.get_opensubtitles_accounts()
+        accounts = config_mgr.get_opensubtitles_accounts(saved)
 
         env_username = os.getenv("OPENSUBTITLES_USERNAME", "").strip()
         env_password = os.getenv("OPENSUBTITLES_PASSWORD", "")
