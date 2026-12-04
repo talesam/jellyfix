@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License"></a>
-  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.8%2B-blue.svg" alt="Python"></a>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.11%2B-blue.svg" alt="Python"></a>
   <a href="https://gtk.org/"><img src="https://img.shields.io/badge/GTK-4-orange.svg" alt="GTK4"></a>
 </p>
 
@@ -71,11 +71,35 @@ jellyfix --workdir /media/movies
 jellyfix --workdir /media/movies --execute --yes
 ```
 
+### CLI Options
+
+| Option | Effect |
+|---|---|
+| `-w`, `--workdir DIR` | Library to organize (default: current directory) |
+| `--dry-run` | Preview changes without touching files (the default) |
+| `--execute` | Apply the planned operations |
+| `-y`, `--yes` | Skip the confirmation before applying |
+| `--non-interactive` | Run without menus or prompts, for scripts |
+| `--verbose` | Show detailed output |
+| `-q`, `--quiet` | Show errors only |
+| `--log FILE` | Save a detailed log to `FILE` |
+| `--min-pt-words N` | Portuguese words a subtitle needs to count as Portuguese (default: 5) |
+| `--no-rename-por2` | Keep `.por2.srt` variants under their own name |
+| `--no-add-lang` | Leave subtitles without a language code as they are |
+| `--no-remove-foreign` | Keep subtitles outside the kept languages |
+| `--remove-non-media` | Remove every file except videos and subtitles (images, NFO and hidden files included) |
+| `--no-metadata` | Skip TMDB lookups |
+| `--no-quality-tag` | Leave the quality tag (`1080p`) out of file names |
+| `--use-ffprobe` | Read the resolution with ffprobe instead of the file name (slower, more accurate) |
+| `-h`, `--help` / `-v`, `--version` | Show help or the version |
+
+Exit status: `0` success or nothing to do; `1` a failed operation, an invalid directory, an error or an interruption; `2` an invalid option.
+
 ## 📁 Before & After
 
 ### Movies
 
-```
+```text
 Before: /Movies/Matrix.1999.1080p.BluRay.mkv
 
 After:  /Movies/Matrix (1999) [tmdbid-603]/
@@ -89,7 +113,7 @@ in the same folder use suffixes such as ` - 2160p` and ` - 1080p` for
 
 ### TV Shows
 
-```
+```text
 Before: /Series/breaking.bad.s01e01.720p.mkv
 
 After:  /Series/Breaking Bad (2008) [tmdbid-1396]/
@@ -109,7 +133,7 @@ Get your free API key at [themoviedb.org](https://www.themoviedb.org/settings/ap
 
 ## 📋 Requirements
 
-- Python 3.8+
+- Python 3.11+
 - GTK4, libadwaita (GUI only)
 - python-rich, python-questionary, python-requests, python-langdetect
 
