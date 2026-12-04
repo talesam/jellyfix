@@ -848,3 +848,24 @@ def test_second_interrupt_finishes_revert(tmp_path, config, monkeypatch):
 
     assert [video.read_bytes() for video in videos] == [b"video", b"video"]
     assert not (tmp_path / "New").exists()
+
+
+@pytest.mark.parametrize("cross_device", [False, True], ids=["same-fs", "cross-fs"])
+def test_relative_symlink_still_resolves(tmp_path, config, monkeypatch, cross_device):
+    target = tmp_path / "store" / "Alien.1979.mkv"
+    target.parent.mkdir()
+    target.write_bytes(b"video")
+    source = tmp_path / "lib" / "Alien.1979.mkv"
+    source.parent.mkdir()
+    source.symlink_to(Path("..") / "store" / target.name)
+    destination = tmp_path / "lib" / "Alien (1979)" / "Alien (1979).mkv"
+    if cross_device:
+        monkeypatch.setattr(Path, "rename", _rename_across_devices)
+
+    stats = _execute_move(tmp_path, source, destination)
+
+    assert stats["moved"] == 1
+    assert destination.is_symlink()
+    assert not destination.readlink().is_absolute()
+    assert destination.read_bytes() == b"video"
+    assert not os.path.lexists(source)

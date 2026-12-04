@@ -59,8 +59,18 @@ def _move_file(source: Path, destination: Path) -> None:
     """Move a file, copying only across filesystems and never leaving two copies.
 
     A copy and its directory entry reach the disk before the source is
-    removed, so a power cut cannot lose both. A symbolic link moves as a link.
+    removed, so a power cut cannot lose both. A symbolic link moves as a link;
+    a relative one is pointed again from its new folder.
     """
+    if source.is_symlink() and source.parent != destination.parent and not source.readlink().is_absolute():
+        target = Path(os.path.realpath(source.parent)) / source.readlink()
+        destination.symlink_to(os.path.relpath(target, os.path.realpath(destination.parent)))
+        try:
+            source.unlink()
+        except BaseException:
+            destination.unlink(missing_ok=True)
+            raise
+        return
     try:
         source.rename(destination)
         return
