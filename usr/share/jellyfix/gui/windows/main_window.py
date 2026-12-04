@@ -976,16 +976,19 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
                 self.batch_progress = None
 
         progress_dialog.connect("closed", on_progress_closed)
-        cancel_button.connect("clicked", lambda _button: progress_dialog.close())
+        cancel_button.connect("clicked", lambda button: button.get_ancestor(Adw.Dialog).close())
         progress_dialog.present(self)
 
-        self.batch_progress = {
+        # Every callback of this batch gets its own progress, so a cancelled batch
+        # finishing late leaves the next batch's dialog alone.
+        progress = {
             "dialog": progress_dialog,
             "status": status_label,
             "bar": progress_bar,
             "file": file_label,
             "total": len(operations),
         }
+        self.batch_progress = progress
         # Written by the worker only; read on the main loop once the worker is done.
         tally = {
             "success": 0,
@@ -1009,7 +1012,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
                         return
                     if cancelled.is_set():
                         break
-                    GLib.idle_add(self._update_batch_status, i, op.source.name)
+                    GLib.idle_add(self._update_batch_status, progress, i, op.source.name)
 
                     tmdb_match = re.search(r'\[tmdbid-(\d+)\]', str(op.destination))
                     tmdb_id = int(tmdb_match.group(1)) if tmdb_match else None
@@ -1055,46 +1058,44 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
                     else:
                         tally["failed_ops"].append(op)
 
-                    GLib.idle_add(self._update_batch_progress, i + 1)
+                    GLib.idle_add(self._update_batch_progress, progress, i + 1)
 
                 if not self._destroyed:
-                    GLib.idle_add(self._on_batch_complete, operations, tally, cancelled.is_set())
+                    GLib.idle_add(self._on_batch_complete, progress, operations, tally, cancelled.is_set())
 
             except Exception as e:
                 self.logger.error(f"Batch download failed: {e}")
                 if not self._destroyed:
-                    GLib.idle_add(self._on_batch_error, str(e))
+                    GLib.idle_add(self._on_batch_error, progress, str(e))
 
         threading.Thread(target=batch_task, daemon=True).start()
 
-    def _close_batch_progress(self):
+    def _close_batch_progress(self, progress=None):
+        """Close the shown batch progress; given a batch's ``progress``, only while that batch is shown."""
         bp = self.batch_progress
+        if bp is None or (progress is not None and bp is not progress):
+            return
         self.batch_progress = None
-        if bp:
-            bp["dialog"].force_close()
+        bp["dialog"].force_close()
 
-    def _update_batch_status(self, index, filename):
+    def _update_batch_status(self, progress, index, filename):
         """Show the video being searched."""
-        bp = self.batch_progress
-        if bp:
-            bp["status"].set_text(
-                _("Searching subtitles ({}/{})").format(index + 1, bp["total"])
-            )
-            bp["file"].set_text(filename)
+        progress["status"].set_text(
+            _("Searching subtitles ({}/{})").format(index + 1, progress["total"])
+        )
+        progress["file"].set_text(filename)
         return GLib.SOURCE_REMOVE
 
-    def _update_batch_progress(self, completed):
+    def _update_batch_progress(self, progress, completed):
         """Advance the progress bar after a video was searched."""
-        bp = self.batch_progress
-        if bp:
-            fraction = completed / bp["total"]
-            bp["bar"].set_fraction(fraction)
-            bp["bar"].set_text(f"{int(fraction * 100)}%")
+        fraction = completed / progress["total"]
+        progress["bar"].set_fraction(fraction)
+        progress["bar"].set_text(f"{int(fraction * 100)}%")
         return GLib.SOURCE_REMOVE
 
-    def _on_batch_complete(self, operations, tally, cancelled):
+    def _on_batch_complete(self, progress, operations, tally, cancelled):
         """Summarize the batch and offer a manual search for what is missing."""
-        self._close_batch_progress()
+        self._close_batch_progress(progress)
 
         total = len(operations)
         success = tally["success"]
@@ -1163,9 +1164,9 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         dialog.present(self)
         return GLib.SOURCE_REMOVE
 
-    def _on_batch_error(self, error_msg):
+    def _on_batch_error(self, progress, error_msg):
         """Report a batch that stopped on an unexpected error."""
-        self._close_batch_progress()
+        self._close_batch_progress(progress)
         dialog = Adw.AlertDialog(
             heading=_("Batch Error"),
             body=_("An error occurred during batch download:\n{}").format(error_msg)

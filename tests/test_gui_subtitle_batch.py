@@ -15,14 +15,14 @@ VIDEO = RenameOperation(Path("/m/Alien.mkv"), Path("/m/Alien (1979)/Alien.mkv"),
 def _summary_response(window, tally, cancelled=False):
     """Run the batch summary and return the response its dialog would emit."""
     with patch("jellyfix.gui.windows.main_window.Adw.AlertDialog") as alert:
-        JellyfixMainWindow._on_batch_complete(window, [VIDEO], tally, cancelled)
+        JellyfixMainWindow._on_batch_complete(window, window.batch_progress, [VIDEO], tally, cancelled)
     (_signal, on_response), _ = alert.return_value.connect.call_args
     return on_response
 
 
 def _window():
     return SimpleNamespace(
-        _close_batch_progress=Mock(), _rescan=Mock(), _open_manual_subtitle_search=Mock()
+        batch_progress={}, _close_batch_progress=Mock(), _rescan=Mock(), _open_manual_subtitle_search=Mock()
     )
 
 
@@ -76,3 +76,22 @@ def test_manual_download_after_close_rescans():
     on_download(Path("/m/Alien.por.srt"))
 
     window._rescan.assert_called_once_with()
+
+
+def test_late_callbacks_of_a_cancelled_batch_leave_the_next_batch_alone():
+    cancelled_batch = {"dialog": Mock(), "status": Mock(), "file": Mock(), "bar": Mock(), "total": 2}
+    next_batch = {"dialog": Mock(), "status": Mock(), "file": Mock(), "bar": Mock(), "total": 3}
+    window = SimpleNamespace(batch_progress=next_batch, _rescan=Mock())
+    window._close_batch_progress = lambda progress=None: JellyfixMainWindow._close_batch_progress(window, progress)
+    tally = {"success": 1, "downloaded": 0, "partial_ops": [], "failed_ops": []}
+
+    JellyfixMainWindow._update_batch_status(window, cancelled_batch, 1, "Alien.mkv")
+    JellyfixMainWindow._update_batch_progress(window, cancelled_batch, 2)
+    with patch("jellyfix.gui.windows.main_window.Adw.AlertDialog"):
+        JellyfixMainWindow._on_batch_complete(window, cancelled_batch, [VIDEO], tally, True)
+        JellyfixMainWindow._on_batch_error(window, cancelled_batch, "late")
+
+    assert window.batch_progress is next_batch
+    for widget in next_batch.values():
+        if isinstance(widget, Mock):
+            assert not widget.method_calls
