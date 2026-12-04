@@ -4,6 +4,7 @@ import errno
 import os
 import signal
 import stat
+import threading
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -922,9 +923,17 @@ def test_second_interrupt_finishes_revert(tmp_path, config, monkeypatch):
         real_move(source, destination)
 
     monkeypatch.setattr(renamer_module, "_move_file", move)
+    # A second thread, as GTK starts, receives a signal the main thread blocks.
+    idle = threading.Event()
+    helper = threading.Thread(target=idle.wait)
+    helper.start()
 
-    with pytest.raises(KeyboardInterrupt):
-        renamer.execute_operations(dry_run=False)
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            renamer.execute_operations(dry_run=False)
+    finally:
+        idle.set()
+        helper.join()
 
     assert [video.read_bytes() for video in videos] == [b"video", b"video"]
     assert not (tmp_path / "New").exists()

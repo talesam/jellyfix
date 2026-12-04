@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import signal
+import threading
 
 from ..utils.helpers import (
     clean_filename, normalize_spaces, extract_year,
@@ -2124,7 +2125,18 @@ class Renamer:
         Returns:
             Quantidade de operações efetivamente revertidas.
         """
-        previous_mask = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGTERM})
+        stop_signals = (signal.SIGINT, signal.SIGTERM)
+        deferred: List[int] = []
+        previous_handlers = {}
+        # The mask holds a signal only for this thread: another thread (GTK starts
+        # several) still takes it and Python runs the handler here, so the main
+        # thread also records it and delivers it once the revert ends.
+        if threading.current_thread() is threading.main_thread():
+            for signum in stop_signals:
+                if signal.getsignal(signum) is not None:
+                    previous_handlers[signum] = signal.signal(
+                        signum, lambda received, _frame: deferred.append(received))
+        previous_mask = signal.pthread_sigmask(signal.SIG_BLOCK, stop_signals)
         try:
             reverted = 0
             for op in reversed(completed_ops):
@@ -2151,7 +2163,11 @@ class Renamer:
                     self.logger.debug(f"Kept created folder {folder}: {e}")
             return reverted
         finally:
+            for signum, handler in previous_handlers.items():
+                signal.signal(signum, handler)
             signal.pthread_sigmask(signal.SIG_SETMASK, previous_mask)
+            for signum in dict.fromkeys(deferred):
+                signal.raise_signal(signum)
 
     def _plan_mirabel_fixes(self, subtitle_files: List[Path]) -> List[Path]:
         """
