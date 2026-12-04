@@ -245,7 +245,7 @@ class Renamer:
         title = clean_filename(_RE_STACK_PART.sub("", normalize_spaces(media_info.title or file_path.stem)))
         return title, extract_year(file_path.stem)
 
-    def _settle_work_dir_role(self) -> Optional[RenameOperation]:
+    def _settle_work_dir_role(self, chosen: Path) -> Optional[RenameOperation]:
         """Organize inside the chosen folder, and rename it, when it holds one title.
 
         The planners put every title in a subfolder of work_dir. When every
@@ -255,6 +255,8 @@ class Renamer:
         work_dir itself and work_dir is renamed to the media folder: the
         returned operation, which execute_operations runs last. Otherwise each
         title keeps its subfolder ("Batman/" with two movies, "Others/Her.mkv").
+        ``chosen`` is the path the user opened: a symbolic link to work_dir
+        would dangle after the rename, so its folder keeps its name.
         """
         if not self.config.organize_folders or not self._planned_titles:
             return None
@@ -273,6 +275,7 @@ class Renamer:
         inside = self.work_dir / folder
         if (
             _title_key(self.work_dir.name) not in titles
+            or (self.work_dir.name != folder and chosen.is_symlink())
             or os.path.lexists(inside)
             or (self.work_dir.name != folder and os.path.lexists(self.work_dir.parent / folder))
             or not self._unplanned_videos_match(is_show, year, titles)
@@ -389,7 +392,7 @@ class Renamer:
         # Processa vídeos
         for file_path in video_files:
             self._plan_video_rename(file_path)
-        work_dir_rename = self._settle_work_dir_role()
+        work_dir_rename = self._settle_work_dir_role(directory)
 
         # Processa legendas que acompanham vídeos (move/renomeia junto)
         # Retorna lista de legendas já processadas
@@ -451,7 +454,7 @@ class Renamer:
             new_video_op = self._plan_tvshow_rename_with_metadata(video_path, media_info, metadata)
         else:
             return []  # Não é filme nem série, não faz nada
-        work_dir_rename = self._settle_work_dir_role()
+        work_dir_rename = self._settle_work_dir_role(Path(work_dir) if work_dir else video_path.parent)
 
         if not new_video_op:
             return []

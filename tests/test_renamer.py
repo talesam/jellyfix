@@ -427,6 +427,21 @@ def test_work_dir_role_from_titles(tmp_path, config, work_name, expected, select
     assert files == sorted(expected.values())
 
 
+def test_linked_work_dir_keeps_name(tmp_path, config):
+    real = tmp_path / "downloads" / "Avatar.2009"
+    real.mkdir(parents=True)
+    (real / "Avatar.2009.1080p.mkv").write_bytes(b"x")
+    chosen = tmp_path / "library" / "Avatar.2009"
+    chosen.parent.mkdir()
+    chosen.symlink_to(real)
+    renamer = Renamer()
+    renamer.plan_operations(chosen, scan_library(chosen))
+
+    assert renamer.execute_operations(dry_run=False)["failed"] == 0
+    assert chosen.is_dir()
+    assert (real / "Avatar (2009)" / "Avatar (2009) - 1080p.mkv").is_file()
+
+
 @pytest.mark.parametrize(
     ("folder", "planned", "renamed", "flattened"),
     [
@@ -447,7 +462,7 @@ def test_only_title_name_renames_work_dir(tmp_path, config, folder, planned, ren
     renamer.operations = [RenameOperation(video, root / planned, "move_rename", "test")]
     renamer._planned_titles = [(video, folder, False, 2009, ("Avatar",))]
 
-    work_dir_rename = renamer._settle_work_dir_role()
+    work_dir_rename = renamer._settle_work_dir_role(root)
 
     assert (work_dir_rename.destination if work_dir_rename else None) == (tmp_path / folder if renamed else None)
     assert renamer.operations[0].destination == root / (flattened or planned)
