@@ -3,6 +3,7 @@
 import sys
 from pathlib import Path
 
+import pytest
 from babelfish import Language
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "usr" / "share"))
@@ -238,3 +239,33 @@ def test_empty_download_rotates_to_next_opensubtitles_account(monkeypatch):
     assert manager._retry_with_next_opensubtitles_account(sub) is True
     assert attempted == ["available"]
     assert manager._get_provider_configs()['opensubtitlescom']['username'] == "available"
+
+
+def test_build_languages_reads_bibliographic_codes(monkeypatch):
+    monkeypatch.setattr("jellyfix.core.subtitle_manager.get_config", lambda: DummyConfig())
+    manager = SubtitleManager()
+
+    # ISO 639-2 pairs B/T: fre/fra, ger/deu, chi/zho, dut/nld; eng is both.
+    assert manager._build_languages(["fre", "ger", "chi", "dut", "eng"]) == {
+        Language("fra"), Language("deu"), Language("zho"), Language("nld"), Language("eng"),
+    }
+
+
+@pytest.mark.parametrize(
+    ("language", "code", "name"),
+    [
+        (Language("fra"), "fre", "Français"),
+        (Language("deu"), "ger", "Deutsch"),
+        (Language("zho"), "chi", "中文"),
+        (Language("eng"), "eng", "English"),
+        # Cantonese has an ISO 639-3 code only.
+        (Language("yue"), "yue", "YUE"),
+    ],
+)
+def test_subtitle_language_uses_bibliographic_code(monkeypatch, language, code, name):
+    monkeypatch.setattr("jellyfix.core.subtitle_manager.get_config", lambda: DummyConfig())
+    manager = SubtitleManager()
+    sub = DummySubtitle(language)
+
+    assert manager._subtitle_language_code(sub) == code
+    assert manager._get_language_display_info(sub)[0] == name

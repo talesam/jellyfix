@@ -32,7 +32,7 @@ try:
     from subliminal import list_subtitles, AsyncProviderPool  # noqa: F401
     from subliminal import compute_score
     from subliminal.video import Video, Movie  # noqa: F401
-    from babelfish import Language
+    from babelfish import Language, LanguageConvertError, LanguageReverseError
     HAS_SUBLIMINAL = True
 except ImportError:
     HAS_SUBLIMINAL = False
@@ -131,6 +131,27 @@ def _configure_subliminal_cache(username: str = "") -> None:
         _CACHE_CONFIGURED = True
     except Exception:
         pass
+
+
+def _babelfish_language(code: str) -> "Language":
+    """babelfish Language of an ISO 639-2 code.
+
+    Jellyfix writes the bibliographic codes (fre, ger), while Language()
+    reads only the terminological ones (fra, deu).
+    """
+    try:
+        return Language.fromalpha3b(code)
+    except LanguageReverseError:
+        return Language(code)
+
+
+def _language_code(language: "Language") -> str:
+    """Jellyfix's ISO 639-2/B code of a babelfish Language."""
+    try:
+        return language.alpha3b
+    except LanguageConvertError:
+        # Languages outside ISO 639-2 (Cantonese: yue) have only a 639-3 code.
+        return language.alpha3
 
 
 def _patch_opensubtitlescom_languages() -> None:
@@ -281,7 +302,7 @@ class SubtitleManager:
                 except Exception:
                     pass  # Some babelfish versions may not support country codes
             else:
-                langs.add(Language(lang))
+                langs.add(_babelfish_language(lang))
         return langs
 
     @staticmethod
@@ -347,7 +368,7 @@ class SubtitleManager:
 
     def _subtitle_language_code(self, sub: Any) -> str:
         """Return Jellyfix's internal language code, preserving pt-PT."""
-        lang_code = str(sub.language.alpha3)
+        lang_code = _language_code(sub.language)
         if lang_code == 'por' and self._get_portuguese_variant(sub) == 'por-pt':
             return 'por-pt'
         return lang_code
@@ -1445,7 +1466,7 @@ class SubtitleManager:
             Tuple of (language_name, country_code)
             e.g., ("Português (Brasil)", "BR") or ("English", "")
         """
-        lang_code = str(sub.language.alpha3)
+        lang_code = _language_code(sub.language)
         base_name = LANGUAGE_NAMES.get(lang_code, lang_code.upper())
         
         # Get release info for country detection
