@@ -247,19 +247,8 @@ def main():
     # Parse arguments
     args = parse_args()
 
-    # Determine dry_run mode:
-    # - --execute explicitly given → execute (dry_run=False)
-    # - --dry-run explicitly given → dry_run=True
-    # - Neither given + non-interactive → execute (dry_run=False)
-    # - Neither given + interactive → dry_run=True (interactive mode will ask)
-    if args.execute:
-        dry_run = False
-    elif args.dry_run:
-        dry_run = True
-    else:
-        # Neither flag given: non-interactive defaults to execute,
-        # interactive defaults to dry-run (will show preview and ask)
-        dry_run = not args.non_interactive
+    # Files change only with --execute, in every mode.
+    dry_run = not args.execute
 
     workdir_explicit = args.workdir is not None
 
