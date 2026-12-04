@@ -16,16 +16,12 @@ from jellyfix.utils.helpers import (
     extract_quality_tag,
     extract_season_episode,
     extract_year,
-    has_language_code,
     is_image_file,
-    is_portuguese_subtitle,
     is_subtitle_file,
     is_video_file,
     normalize_language_code,
     normalize_spaces,
     parse_destination_for_search,
-    parse_subtitle_filename,
-    get_base_name,
     format_season_folder,
     parse_subtitle_name,
     read_subtitle_text,
@@ -256,42 +252,6 @@ class TestNormalizeSpaces:
         assert "[" not in result
 
 
-# ─── has_language_code ────────────────────────────────────────────────
-
-class TestHasLanguageCode:
-    def test_eng_code(self):
-        assert has_language_code("movie.eng.srt") == "eng"
-
-    def test_por_code(self):
-        assert has_language_code("movie.por.srt") == "por"
-
-    def test_pt_code(self):
-        assert has_language_code("movie.pt.srt") == "por"
-
-    def test_pt_br_code(self):
-        assert has_language_code("movie.pt-BR.srt") == "por"
-
-    def test_pt_pt_code(self):
-        assert has_language_code("movie.pt-PT.srt") == "por-pt"
-        assert has_language_code("movie.pt_PT.srt") == "por-pt"
-
-    def test_pt_code_detected(self):
-        # Plain .pt. works fine
-        assert has_language_code("movie.pt.srt") == "por"
-
-    def test_no_code(self):
-        assert has_language_code("movie.srt") is None
-
-    def test_eng_forced(self):
-        assert has_language_code("movie.eng.forced.srt") == "eng"
-
-    def test_eng_sdh(self):
-        assert has_language_code("movie.eng.sdh.srt") == "eng"
-
-    def test_variant_number(self):
-        assert has_language_code("movie.eng2.srt") == "eng"
-
-
 # ─── normalize_language_code ──────────────────────────────────────────
 
 class TestNormalizeLanguageCode:
@@ -323,6 +283,15 @@ class TestNormalizeLanguageCode:
         ("Movie.gl", "glg"),
         ("Movie.eu", "baq"),
         ("Movie.glg", "glg"),
+        ("Movie.por", "por"),
+        ("Movie.pt", "por"),
+        ("Movie.pt_BR", "por"),
+        ("Movie.pt-PT", "por-pt"),
+        ("Movie.pt_PT", "por-pt"),
+        ("Movie", None),
+        ("Movie.eng.forced", "eng"),
+        ("Movie.eng.sdh", "eng"),
+        ("Movie.eng2", "eng"),
         # Title and release words of 2-3 letters are not languages.
         ("Show.S01E01.web", None),
         ("Movie.Big", None),
@@ -379,41 +348,6 @@ class TestCalculateSubtitleQuality:
         assert calculate_subtitle_quality(large) > calculate_subtitle_quality(small)
 
 
-# ─── is_portuguese_subtitle ──────────────────────────────────────────
-
-class TestIsPortugueseSubtitle:
-    def test_portuguese_content(self, tmp_path):
-        f = tmp_path / "test.srt"
-        f.write_text(
-            "1\n00:00:01,000 --> 00:00:02,000\n"
-            "Você não pode fazer isso para ele\n\n"
-            "2\n00:00:03,000 --> 00:00:04,000\n"
-            "Mas ela também vai com você sem onde ir\n\n"
-            "3\n00:00:05,000 --> 00:00:06,000\n"
-            "Como pode ser uma coisa muito boa\n"
-        )
-        assert is_portuguese_subtitle(f) is True
-
-    def test_english_content(self, tmp_path):
-        f = tmp_path / "test.srt"
-        f.write_text(
-            "1\n00:00:01,000 --> 00:00:02,000\n"
-            "You cannot do this\n\n"
-            "2\n00:00:03,000 --> 00:00:04,000\n"
-            "Where are we going now?\n"
-        )
-        assert is_portuguese_subtitle(f) is False
-
-    def test_nonexistent_file(self, tmp_path):
-        f = tmp_path / "nonexistent.srt"
-        assert is_portuguese_subtitle(f) is False
-
-    def test_non_srt_extension(self, tmp_path):
-        f = tmp_path / "test.txt"
-        f.write_text("Você não pode fazer isso")
-        assert is_portuguese_subtitle(f) is False
-
-
 # ─── read_subtitle_text ──────────────────────────────────────────────
 
 @pytest.mark.parametrize(
@@ -433,6 +367,15 @@ def test_read_subtitle_text_encodings(tmp_path, data, max_bytes, expected):
 
 
 # ─── content-based subtitle language detection ──────────────────
+
+@pytest.mark.parametrize("name", ["missing.srt", "notes.txt"])
+def test_detection_needs_existing_subtitle(tmp_path, name):
+    path = tmp_path / name
+    if name.endswith(".txt"):
+        path.write_text("Você não pode fazer isso para ele, mas ela também vai com você", encoding="utf-8")
+
+    assert detect_subtitle_language(path) is None
+
 
 LANGUAGE_SAMPLES = {
     "por": (
@@ -527,53 +470,6 @@ def test_markup_and_accessibility_cues_do_not_drive_detection(tmp_path):
     assert "DOOR SLAMS" not in dialogue
     assert "font" not in dialogue
     assert detect_subtitle_language(subtitle) == "por"
-
-
-# ─── parse_subtitle_filename ─────────────────────────────────────────
-
-class TestParseSubtitleFilename:
-    def test_lang_code(self):
-        info = parse_subtitle_filename(Path("Movie.eng.srt"))
-        assert info["language"] == "eng"
-
-    def test_forced_flag(self):
-        info = parse_subtitle_filename(Path("Movie.por.forced.srt"))
-        assert info["forced"] is True
-        assert info["language"] == "por"
-
-    def test_sdh_flag(self):
-        info = parse_subtitle_filename(Path("Movie.eng.sdh.srt"))
-        assert info["sdh"] is True
-
-    def test_default_flag(self):
-        info = parse_subtitle_filename(Path("Movie.por.default.srt"))
-        assert info["default"] is True
-
-    def test_pt_pt_lang_code(self):
-        info = parse_subtitle_filename(Path("Movie.pt-PT.srt"))
-        assert info["language"] == "por-pt"
-
-    def test_no_lang(self):
-        info = parse_subtitle_filename(Path("Movie.srt"))
-        assert info["language"] is None
-
-    def test_base_name(self):
-        info = parse_subtitle_filename(Path("My Movie.eng.forced.srt"))
-        assert info["base_name"] == "My Movie"
-
-
-# ─── get_base_name ───────────────────────────────────────────────────
-
-class TestGetBaseName:
-    def test_removes_lang_suffix(self):
-        assert get_base_name(Path("Movie.por.srt")) == "Movie"
-
-    def test_removes_regional_lang_suffix(self):
-        assert get_base_name(Path("Movie.pt-PT.srt")) == "Movie"
-        assert get_base_name(Path("Movie.pt_PT.srt")) == "Movie"
-
-    def test_video_file(self):
-        assert get_base_name(Path("Movie Name.mkv")) == "Movie Name"
 
 
 # ─── format_season_folder ────────────────────────────────────────────

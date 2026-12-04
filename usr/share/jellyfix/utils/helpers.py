@@ -230,9 +230,6 @@ SUBTITLE_FLAGS_FORCED = frozenset({"forced", "foreign"})
 SUBTITLE_FLAGS_HEARING_IMPAIRED = frozenset({"sdh", "cc", "hi"})
 SUBTITLE_FLAGS = SUBTITLE_FLAGS_DEFAULT | SUBTITLE_FLAGS_FORCED | SUBTITLE_FLAGS_HEARING_IMPAIRED
 
-_RE_LANG_CODE = re.compile(r"\.([a-z]{2,3}(?:[-_][a-z]{2})?)(?:\d)?(?:\.(forced|sdh|default))?\.(srt|ass|ssa|sub|vtt)$")
-_RE_LANG_SUFFIX = re.compile(r"\.[a-z]{2,3}(?:[-_][a-z]{2})?$", re.IGNORECASE)
-_RE_LANG_PART = re.compile(r"^[a-z]{2,3}(?:[-_][a-z]{2})?$")
 
 _RE_SE_ALT_PATTERNS = [
     re.compile(
@@ -501,23 +498,6 @@ def detect_subtitle_language(
         int(min_chars),
         int(min_portuguese_words),
     )
-
-
-def is_portuguese_subtitle(file_path: Path, min_words: int = 5) -> bool:
-    """
-    Detecta se uma legenda textual é uma legenda em português.
-
-    Args:
-        file_path: Caminho para o arquivo de legenda
-        min_words: Número mínimo de palavras portuguesas para considerar português
-
-    Returns:
-        True se for detectado como português
-    """
-    return detect_subtitle_language(
-        file_path,
-        min_portuguese_words=min_words,
-    ) == 'por'
 
 
 def clean_filename(name: str) -> str:
@@ -919,12 +899,9 @@ _RE_LANG_TOKEN = re.compile(r'^([a-z]{2,3})([-_][a-z]{2})?(\d)?$', re.IGNORECASE
 def parse_subtitle_name(stem: str) -> dict:
     """Separa o nome de uma legenda em base + idioma + variante + flags.
 
-    Fonte da verdade única para o projeto — antes existiam DOIS parsers
-    divergentes (``has_language_code`` aqui e um regex inline no renamer), e o
-    do renamer lia o flag como se fosse idioma: ``Movie.eng.cc.srt`` virava
-    idioma "cc", caía fora de ``kept_languages`` e era APAGADO. O mesmo
-    acontecia com ``.eng.hi.srt`` (virava "hin") e ``.en.sdh.srt`` ("sdh") —
-    todos nomes válidos segundo a documentação oficial do Jellyfin.
+    The project's only subtitle name parser. A flag is never read as a
+    language: ``Movie.eng.cc.srt`` is English with a hearing-impaired flag,
+    not the foreign language "cc" that would be deleted.
 
     Regra do ``hi`` (doc oficial): sozinho é Hindi; junto de outro idioma é
     marcador de surdez.
@@ -1037,60 +1014,6 @@ def build_subtitle_name(base_name: str, language: Optional[str], suffix: str,
     return name + suffix
 
 
-def has_language_code(filename: str) -> Optional[str]:
-    """
-    Verifica se o nome do arquivo já tem código de idioma.
-
-    Args:
-        filename: Nome do arquivo
-
-    Returns:
-        Código de idioma encontrado (normalizado para 3 letras) ou None
-    """
-    # Procura por padrões como .pt, .pt-BR, .pt_BR, .eng, .en, .eng2, .eng.forced, etc.
-    # IMPORTANTE: Apenas ANTES da extensão do arquivo para evitar falsos positivos
-    # Exemplos aceitos:
-    #   "file.eng.srt" -> "eng"
-    #   "file.en.srt" -> "eng"
-    #   "file.eng2.srt" -> "eng"
-    #   "file.eng.forced.srt" -> "eng"
-    #   "file.por.srt" -> "por"
-    #   "file.pt.srt" -> "por"
-    #   "file.pt-BR.srt" -> "por"
-    #   "file.pt_BR.srt" -> "por"
-    #   "The.Great.Flood.srt" -> None (não pega "gre" de Great)
-
-    # Delega ao parser único (que conhece TODOS os flags do Jellyfin), para
-    # que scanner e renamer nunca mais discordem sobre o mesmo arquivo.
-    name = Path(filename).name
-    suffix = Path(name).suffix.lower()
-    if suffix not in SUBTITLE_EXTENSIONS:
-        return None
-    return parse_subtitle_name(Path(name).stem)['language']
-
-
-def get_base_name(file_path: Path) -> str:
-    """
-    Obtém o nome base do arquivo sem extensões de idioma e arquivo.
-
-    Exemplo:
-        "Filme.pt-BR.srt" -> "Filme"
-        "Serie S01E01.mkv" -> "Serie S01E01"
-
-    Args:
-        file_path: Caminho do arquivo
-
-    Returns:
-        Nome base
-    """
-    name = file_path.stem
-
-    # Remove código de idioma se presente
-    name = _RE_LANG_SUFFIX.sub("", name)
-
-    return name
-
-
 def format_season_folder(season: int) -> str:
     """
     Formata nome da pasta de temporada.
@@ -1102,46 +1025,6 @@ def format_season_folder(season: int) -> str:
         Nome formatado (ex: "Season 01")
     """
     return f"Season {season:02d}"
-
-
-def parse_subtitle_filename(file_path: Path) -> dict:
-    """
-    Analisa nome de arquivo de legenda e extrai informações.
-
-    Args:
-        file_path: Caminho do arquivo de legenda
-
-    Returns:
-        Dicionário com: base_name, language, flags (default, forced, sdh)
-    """
-    name = file_path.stem
-    parts = name.split('.')
-
-    info = {
-        'base_name': parts[0],
-        'language': None,
-        'default': False,
-        'forced': False,
-        'sdh': False,
-    }
-
-    # Processa as partes do nome
-    for part in parts[1:]:
-        part_lower = part.lower()
-
-        # Verifica flags
-        if part_lower == 'default':
-            info['default'] = True
-        elif part_lower == 'forced':
-            info['forced'] = True
-        elif part_lower == 'sdh':
-            info['sdh'] = True
-        # Verifica código de idioma (2-3 letras, opcionalmente com região como pt-BR ou pt_BR)
-        elif _RE_LANG_PART.match(part_lower):
-            # Normaliza o código de idioma para 3 letras
-            info['language'] = normalize_language_code(part_lower)
-
-    return info
 
 
 _RE_QUALITY_TAG_TRAILING = re.compile(r'\s*-\s*(2160p|1080p|720p|480p|4K).*', re.IGNORECASE)

@@ -25,7 +25,6 @@ from jellyfix.core.renamer import RenameOperation  # noqa: E402
 from jellyfix.utils.config import Config, set_config  # noqa: E402
 from jellyfix.utils.helpers import (  # noqa: E402
     build_subtitle_name,
-    has_language_code,
     is_extras_path,
     is_jellyfin_image,
     normalize_spaces,
@@ -236,7 +235,7 @@ def test_pt_pt_e_a_unica_excecao_as_3_letras():
 ])
 def test_ida_e_volta_do_codigo_de_idioma(filename, internal):
     """O que o jellyfix grava, ele precisa saber reler (idempotência)."""
-    assert has_language_code(filename) == internal
+    assert parse_subtitle_name(Path(filename).stem)["language"] == internal
 
 
 def test_pt_pt_sobrevive_a_um_segundo_passe(tmp_path, _config):
@@ -265,10 +264,9 @@ def test_pt_pt_sobrevive_a_um_segundo_passe(tmp_path, _config):
     ("Movie.en.sdh.srt", "eng"),
     ("Movie.pt-BR.srt", "por"),
     ("The.Great.Flood.srt", None),
-    ("Movie.mkv", None),
 ])
-def test_has_language_code(filename, expected):
-    assert has_language_code(filename) == expected
+def test_subtitle_language_of_filename(filename, expected):
+    assert parse_subtitle_name(Path(filename).stem)["language"] == expected
 
 
 def test_legenda_com_flag_nao_e_apagada_como_estrangeira(tmp_path, _config):
