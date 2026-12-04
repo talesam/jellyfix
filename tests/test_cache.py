@@ -2,6 +2,7 @@
 
 import json
 import sys
+import threading
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -80,6 +81,31 @@ class TestClearOperations:
         Path(cache.index["k1"]["path"]).unlink()
         assert cache.get("k1") is None
         assert "k1" not in cache.index
+
+
+class TestConcurrentSaves:
+    def test_threads_share_index(self, cache, tmp_path):
+        """Guards: concurrency: poster threads share one CacheManager."""
+        errors = []
+        start = threading.Barrier(8)
+
+        def save_many(worker):
+            start.wait()
+            try:
+                for n in range(80):
+                    cache.save(f"poster_{worker}_{n}", b"x" * 64, ext="jpg")
+            except Exception as error:  # noqa: BLE001 - collected for the assertion
+                errors.append(error)
+
+        threads = [threading.Thread(target=save_many, args=(w,)) for w in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert errors == []
+        expected = {f"poster_{w}_{n}" for w in range(8) for n in range(80)}
+        assert set(json.loads((tmp_path / "index.json").read_text())) == expected
 
 
 class TestStats:

@@ -30,13 +30,20 @@ from typing import Optional, Dict, Any
 import json
 import hashlib
 import logging
+import os
+import tempfile
+import threading
 from datetime import datetime, timedelta
 
 _log = logging.getLogger(__name__)
 
 
 class CacheManager:
-    """Manages file caching with automatic expiration"""
+    """Manages file caching with automatic expiration.
+
+    Poster threads share one instance: every method that reads or changes
+    ``index`` holds ``_lock``.
+    """
 
     def __init__(self, cache_dir: Optional[Path] = None, expiration_days: int = 30):
         """
@@ -52,6 +59,7 @@ class CacheManager:
         self.index_file = self.cache_dir / 'index.json'
         self.expiration_days = expiration_days
         self.index: Dict[str, Dict[str, Any]] = {}
+        self._lock = threading.RLock()
 
         self._load_index()
         self._cleanup_expired()
@@ -69,11 +77,17 @@ class CacheManager:
             self.index = {}
 
     def _save_index(self):
-        """Save cache index to JSON file"""
+        """Atomically replace the index file; the caller holds ``_lock``."""
+        content = json.dumps(self.index, indent=2, ensure_ascii=False)
+        tmp_name = None
         try:
-            with open(self.index_file, 'w', encoding='utf-8') as f:
-                json.dump(self.index, f, indent=2, ensure_ascii=False)
+            fd, tmp_name = tempfile.mkstemp(dir=self.cache_dir, prefix='.index.', suffix='.tmp')
+            with os.fdopen(fd, 'w', encoding='utf-8') as f:
+                f.write(content)
+            os.replace(tmp_name, self.index_file)
         except OSError as e:
+            if tmp_name:
+                Path(tmp_name).unlink(missing_ok=True)
             _log.warning("Could not save cache index %s: %s", self.index_file, e)
 
     def _cleanup_expired(self):
@@ -120,7 +134,7 @@ class CacheManager:
         Returns:
             Filename (e.g., 'abc123def456.jpg')
         """
-        hash_digest = hashlib.md5(key.encode()).hexdigest()
+        hash_digest = hashlib.sha256(key.encode()).hexdigest()
         return f"{hash_digest}.{ext}"
 
     def get(self, key: str) -> Optional[str]:
@@ -133,32 +147,33 @@ class CacheManager:
         Returns:
             Path to cached file, or None if not found/expired
         """
-        if key not in self.index:
-            return None
+        with self._lock:
+            if key not in self.index:
+                return None
 
-        entry = self.index[key]
-        file_path = Path(entry['path'])
+            entry = self.index[key]
+            file_path = Path(entry['path'])
 
-        # Check if file exists
-        if not file_path.exists():
-            del self.index[key]
-            self._save_index()
-            return None
+            # Check if file exists
+            if not file_path.exists():
+                del self.index[key]
+                self._save_index()
+                return None
 
-        # Check expiration
-        try:
-            cached_time = datetime.fromisoformat(entry['timestamp'])
-            if datetime.now() - cached_time > timedelta(days=self.expiration_days):
+            # Check expiration
+            try:
+                cached_time = datetime.fromisoformat(entry['timestamp'])
+                if datetime.now() - cached_time > timedelta(days=self.expiration_days):
+                    self._remove_entry(key)
+                    self._save_index()
+                    return None
+            except (KeyError, ValueError):
+                # Invalid timestamp, remove entry
                 self._remove_entry(key)
                 self._save_index()
                 return None
-        except (KeyError, ValueError):
-            # Invalid timestamp, remove entry
-            self._remove_entry(key)
-            self._save_index()
-            return None
 
-        return str(file_path)
+            return str(file_path)
 
     def save(self, key: str, content: bytes, ext: str = 'dat') -> Path:
         """
@@ -172,22 +187,23 @@ class CacheManager:
         Returns:
             Path to cached file
         """
-        filename = self._generate_filename(key, ext)
-        file_path = self.cache_dir / filename
+        with self._lock:
+            filename = self._generate_filename(key, ext)
+            file_path = self.cache_dir / filename
 
-        # Write content to file
-        file_path.write_bytes(content)
+            # Write content to file
+            file_path.write_bytes(content)
 
-        # Update index
-        self.index[key] = {
-            'path': str(file_path),
-            'timestamp': datetime.now().isoformat(),
-            'size': len(content),
-            'ext': ext
-        }
-        self._save_index()
+            # Update index
+            self.index[key] = {
+                'path': str(file_path),
+                'timestamp': datetime.now().isoformat(),
+                'size': len(content),
+                'ext': ext
+            }
+            self._save_index()
 
-        return file_path
+            return file_path
 
     def exists(self, key: str) -> bool:
         """
@@ -203,18 +219,20 @@ class CacheManager:
 
     def clear_all(self):
         """Clear entire cache (remove all files and index)"""
-        # Remove all cached files
-        for entry in self.index.values():
-            file_path = Path(entry['path'])
-            file_path.unlink(missing_ok=True)
+        with self._lock:
+            # Remove all cached files
+            for entry in self.index.values():
+                file_path = Path(entry['path'])
+                file_path.unlink(missing_ok=True)
 
-        # Clear index
-        self.index = {}
-        self._save_index()
+            # Clear index
+            self.index = {}
+            self._save_index()
 
     def clear_expired(self):
         """Clear only expired entries"""
-        self._cleanup_expired()
+        with self._lock:
+            self._cleanup_expired()
 
     def get_cache_size(self) -> int:
         """
@@ -223,10 +241,11 @@ class CacheManager:
         Returns:
             Total cache size in bytes
         """
-        total_size = 0
-        for entry in self.index.values():
-            total_size += entry.get('size', 0)
-        return total_size
+        with self._lock:
+            total_size = 0
+            for entry in self.index.values():
+                total_size += entry.get('size', 0)
+            return total_size
 
     def get_cache_stats(self) -> Dict[str, Any]:
         """
@@ -235,27 +254,28 @@ class CacheManager:
         Returns:
             Dictionary with cache stats (total_files, total_size, oldest_entry)
         """
-        if not self.index:
+        with self._lock:
+            if not self.index:
+                return {
+                    'total_files': 0,
+                    'total_size': 0,
+                    'oldest_entry': None
+                }
+
+            total_size = self.get_cache_size()
+
+            # Find oldest entry
+            oldest_time = None
+            for entry in self.index.values():
+                try:
+                    entry_time = datetime.fromisoformat(entry['timestamp'])
+                    if oldest_time is None or entry_time < oldest_time:
+                        oldest_time = entry_time
+                except (KeyError, ValueError):
+                    pass
+
             return {
-                'total_files': 0,
-                'total_size': 0,
-                'oldest_entry': None
+                'total_files': len(self.index),
+                'total_size': total_size,
+                'oldest_entry': oldest_time.isoformat() if oldest_time else None
             }
-
-        total_size = self.get_cache_size()
-
-        # Find oldest entry
-        oldest_time = None
-        for entry in self.index.values():
-            try:
-                entry_time = datetime.fromisoformat(entry['timestamp'])
-                if oldest_time is None or entry_time < oldest_time:
-                    oldest_time = entry_time
-            except (KeyError, ValueError):
-                pass
-
-        return {
-            'total_files': len(self.index),
-            'total_size': total_size,
-            'oldest_entry': oldest_time.isoformat() if oldest_time else None
-        }
