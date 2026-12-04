@@ -74,30 +74,20 @@ class JellyfixApplication(Adw.Application):
 
     def _load_css(self):
         """Load custom CSS styles"""
-        try:
-            # Get CSS file path
-            gui_dir = Path(__file__).parent
-            css_file = gui_dir / 'style.css'
+        css_file = Path(__file__).parent / 'style.css'
+        if not css_file.exists():
+            self.logger.warning(f"CSS file not found: {css_file}")
+            return
 
-            if not css_file.exists():
-                self.logger.warning(f"CSS file not found: {css_file}")
-                return
-
-            # Load CSS
-            css_provider = Gtk.CssProvider()
-            css_provider.load_from_path(str(css_file))
-
-            # Apply to display
-            Gtk.StyleContext.add_provider_for_display(
-                Gdk.Display.get_default(),
-                css_provider,
-                Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
-            )
-
-            self.logger.debug("CSS loaded successfully")
-
-        except Exception as e:
-            self.logger.error(f"Failed to load CSS: {e}")
+        # GTK reports CSS syntax errors through the provider's parsing-error signal, never by raising.
+        css_provider = Gtk.CssProvider()
+        css_provider.load_from_path(str(css_file))
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(),
+            css_provider,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+        self.logger.debug("CSS loaded successfully")
     
     def _setup_actions(self):
         """Setup application-level actions"""

@@ -430,7 +430,7 @@ class SubtitleManager:
         try:
             from subliminal.cache import region
             region.invalidate(hard=True)
-        except Exception as e:
+        except ImportError as e:
             self.logger.debug(f"Could not invalidate OpenSubtitles session: {e}")
         username = self._active_opensubtitles_account().get('username', '')
         self.logger.info(_("OpenSubtitles limit reached; switching to account: %s") % username)
@@ -531,7 +531,7 @@ class SubtitleManager:
             # Surface the real API message (e.g. "use your username, not e-mail")
             try:
                 api_msg = r.json().get('message', '') or r.reason
-            except Exception:
+            except ValueError:
                 api_msg = r.reason
 
             if r.status_code == 429:
@@ -552,7 +552,7 @@ class SubtitleManager:
                 api_msg = _("Use your username, not your e-mail address.")
             return False, api_msg
 
-        except Exception as e:
+        except OSError as e:
             return False, str(e)
 
     def get_opensubtitles_quota(self) -> dict[str, Any] | None:
@@ -605,7 +605,7 @@ class SubtitleManager:
             self._quota_cache[cache_key] = quota
             return quota
 
-        except Exception as e:
+        except (OSError, ValueError, AttributeError) as e:
             self.logger.debug(f"Não foi possível consultar a cota do OpenSubtitles: {e}")
             self._quota_cache[cache_key] = None
             return None
@@ -646,7 +646,7 @@ class SubtitleManager:
             sub.content = None
             try:
                 subliminal_download([sub], provider_configs=self._get_provider_configs())
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - subliminal and its providers raise errors of their own
                 self.logger.debug(f"OpenSubtitles account retry failed: {e}")
             if sub.content:
                 return True
@@ -682,14 +682,14 @@ class SubtitleManager:
             from subliminal.cache import region
             region.invalidate(hard=True)
             self.logger.info(_("Subtitle session cache cleared (stale session)"))
-        except Exception as e:
+        except ImportError as e:
             self.logger.debug(f"Não foi possível invalidar a sessão: {e}")
             return False
 
         try:
             from subliminal import download_subtitles as subliminal_download
             subliminal_download([sub], provider_configs=provider_configs)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - subliminal and its providers raise errors of their own
             self.logger.debug(f"Nova tentativa após limpar a sessão falhou: {e}")
             return False
 
@@ -971,7 +971,7 @@ class SubtitleManager:
                     vp = future_to_path[future]
                     try:
                         scanned[vp] = future.result()
-                    except Exception as e:
+                    except Exception as e:  # noqa: BLE001 - subliminal and its providers raise errors of their own
                         self.logger.info(f"scan_video failed for {vp.name}: {e}")
 
         from subliminal import AsyncProviderPool
@@ -983,7 +983,7 @@ class SubtitleManager:
                                    provider_configs=self._get_provider_configs()) as pool:
                 for vpath, video_obj in scanned.items():
                     listed[vpath] = pool.list_subtitles(video_obj, missing_langs[vpath])
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - subliminal and its providers raise errors of their own
             self.logger.warning(f"Batch hash search failed: {e}")
 
         for vpath, subs in listed.items():
@@ -1093,7 +1093,7 @@ class SubtitleManager:
                     metadata = fetcher.get_tvshow_by_id(tmdb_id)
                 else:
                     metadata = fetcher.get_movie_by_id(tmdb_id)
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - tmdbv3api raises TMDbException beside requests' errors
                 self.logger.debug(f"Could not resolve tmdbid-{tmdb_id} for subtitle search: {e}")
                 metadata = None
             if metadata:
@@ -1156,7 +1156,7 @@ class SubtitleManager:
                 subtitles = pool.list_subtitles(video, langs)
             return self._download_best_per_language(video, video_path, subtitles, langs, min_score)
 
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - subliminal and its providers raise errors of their own
             self.logger.info(f"Hash search failed for {video_path.name}: {e}")
             return {}
 
@@ -1257,7 +1257,7 @@ class SubtitleManager:
                            (len(validated_subs), video_path.name))
             return self._download_best_per_language(video, video_path, validated_subs, langs)
 
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - subliminal and its providers raise errors of their own
             self.logger.error(f"Title search failed: {e}")
             import traceback
             traceback.print_exc()
@@ -1313,7 +1313,7 @@ class SubtitleManager:
         def score(sub: Any) -> int:
             try:
                 return compute_score(sub, video)
-            except Exception:
+            except Exception:  # noqa: BLE001 - subliminal and its providers raise errors of their own
                 return 0
         scored = [(score(sub), sub) for sub in subtitles]
         return [sub for value, sub in sorted(scored, key=lambda pair: pair[0], reverse=True)
@@ -1539,7 +1539,7 @@ class SubtitleManager:
             self.logger.info(_("Found %d subtitles in manual search") % len(results))
             return results
             
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - subliminal and its providers raise errors of their own
             self.logger.error(f"Manual search failed: {e}")
             import traceback
             traceback.print_exc()
@@ -1595,7 +1595,7 @@ class SubtitleManager:
             
             return subtitle_path
             
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - subliminal and its providers raise errors of their own
             self.logger.error(f"Failed to download selected subtitle: {e}")
             import traceback
             traceback.print_exc()
@@ -1732,7 +1732,7 @@ class SubtitleManager:
                 # por and por-BR results share one file; the later, worse one must not replace it.
                 existing_languages.setdefault(lang_alpha3, []).append(subtitle_path)
 
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - subliminal and its providers raise errors of their own
                 self.logger.error(f"Failed to save subtitle: {e}")
                 import traceback
                 traceback.print_exc()

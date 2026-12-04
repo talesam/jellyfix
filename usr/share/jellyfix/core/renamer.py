@@ -912,10 +912,7 @@ class Renamer:
         """
         import re as _re
         for parent in (file_path.parent, file_path.parent.parent):
-            try:
-                m = _re.search(r"\[tmdbid-(\d+)\]", parent.name)
-            except Exception:
-                m = None
+            m = _re.search(r"\[tmdbid-(\d+)\]", parent.name)
             if m:
                 return int(m.group(1))
         return None
@@ -2121,7 +2118,7 @@ class Renamer:
                             stats['renamed'] += 1
                             completed_ops.append(operation)
 
-                except Exception as e:
+                except Exception as e:  # noqa: BLE001 - run boundary: a failed operation is counted and the run rolled back
                     self.logger.error(_("Failed to process %(path)s: %(error)s") % {
                         'path': operation.source, 'error': e,
                     })

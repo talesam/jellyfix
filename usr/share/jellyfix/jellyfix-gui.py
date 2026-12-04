@@ -77,7 +77,7 @@ def main():
     try:
         app = JellyfixApplication()
         return app.run(sys.argv)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - top level: report any startup failure
         logger.error(f"Failed to start GUI: {e}")
         import traceback
         traceback.print_exc()

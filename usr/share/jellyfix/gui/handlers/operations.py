@@ -127,7 +127,7 @@ class OperationsHandler:
 
                     if callback:
                         callback(self.current_directory)
-            except Exception as e:
+            except (GLib.Error, OSError) as e:
                 if "dismissed" not in str(e).lower():
                     self.logger.error(f"Error selecting directory: {e}")
 
@@ -161,7 +161,7 @@ class OperationsHandler:
                 # Update UI on main thread
                 GLib.idle_add(self._on_scan_complete, scan_result, generation, complete_callback)
 
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - worker thread: any failure must reach the UI
                 self.logger.error(f"Scan failed: {e}")
                 import traceback
                 traceback.print_exc()
@@ -223,7 +223,7 @@ class OperationsHandler:
                 # Update UI on main thread
                 GLib.idle_add(self._on_operations_complete, operations, generation, complete_callback)
 
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - worker thread: any failure must reach the UI
                 self.logger.error(f"Operation generation failed: {e}")
                 import traceback
                 traceback.print_exc()
@@ -274,7 +274,7 @@ class OperationsHandler:
             try:
                 replanned = self._correct(operations, corrections, directory)
                 GLib.idle_add(self._on_correction_complete, operations, replanned, generation, complete_callback)
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - worker thread: any failure must reach the UI
                 self.logger.error(f"Correction failed: {e}")
                 GLib.idle_add(self._on_correction_failed, str(e), generation, failed_callback)
 
@@ -449,7 +449,7 @@ class OperationsHandler:
                 # Update UI on main thread
                 GLib.idle_add(self._on_execution_complete, ops, stats, renamer.work_dir, complete_callback)
 
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - worker thread: any failure must reach the UI
                 self.logger.error(f"Execution failed: {e}")
                 import traceback
                 traceback.print_exc()

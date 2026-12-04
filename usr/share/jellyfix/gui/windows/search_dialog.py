@@ -288,7 +288,7 @@ class SearchDialog(Adw.Dialog):
 
                 GLib.idle_add(self._show_results, found, generation)
 
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - worker thread: any failure must reach the UI
                 self.logger.error(f"Search error: {e}")
                 GLib.idle_add(self._show_error, str(e), generation)
 

@@ -570,7 +570,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
                             folder_resolved = folder.resolve()
                             if file_resolved == folder_resolved or folder_resolved in file_resolved.parents:
                                 return True
-                        except Exception:
+                        except (OSError, RuntimeError):
                             if str(file_path).startswith(str(folder)):
                                 return True
 
@@ -585,7 +585,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
                 # No filters active
                 return True
 
-            except Exception as e:
+            except (OSError, RuntimeError) as e:
                 self.logger.warning(f"Error checking file {file_path}: {e}")
                 return False
 
@@ -759,18 +759,11 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         self._close_batch_progress()
 
         # Limpa operações e seleção
-        try:
-            self.operations_list.clear()
-        except Exception as e:
-            self.logger.debug(f"Could not clear operations list: {e}")
-
+        self.operations_list.clear()
         self.operations_handler.operations = []
 
         if hasattr(self, "preview_panel"):
-            try:
-                self.preview_panel.clear()
-            except Exception as e:
-                self.logger.debug(f"Could not clear preview panel: {e}")
+            self.preview_panel.clear()
 
         # Limpa filtros de seleção de pastas/arquivos do scan anterior
         self.selected_folders = []
@@ -780,7 +773,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         # Atualiza recentes e volta para a tela inicial
         try:
             self.dashboard.refresh_recent_libraries()
-        except Exception as e:
+        except OSError as e:
             self.logger.debug(f"Could not refresh recent libraries: {e}")
 
         self.content_stack.set_visible_child_name("welcome")
@@ -829,7 +822,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
                         poster_path,
                         expected_operation,
                     )
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - worker thread: a failed poster only leaves the preview without one
                 self.logger.error(f"Erro ao baixar poster: {e}")
 
         threading.Thread(target=fetch_task, daemon=True).start()
@@ -920,7 +913,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
                         self.logger.info(f"Fetching movie by TMDB ID: {tmdb_id}")
                         try:
                             metadata = fetcher.get_movie_by_id(tmdb_id)
-                        except Exception as e:
+                        except Exception as e:  # noqa: BLE001 - tmdbv3api raises TMDbException beside requests' errors
                             self.logger.debug(f"get_movie_by_id failed: {e}")
                             # Fallback to search
                             metadata = fetcher.search_movie(title, year)
@@ -928,7 +921,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
                         self.logger.info(f"Fetching TV show by TMDB ID: {tmdb_id}")
                         try:
                             metadata = fetcher.get_tvshow_by_id(tmdb_id)
-                        except Exception as e:
+                        except Exception as e:  # noqa: BLE001 - tmdbv3api raises TMDbException beside requests' errors
                             self.logger.debug(f"get_tvshow_by_id failed: {e}")
                             # Fallback to search
                             metadata = fetcher.search_tvshow(title, year)
@@ -958,7 +951,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
                 else:
                     self.logger.warning("No metadata found for movie")
 
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - worker thread: a failed poster only leaves the preview without one
                 self.logger.error(f"Could not fetch poster: {e}")
                 import traceback
                 traceback.print_exc()
@@ -1123,7 +1116,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
                 if not self._destroyed:
                     GLib.idle_add(self._on_batch_complete, progress, operations, tally, cancelled.is_set())
 
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - worker thread: any failure must reach the UI
                 self.logger.error(f"Batch download failed: {e}")
                 if not self._destroyed:
                     GLib.idle_add(self._on_batch_error, progress, str(e))

@@ -875,7 +875,7 @@ class InteractiveCLI:
             show_error(_("Connection error"))
             console.print("[yellow]" + _("Check your internet connection") + "[/yellow]")
 
-        except Exception as e:
+        except (requests.exceptions.RequestException, ValueError, KeyError) as e:
             show_error(_("Unexpected error: %s") % e)
 
         questionary.press_any_key_to_continue().ask()

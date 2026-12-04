@@ -233,12 +233,8 @@ class PreviewPanel(Gtk.Box):
             poster_path: Path to poster image
         """
         if poster_path and poster_path.exists():
-            try:
-                self.poster_image.set_filename(str(poster_path))
-                self.poster_image.set_visible(True)
-            except Exception as e:
-                print(f"Error loading poster: {e}")
-                self.poster_image.set_visible(False)
+            self.poster_image.set_filename(str(poster_path))
+            self.poster_image.set_visible(True)
         else:
             self.poster_image.set_visible(False)
     

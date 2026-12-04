@@ -105,7 +105,7 @@ class ImageManager:
             self.logger.error(_("Failed to download image: %s") % e)
             return None
 
-        except Exception as e:
+        except OSError as e:
             self.logger.error(_("Unexpected error downloading image: %s") % e)
             return None
 

@@ -327,7 +327,7 @@ class SubtitleSearchDialog(Adw.Dialog):
                     year=self.year
                 )
                 GLib.idle_add(self._show_results, results)
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - worker thread: any failure must reach the UI
                 self.logger.error(f"Search failed: {e}")
                 GLib.idle_add(self._show_error, str(e))
         
@@ -381,7 +381,7 @@ class SubtitleSearchDialog(Adw.Dialog):
                     self.video_path
                 )
                 GLib.idle_add(self._on_download_complete, path)
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - worker thread: any failure must reach the UI
                 self.logger.error(f"Download failed: {e}")
                 GLib.idle_add(self._show_error, str(e))
         

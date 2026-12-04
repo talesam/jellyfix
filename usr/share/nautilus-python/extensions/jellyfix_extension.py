@@ -35,10 +35,7 @@ SUBTITLE_EXTENSIONS = {'.srt', '.vtt', '.ass', '.sub', '.ssa'}
 # --- Internationalization (i18n) Setup ---
 APP_NAME = "jellyfix"
 
-try:
-    gettext.bindtextdomain(APP_NAME, "/usr/share/locale")
-except Exception as e:
-    print(f"Jellyfix Extension: Could not set up localization: {e}")
+gettext.bindtextdomain(APP_NAME, "/usr/share/locale")
 
 
 def _(message):
@@ -274,7 +271,7 @@ class JellyfixExtension(GObject.GObject, Nautilus.MenuProvider):
                 _("Application Not Found"),
                 _("Could not find '{0}'. Is Jellyfix installed?").format(self.app_executable)
             )
-        except Exception as e:
+        except OSError as e:
             print(f"Jellyfix Extension: Error launching '{self.app_executable}': {e}")
             self._show_error_notification(
                 _("Application Launch Error"),

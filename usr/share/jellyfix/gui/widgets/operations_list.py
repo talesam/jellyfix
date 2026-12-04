@@ -372,7 +372,7 @@ class OperationsListView(Gtk.Box):
         try:
             from ...utils.config_manager import ConfigManager
             ConfigManager().set('gui_dry_run', ativo)
-        except Exception as e:  # preferência é conveniência, nunca quebra o app
+        except OSError as e:  # preferência é conveniência, nunca quebra o app
             import logging
             logging.getLogger(__name__).debug("Não foi possível salvar gui_dry_run: %s", e)
 

@@ -62,7 +62,7 @@ def run_cli():
         logger.info("\n" + _("Operation cancelled by user"))
         return 1
         
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - top level: report any failure without a traceback
         logger.error(_("Unexpected error: %s") % str(e))
         if config.verbose:
             import traceback
