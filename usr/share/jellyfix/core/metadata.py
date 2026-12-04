@@ -6,7 +6,12 @@ from dataclasses import dataclass
 from gettext import ngettext
 from typing import Any, Callable, Dict, Optional
 
+import requests
+from tmdbv3api import TV, Movie, Search, TMDb
+from tmdbv3api.exceptions import TMDbException
+
 from ..utils.config import get_config
+from ..utils.http import get_session
 from ..utils.i18n import _
 from ..utils.logger import get_logger
 from .detector import MediaType
@@ -17,6 +22,8 @@ TMDB_FIELDS = {
     MediaType.TVSHOW: TmdbFields("name", "original_name", "first_air_date", "tv"),
 }
 IMAGE_BASE_URL = "https://image.tmdb.org/t/p"
+# What a TMDB request raises for an API answer or a network failure.
+_TMDB_ERRORS = (TMDbException, requests.RequestException)
 
 
 @dataclass
@@ -229,7 +236,7 @@ class MetadataFetcher:
                     t = item.get('title') if isinstance(item, dict) else getattr(item, 'title', None)
                     if t:
                         alt_titles.append(t)
-            except Exception as e:
+            except _TMDB_ERRORS as e:
                 self.logger.debug(f"alternative_titles({cand_id}) falhou: {e}")
                 continue
 
@@ -262,39 +269,23 @@ class MetadataFetcher:
             self.logger.warning(_("TMDB API key not set. Use: export TMDB_API_KEY=your_key"))
             return None
 
-        try:
-            from tmdbv3api import TMDb, Movie, TV, Search
+        # tmdbv3api's cached path calls requests.request() without keep-alive or
+        # timeout, paying a TLS handshake per request; _id_cache replaces its cache.
+        session = get_session('tmdb-api', timeout=self.config.api_timeout)
 
-            from ..utils.http import get_session
+        # tmdbv3api keeps the key in os.environ, shared by every client.
+        tmdb = TMDb(obj_cached=False, session=session)
+        tmdb.api_key = self.config.tmdb_api_key
+        tmdb.language = 'pt-BR'
 
-            # obj_cached=False + session compartilhada: no caminho "cacheado" o
-            # tmdbv3api chama requests.request() direto, SEM keep-alive, pagando
-            # um handshake TLS (~0,35s) por requisição. Com a sessão ele usa
-            # keep-alive (~0,17s) e ganha timeout — o cache de respostas que
-            # abrimos mão aqui é substituído pelo nosso _id_cache, que é por ID
-            # e não por URL.
-            session = get_session('tmdb-api', timeout=self.config.api_timeout)
-
-            # tmdbv3api keeps the key in os.environ, shared by every client.
-            tmdb = TMDb(obj_cached=False, session=session)
-            tmdb.api_key = self.config.tmdb_api_key
-            tmdb.language = 'pt-BR'
-
-            self._tmdb = {
-                'client': tmdb,
-                'movie': Movie(obj_cached=False, session=session),
-                'tv': TV(obj_cached=False, session=session),
-                'search': Search(obj_cached=False, session=session)
-            }
-            self._tmdb_key = self.config.tmdb_api_key
-            return self._tmdb
-
-        except ImportError:
-            self.logger.error(_("tmdbv3api is not installed. Install it with: pip install tmdbv3api"))
-            return None
-        except Exception as e:
-            self.logger.error(_("Could not start the TMDB client: %s") % e)
-            return None
+        self._tmdb = {
+            'client': tmdb,
+            'movie': Movie(obj_cached=False, session=session),
+            'tv': TV(obj_cached=False, session=session),
+            'search': Search(obj_cached=False, session=session)
+        }
+        self._tmdb_key = self.config.tmdb_api_key
+        return self._tmdb
 
     def get_movie_by_id(self, tmdb_id: int) -> Optional[Metadata]:
         """Movie metadata by TMDB id, or None when TMDB has none."""
@@ -317,7 +308,7 @@ class MetadataFetcher:
             self._rate_limit()
             result = tmdb[TMDB_FIELDS[media_type].path].details(tmdb_id)
             metadata = _metadata_from_result(result, media_type) if result else None
-        except Exception as e:
+        except _TMDB_ERRORS as e:
             self.logger.error(_("Could not fetch TMDB id %(id)s: %(error)s") % {'id': tmdb_id, 'error': e})
             return None
 
@@ -353,7 +344,7 @@ class MetadataFetcher:
                     else getattr(season, 'episode_count', None)
                 if number is not None and count:
                     counts[int(number)] = int(count)
-        except Exception as e:
+        except _TMDB_ERRORS as e:
             self.logger.debug(f"Temporadas da série {tmdb_id} indisponíveis: {e}")
             return {}
 
@@ -368,7 +359,7 @@ class MetadataFetcher:
             try:
                 self._rate_limit()
                 results = search(query)
-            except Exception as e:
+            except _TMDB_ERRORS as e:
                 self.logger.debug(f"TMDB search for '{query}' failed: {e}")
                 continue
             if results and getattr(results, 'total_results', 0) > 0:
@@ -395,45 +386,40 @@ class MetadataFetcher:
         if not tmdb:
             return None
 
-        try:
-            clean_title = self._clean_search_title(title)
-            # One answer serves every file of the title: video, subtitles, episodes.
-            cache_key = (media_type, clean_title.lower(), year)
-            if cache_key in self._interactive_choices_cache:
-                self.logger.debug(f"Using the cached choice for '{clean_title}' ({year})")
-                return self._interactive_choices_cache[cache_key]
-            if cache_key in self._failed_searches:
-                self.logger.debug(f"TMDB found nothing for '{clean_title}' ({year}) before, skipping")
-                return None
-
-            if media_type is MediaType.MOVIE:
-                movies = tmdb['search'].movies
-                results = self._search_with_fallback(lambda query: movies(query, year=year or None), clean_title)
-            else:
-                results = self._search_with_fallback(tmdb['tv'].search, clean_title)
-            if not results:
-                self.logger.debug(f"No TMDB result for '{clean_title}'")
-                self._failed_searches.add(cache_key)
-                return None
-
-            if interactive and len(results) > 1 and self.config.ask_on_multiple_results:
-                try:
-                    result = choose_candidate(results, TMDB_FIELDS[media_type], clean_title, year)
-                except ChoiceUnavailable as e:
-                    self.logger.warning(
-                        _("Interactive choice unavailable (%s); keeping only a confident match") % e
-                    )
-                    result = self._confident_candidate(tmdb, results, media_type, clean_title, year)
-            else:
-                result = self._confident_candidate(tmdb, results, media_type, clean_title, year)
-
-            metadata = _metadata_from_result(result, media_type) if result is not None else None
-            self._interactive_choices_cache[cache_key] = metadata
-            return metadata
-
-        except Exception as e:
-            self.logger.error(_("TMDB search for '%(title)s' failed: %(error)s") % {'title': title, 'error': e})
+        clean_title = self._clean_search_title(title)
+        # One answer serves every file of the title: video, subtitles, episodes.
+        cache_key = (media_type, clean_title.lower(), year)
+        if cache_key in self._interactive_choices_cache:
+            self.logger.debug(f"Using the cached choice for '{clean_title}' ({year})")
+            return self._interactive_choices_cache[cache_key]
+        if cache_key in self._failed_searches:
+            self.logger.debug(f"TMDB found nothing for '{clean_title}' ({year}) before, skipping")
             return None
+
+        if media_type is MediaType.MOVIE:
+            movies = tmdb['search'].movies
+            results = self._search_with_fallback(lambda query: movies(query, year=year or None), clean_title)
+        else:
+            results = self._search_with_fallback(tmdb['tv'].search, clean_title)
+        if not results:
+            self.logger.debug(f"No TMDB result for '{clean_title}'")
+            self._failed_searches.add(cache_key)
+            return None
+
+        if interactive and len(results) > 1 and self.config.ask_on_multiple_results:
+            try:
+                result = choose_candidate(results, TMDB_FIELDS[media_type], clean_title, year)
+            except ChoiceUnavailable as e:
+                self.logger.warning(
+                    _("Interactive choice unavailable (%s); keeping only a confident match") % e
+                )
+                result = self._confident_candidate(tmdb, results, media_type, clean_title, year)
+        else:
+            result = self._confident_candidate(tmdb, results, media_type, clean_title, year)
+
+        metadata = _metadata_from_result(result, media_type) if result is not None else None
+        self._interactive_choices_cache[cache_key] = metadata
+        return metadata
 
     def _confident_candidate(self, tmdb, results, media_type: MediaType, query_title: str, year: Optional[int]):
         """The best-ranked result when it clears the confidence threshold, else None.
