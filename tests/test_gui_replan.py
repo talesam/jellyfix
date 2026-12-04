@@ -72,7 +72,9 @@ def test_rescan_keeps_manual_choice(tmp_path):
 
 
 def _opening_window():
-    return SimpleNamespace(_start_scan=Mock(), _report_open_failure=Mock())
+    return SimpleNamespace(
+        _start_scan=Mock(), _report_open_failure=Mock(), split_view=SimpleNamespace(get_sensitive=lambda: True)
+    )
 
 
 def test_open_paths_scans_common_folder(tmp_path):
