@@ -6,6 +6,9 @@ from typing import Any, NamedTuple, Optional
 from ..utils.i18n import _
 from ..utils.logger import get_logger
 
+# questionary answers a Choice whose value is None with its title, so skipping needs a value of its own.
+_SKIP = object()
+
 
 class TmdbFields(NamedTuple):
     """Names TMDB gives the fields of one media type."""
@@ -47,9 +50,8 @@ def choose_candidate(results, fields: TmdbFields, search_title: str, year: Optio
         for index, result in enumerate(results):
             if index >= 10:
                 break
-            link = f"https://www.themoviedb.org/{fields.path}/{result.id}"
-            choices.append(questionary.Choice(title=_label(result, fields), value=(result, link)))
-        choices.append(questionary.Choice(title="❌ " + _("None of these / Skip"), value=None))
+            choices.append(questionary.Choice(title=_label(result, fields), value=result))
+        choices.append(questionary.Choice(title="❌ " + _("None of these / Skip"), value=_SKIP))
 
         answer = questionary.select(
             _("Choose the correct result:"),
@@ -58,12 +60,12 @@ def choose_candidate(results, fields: TmdbFields, search_title: str, year: Optio
             instruction=_("(Use ↑↓ to move, ENTER to confirm)"),
         ).ask()
 
-        if answer:
-            chosen, link = answer
-            console.print(f"\n[green]✓ {_('Selected:')}[/green] {getattr(chosen, fields.title)}")
-            console.print(f"[dim]🔗 {_('Link:')} {link}[/dim]\n")
-            return chosen
-        return None
+        # questionary answers None when the user presses Ctrl+C.
+        if answer is None or answer is _SKIP:
+            return None
+        console.print(f"\n[green]✓ {_('Selected:')}[/green] {getattr(answer, fields.title)}")
+        console.print(f"[dim]🔗 {_('Link:')} https://www.themoviedb.org/{fields.path}/{answer.id}[/dim]\n")
+        return answer
 
     except ImportError:
         get_logger().warning(_("Interactive mode unavailable; using the first result."))

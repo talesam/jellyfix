@@ -120,3 +120,26 @@ def test_movie_miss_spares_show_search(stub_fetcher):
 
     assert fetcher.search_movie("Dark", 2017) is None
     assert fetcher.search_tvshow("Dark", 2017).tmdb_id == 70523
+
+
+def _answer(index):
+    """questionary.select stand-in that picks choices[index] as a user would."""
+
+    def select(message, choices, **kwargs):
+        return SimpleNamespace(ask=lambda: choices[index].value)
+
+    return select
+
+
+@pytest.mark.parametrize(("index", "expected_id"), [(0, 603), (1, 604), (-1, None)])
+def test_interactive_choice_table(stub_fetcher, monkeypatch, index, expected_id):
+    monkeypatch.setattr("questionary.select", _answer(index))
+    config_module.get_config().ask_on_multiple_results = True
+    fetcher = stub_fetcher(movies=[
+        _movie(603, "The Matrix", "1999-03-31"),
+        _movie(604, "The Matrix Reloaded", "2003-05-15"),
+    ])
+
+    metadata = fetcher.search_movie("The Matrix", 1999, interactive=True)
+
+    assert (metadata.tmdb_id if metadata else None) == expected_id
