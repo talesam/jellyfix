@@ -13,8 +13,9 @@ from gettext import ngettext
 from collections.abc import Callable
 
 import gi
-gi.require_version('Gtk', '4.0')
-gi.require_version('Adw', '1')
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
 
 from gi.repository import Adw, GLib, Gtk, Pango
 
@@ -27,13 +28,13 @@ from .dialog_signals import connect_to_dialog
 
 def metadata_from_result(result: dict, is_movie: bool) -> Metadata:
     """Metadata for one TMDB search result, of the kind the search asked for."""
-    date = result.get('release_date') or result.get('first_air_date') or ''
-    poster_path = result.get('poster_path')
+    date = result.get("release_date") or result.get("first_air_date") or ""
+    poster_path = result.get("poster_path")
     return Metadata(
-        title=result.get('title') or result.get('name') or 'Unknown',
+        title=result.get("title") or result.get("name") or "Unknown",
         year=int(date[:4]) if len(date) >= 4 else None,
-        tmdb_id=result.get('id'),
-        overview=result.get('overview'),
+        tmdb_id=result.get("id"),
+        overview=result.get("overview"),
         poster_path=poster_path,
         poster_url=f"https://image.tmdb.org/t/p/w500{poster_path}" if poster_path else None,
         media_type="movie" if is_movie else "tvshow",
@@ -92,9 +93,14 @@ def _drop_pending_results(dialog):
 
 class SearchDialog(Adw.Dialog):
     """Dialog for manually searching TMDB"""
-    
-    def __init__(self, image_manager: ImageManager, query: str = "", is_movie: bool = True,
-                 on_select: Callable[[Metadata], None] | None = None):
+
+    def __init__(
+        self,
+        image_manager: ImageManager,
+        query: str = "",
+        is_movie: bool = True,
+        on_select: Callable[[Metadata], None] | None = None,
+    ):
         super().__init__()
 
         self.image_manager = image_manager
@@ -123,7 +129,7 @@ class SearchDialog(Adw.Dialog):
         main_box.set_margin_bottom(16)
         main_box.set_margin_start(16)
         main_box.set_margin_end(16)
-        
+
         # Removida a Adw.HeaderBar (que renderizava a barra escura com o título
         # "Search Title"). O Adw.Dialog já permite fechar via Esc e o botão
         # Cancelar do rodapé. Layout fica mais limpo, focado na busca.
@@ -133,7 +139,7 @@ class SearchDialog(Adw.Dialog):
         search_box.set_spacing(8)
         search_box.set_margin_start(16)
         search_box.set_margin_end(16)
-        
+
         self.search_entry = Gtk.SearchEntry()
         self.search_entry.set_hexpand(True)
         self.search_entry.set_placeholder_text(_("Enter movie or series name..."))
@@ -141,35 +147,35 @@ class SearchDialog(Adw.Dialog):
         # The entry takes Escape for itself, so it would not reach the dialog.
         self.search_entry.connect("stop-search", lambda entry: entry.get_ancestor(Adw.Dialog).close())
         search_box.append(self.search_entry)
-        
+
         search_button = Gtk.Button(label=_("Search"))
         search_button.add_css_class("suggested-action")
         connect_to_dialog(search_button, "clicked", SearchDialog._on_search)
         search_box.append(search_button)
-        
+
         main_box.append(search_box)
-        
+
         # Type toggle (movie vs TV)
         type_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         type_box.set_halign(Gtk.Align.CENTER)
         type_box.set_spacing(8)
         type_box.set_margin_top(8)
-        
+
         self.movie_toggle = Gtk.ToggleButton(label=_("Movie"))
         self.movie_toggle.set_active(is_movie)
         connect_to_dialog(self.movie_toggle, "toggled", SearchDialog._on_type_toggle)
         type_box.append(self.movie_toggle)
-        
+
         self.tv_toggle = Gtk.ToggleButton(label=_("TV Series"))
         self.tv_toggle.set_active(not is_movie)
         connect_to_dialog(self.tv_toggle, "toggled", SearchDialog._on_type_toggle)
         type_box.append(self.tv_toggle)
-        
+
         # Group toggles
         self.movie_toggle.set_group(self.tv_toggle)
-        
+
         main_box.append(type_box)
-        
+
         # Results area
         scrolled = Gtk.ScrolledWindow()
         scrolled.set_vexpand(True)
@@ -178,7 +184,7 @@ class SearchDialog(Adw.Dialog):
         scrolled.set_margin_end(16)
         scrolled.set_margin_top(8)
         scrolled.set_margin_bottom(8)
-        
+
         # FlowBox for results grid
         self.results_flowbox = Gtk.FlowBox()
         self.results_flowbox.set_valign(Gtk.Align.START)
@@ -190,43 +196,43 @@ class SearchDialog(Adw.Dialog):
         connect_to_dialog(self.results_flowbox, "selected-children-changed", SearchDialog._on_selection_changed)
         # Double-click or Enter only selects: Apply stays a separate, reviewed step.
         self.results_flowbox.connect("child-activated", lambda flowbox, child: flowbox.select_child(child))
-        
+
         scrolled.set_child(self.results_flowbox)
         main_box.append(scrolled)
-        
+
         # Status label
         self.status_label = Gtk.Label()
         self.status_label.add_css_class("dim-label")
         self.status_label.set_margin_start(16)
         self.status_label.set_margin_end(16)
         main_box.append(self.status_label)
-        
+
         # Spinner for loading
         self.spinner = Gtk.Spinner()
         self.spinner.set_visible(False)
         main_box.append(self.spinner)
-        
+
         # Action buttons
         button_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         button_box.set_halign(Gtk.Align.END)
         button_box.set_spacing(8)
         button_box.set_margin_start(16)
         button_box.set_margin_end(16)
-        
+
         cancel_button = Gtk.Button(label=_("Cancel"))
         cancel_button.connect("clicked", lambda button: button.get_ancestor(Adw.Dialog).close())
         button_box.append(cancel_button)
-        
+
         self.select_button = Gtk.Button(label=_("Apply"))
         self.select_button.add_css_class("suggested-action")
         self.select_button.set_sensitive(False)
         connect_to_dialog(self.select_button, "clicked", SearchDialog._on_select_clicked)
         button_box.append(self.select_button)
-        
+
         main_box.append(button_box)
-        
+
         self.set_child(main_box)
-    
+
     def _on_type_toggle(self, button):
         """Results of the other kind cannot be applied: search again for this one."""
         if button.get_active():
@@ -264,9 +270,9 @@ class SearchDialog(Adw.Dialog):
                 # e TV.search() para séries. Movie().search() retorna o JSON cru,
                 # cuja iteração devolve nomes de chave (strings) — não objetos.
                 if is_movie:
-                    results = tmdb['search'].movies(query)
+                    results = tmdb["search"].movies(query)
                 else:
-                    results = tmdb['tv'].search(query)
+                    results = tmdb["tv"].search(query)
 
                 found = []
                 for r in results:
@@ -274,17 +280,22 @@ class SearchDialog(Adw.Dialog):
                         break
                     # Defensivo: se por algum motivo o item não tiver atributos
                     # esperados (ex: API mudar formato), pula em vez de quebrar.
-                    if not hasattr(r, 'id'):
+                    if not hasattr(r, "id"):
                         continue
-                    found.append(metadata_from_result({
-                        'id': r.id,
-                        'title': getattr(r, 'title', None),
-                        'name': getattr(r, 'name', None),
-                        'release_date': getattr(r, 'release_date', None),
-                        'first_air_date': getattr(r, 'first_air_date', None),
-                        'poster_path': getattr(r, 'poster_path', None),
-                        'overview': getattr(r, 'overview', None),
-                    }, is_movie))
+                    found.append(
+                        metadata_from_result(
+                            {
+                                "id": r.id,
+                                "title": getattr(r, "title", None),
+                                "name": getattr(r, "name", None),
+                                "release_date": getattr(r, "release_date", None),
+                                "first_air_date": getattr(r, "first_air_date", None),
+                                "poster_path": getattr(r, "poster_path", None),
+                                "overview": getattr(r, "overview", None),
+                            },
+                            is_movie,
+                        )
+                    )
 
                 GLib.idle_add(self._show_results, found, generation)
 
@@ -305,9 +316,7 @@ class SearchDialog(Adw.Dialog):
             self.status_label.set_text(_("No results found"))
             return GLib.SOURCE_REMOVE
 
-        self.status_label.set_text(
-            ngettext("%d result", "%d results", len(results)) % len(results)
-        )
+        self.status_label.set_text(ngettext("%d result", "%d results", len(results)) % len(results))
         items = [SearchResultItem(metadata) for metadata in results]
         for item in items:
             self.results_flowbox.append(item)
@@ -316,7 +325,7 @@ class SearchDialog(Adw.Dialog):
             for item in items:
                 if generation != self._generation:
                     return
-                path = self.image_manager.download_poster(item.metadata, size='small')
+                path = self.image_manager.download_poster(item.metadata, size="small")
                 if path and generation == self._generation:
                     GLib.idle_add(item.set_poster, path)
 

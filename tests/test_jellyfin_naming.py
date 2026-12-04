@@ -32,10 +32,7 @@ from jellyfix.utils.helpers import (  # noqa: E402
     parse_subtitle_name,
 )
 
-PT_BODY = (
-    "1\n00:00:01,000 --> 00:00:02,000\n"
-    "que não para com uma mais muito está você ele ela\n\n"
-) * 30
+PT_BODY = ("1\n00:00:01,000 --> 00:00:02,000\nque não para com uma mais muito está você ele ela\n\n") * 30
 EN_BODY = "1\n00:00:01,000 --> 00:00:02,000\nHello there my friend\n\n" * 30
 
 
@@ -57,7 +54,9 @@ def test_movie_filename_matches_folder(tmp_path, _config, manual, provider, year
     from jellyfix.core.renamer import Renamer
 
     metadata = Metadata(
-        title="Matrix", year=year, media_type="movie",
+        title="Matrix",
+        year=year,
+        media_type="movie",
         tmdb_id=603 if provider == "tmdb" else None,
         imdb_id="tt0133093" if provider == "imdb" else None,
     )
@@ -128,23 +127,30 @@ def test_movie_versions_and_subtitles_keep_folder_prefix(tmp_path, _config, manu
 # Títulos: hífen é permitido pelo Jellyfin (não está entre < > : " / \ | ? *)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("filename,expected", [
-    ("Spider-Man.2002.1080p.BluRay.x264-RARBG", "Spider-Man"),
-    ("X-Men.Days.of.Future.Past.2014.1080p", "X-Men Days of Future Past"),
-    ("Ant-Man.and.the.Wasp.2018", "Ant-Man and the Wasp"),
-    ("WALL-E.2008.1080p", "WALL-E"),
-    ("Anne-Marie.Live.2019", "Anne-Marie Live"),
-])
+
+@pytest.mark.parametrize(
+    "filename,expected",
+    [
+        ("Spider-Man.2002.1080p.BluRay.x264-RARBG", "Spider-Man"),
+        ("X-Men.Days.of.Future.Past.2014.1080p", "X-Men Days of Future Past"),
+        ("Ant-Man.and.the.Wasp.2018", "Ant-Man and the Wasp"),
+        ("WALL-E.2008.1080p", "WALL-E"),
+        ("Anne-Marie.Live.2019", "Anne-Marie Live"),
+    ],
+)
 def test_hifen_no_titulo_e_preservado(filename, expected):
     """Regressão: '-Man'/'-Men' eram removidos como se fossem release group."""
     assert normalize_spaces(filename) == expected
 
 
-@pytest.mark.parametrize("filename", [
-    "Filme.2020.1080p.BluRay.x264-3LT0N",
-    "Movie.2019.720p.WEB-DL-GalaxyRG",
-    "Serie.2021.1080p-RARBG",
-])
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "Filme.2020.1080p.BluRay.x264-3LT0N",
+        "Movie.2019.720p.WEB-DL-GalaxyRG",
+        "Serie.2021.1080p-RARBG",
+    ],
+)
 def test_grupo_de_release_ainda_e_removido(filename):
     assert "-" not in normalize_spaces(filename).split()[-1]
 
@@ -160,6 +166,7 @@ def test_busca_manual_parte_do_arquivo_de_origem():
     Se ela for pré-preenchida a partir do destino (já errado), continua
     procurando a obra errada — foi o que aconteceu com Dr. Stone/Dr. House.
     """
+
     class _Op:
         source = Path("/dl/Dr.STONE.S01E20.1080p.CR.WEB-DL.AAC2.0.H.264.DUAL-BiOMA.mkv")
         destination = Path("/dl/Dr. House (2004) [tmdbid-1408]/Season 01/Dr. House - S01E20.mkv")
@@ -176,19 +183,23 @@ def test_busca_manual_parte_do_arquivo_de_origem():
 # Legendas externas — _video-external-streams.md
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("stem,language,forced,hi", [
-    ("Film.default", None, False, False),
-    ("Film.default.en.forced", "eng", True, False),
-    ("Film.forced.en", "eng", True, False),
-    ("Film.en.sdh", "eng", False, True),
-    ("Film.eng.cc", "eng", False, True),
-    # "hi" sozinho = Hindi; com outro idioma = surdez (regra da doc)
-    ("Film.hi", "hin", False, False),
-    ("Film.en.hi", "eng", False, True),
-    ("Film.hi.en", "eng", False, True),
-    ("Film.English Commentary.en", "eng", False, False),
-    ("The.Great.Flood", None, False, False),
-])
+
+@pytest.mark.parametrize(
+    "stem,language,forced,hi",
+    [
+        ("Film.default", None, False, False),
+        ("Film.default.en.forced", "eng", True, False),
+        ("Film.forced.en", "eng", True, False),
+        ("Film.en.sdh", "eng", False, True),
+        ("Film.eng.cc", "eng", False, True),
+        # "hi" sozinho = Hindi; com outro idioma = surdez (regra da doc)
+        ("Film.hi", "hin", False, False),
+        ("Film.en.hi", "eng", False, True),
+        ("Film.hi.en", "eng", False, True),
+        ("Film.English Commentary.en", "eng", False, False),
+        ("The.Great.Flood", None, False, False),
+    ],
+)
 def test_flags_de_legenda_da_doc(stem, language, forced, hi):
     info = parse_subtitle_name(stem)
     assert info["language"] == language
@@ -226,13 +237,16 @@ def test_pt_pt_e_a_unica_excecao_as_3_letras():
     assert build_subtitle_name("Movie", "por", ".srt") == "Movie.por.srt"
 
 
-@pytest.mark.parametrize("filename,internal", [
-    ("Movie.pt-PT.srt", "por-pt"),
-    ("Movie.pt-pt.srt", "por-pt"),
-    ("Movie.pt-PT.sdh.srt", "por-pt"),
-    ("Movie.pt-BR.srt", "por"),
-    ("Movie.por.srt", "por"),
-])
+@pytest.mark.parametrize(
+    "filename,internal",
+    [
+        ("Movie.pt-PT.srt", "por-pt"),
+        ("Movie.pt-pt.srt", "por-pt"),
+        ("Movie.pt-PT.sdh.srt", "por-pt"),
+        ("Movie.pt-BR.srt", "por"),
+        ("Movie.por.srt", "por"),
+    ],
+)
 def test_ida_e_volta_do_codigo_de_idioma(filename, internal):
     """O que o jellyfix grava, ele precisa saber reler (idempotência)."""
     assert parse_subtitle_name(Path(filename).stem)["language"] == internal
@@ -259,12 +273,15 @@ def test_pt_pt_sobrevive_a_um_segundo_passe(tmp_path, _config):
     assert sub_ops == []
 
 
-@pytest.mark.parametrize("filename,expected", [
-    ("Movie.eng.cc.srt", "eng"),
-    ("Movie.en.sdh.srt", "eng"),
-    ("Movie.pt-BR.srt", "por"),
-    ("The.Great.Flood.srt", None),
-])
+@pytest.mark.parametrize(
+    "filename,expected",
+    [
+        ("Movie.eng.cc.srt", "eng"),
+        ("Movie.en.sdh.srt", "eng"),
+        ("Movie.pt-BR.srt", "por"),
+        ("The.Great.Flood.srt", None),
+    ],
+)
 def test_subtitle_language_of_filename(filename, expected):
     assert parse_subtitle_name(Path(filename).stem)["language"] == expected
 
@@ -297,16 +314,20 @@ def test_legenda_com_flag_nao_e_apagada_como_estrangeira(tmp_path, _config):
 # Extras — _video-external-extras.md
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("relative", [
-    "Best_Movie_Ever (2019)/trailer.mp4",
-    "Best_Movie_Ever (2019)/sample.mp4",
-    "Best_Movie_Ever (2019)/Preview Trailer.trailer.mp4",
-    "Best_Movie_Ever (2019)/Making of The Best Movie Ever-behindthescenes.mp4",
-    "Best_Movie_Ever (2019)/behind the scenes/Finding the right score.mp4",
-    "Best_Movie_Ever (2019)/extras/Home recreation.mp4",
-    "Awesome TV Show (2024)/Season 1/trailers/trailer1.mp4",
-    "Awesome TV Show (2024)/theme-music/Series Opening.wav",
-])
+
+@pytest.mark.parametrize(
+    "relative",
+    [
+        "Best_Movie_Ever (2019)/trailer.mp4",
+        "Best_Movie_Ever (2019)/sample.mp4",
+        "Best_Movie_Ever (2019)/Preview Trailer.trailer.mp4",
+        "Best_Movie_Ever (2019)/Making of The Best Movie Ever-behindthescenes.mp4",
+        "Best_Movie_Ever (2019)/behind the scenes/Finding the right score.mp4",
+        "Best_Movie_Ever (2019)/extras/Home recreation.mp4",
+        "Awesome TV Show (2024)/Season 1/trailers/trailer1.mp4",
+        "Awesome TV Show (2024)/theme-music/Series Opening.wav",
+    ],
+)
 def test_extras_sao_reconhecidos(relative):
     assert is_extras_path(Path(relative), Path()) is True
 
@@ -346,12 +367,26 @@ def test_extras_nao_viram_filmes(tmp_path, _config):
 # Artes — _metadata-images.md
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("name", [
-    "cover.jpg", "folder.jpg", "poster.png", "backdrop.webp", "logo.png",
-    "banner.jpg", "thumb.jpg", "clearlogo.png", "landscape.jpg", "disc.png",
-    "backdrop-1.jpg", "backdrop2.jpg", "movie-logo.png",
-    "S01E01 Some Episode-thumb.jpg",
-])
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "cover.jpg",
+        "folder.jpg",
+        "poster.png",
+        "backdrop.webp",
+        "logo.png",
+        "banner.jpg",
+        "thumb.jpg",
+        "clearlogo.png",
+        "landscape.jpg",
+        "disc.png",
+        "backdrop-1.jpg",
+        "backdrop2.jpg",
+        "movie-logo.png",
+        "S01E01 Some Episode-thumb.jpg",
+    ],
+)
 def test_artes_reconhecidas_pelo_jellyfin(name):
     assert is_jellyfin_image(Path(name)) is True
 
@@ -387,6 +422,7 @@ def test_artes_do_jellyfin_nao_sao_marcadas_como_indesejadas(tmp_path, _config):
 # ---------------------------------------------------------------------------
 # Estrutura de saída — movies.md / shows.md
 # ---------------------------------------------------------------------------
+
 
 def test_filme_segue_o_padrao_da_doc(tmp_path, _config):
     from jellyfix.core.renamer import Renamer
@@ -539,8 +575,7 @@ def test_extras_acompanham_o_video_preservando_subpasta(tmp_path, _config):
     renamer = Renamer()
     renamer.replan_for_video_with_metadata(
         video,
-        Metadata(title="Interestelar", year=2014, tmdb_id=157336,
-                 original_title="Interstellar", media_type="movie"),
+        Metadata(title="Interestelar", year=2014, tmdb_id=157336, original_title="Interstellar", media_type="movie"),
     )
     renamer.execute_operations(dry_run=False)
 
@@ -589,11 +624,9 @@ def test_container_do_workdir_nunca_e_removido(tmp_path, _config):
 
     renamer = Renamer()
     renamer.work_dir = work
-    renamer.operations = [
-        RenameOperation(source=origem, destination=destino, operation_type="move", reason="teste")
-    ]
+    renamer.operations = [RenameOperation(source=origem, destination=destino, operation_type="move", reason="teste")]
     renamer.execute_operations(dry_run=False)
 
     assert not source.exists()  # esvaziada -> removida
-    assert outer.exists()       # acima do work_dir: NUNCA é tocado
+    assert outer.exists()  # acima do work_dir: NUNCA é tocado
     assert tmp_path.exists()

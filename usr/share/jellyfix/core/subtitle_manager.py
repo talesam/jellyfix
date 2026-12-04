@@ -31,6 +31,7 @@ try:
     from subliminal import compute_score
     from subliminal.video import Video
     from babelfish import Language
+
     HAS_SUBLIMINAL = True
 except ImportError:
     HAS_SUBLIMINAL = False
@@ -57,8 +58,7 @@ def invalidate_subliminal_token_cache(reason: str = "") -> bool:
     """
     removidos = False
     base = _cache_dir()
-    for nome in ("subliminal.dbm", "subliminal.dbm.db",
-                 "subliminal.dbm.dogpile.lock", "subliminal.dbm.rw.lock"):
+    for nome in ("subliminal.dbm", "subliminal.dbm.db", "subliminal.dbm.dogpile.lock", "subliminal.dbm.rw.lock"):
         alvo = base / nome
         try:
             if alvo.exists():
@@ -90,7 +90,8 @@ def _configure_subliminal_cache(username: str = "") -> None:
     if not HAS_SUBLIMINAL or _CACHE_CONFIGURED:
         return
     from subliminal.cache import region
-    if getattr(region, 'is_configured', False):
+
+    if getattr(region, "is_configured", False):
         _CACHE_CONFIGURED = True
         return
 
@@ -106,9 +107,7 @@ def _configure_subliminal_cache(username: str = "") -> None:
         except OSError:
             pass
         if username and anterior and anterior != username:
-            invalidate_subliminal_token_cache(
-                reason=f"{anterior} → {username}"
-            )
+            invalidate_subliminal_token_cache(reason=f"{anterior} → {username}")
         if username and anterior != username:
             try:
                 marcador.write_text(username, encoding="utf-8")
@@ -116,13 +115,13 @@ def _configure_subliminal_cache(username: str = "") -> None:
                 pass
 
         region.configure(
-            'dogpile.cache.dbm',
-            arguments={'filename': str(cache_dir / "subliminal.dbm")},
+            "dogpile.cache.dbm",
+            arguments={"filename": str(cache_dir / "subliminal.dbm")},
         )
     except Exception as e:  # noqa: BLE001 - dogpile's dbm backend raises its own and dbm's errors
         # The session token then lasts this run only.
         get_logger().warning(_("Could not keep the subtitle session on disk: %s") % e)
-        region.configure('dogpile.cache.memory')
+        region.configure("dogpile.cache.memory")
     _CACHE_CONFIGURED = True
 
 
@@ -164,11 +163,12 @@ def _patch_opensubtitlescom_languages() -> None:
     try:
         from subliminal.providers.opensubtitlescom import OpenSubtitlesComProvider
 
-        OpenSubtitlesComProvider.languages.add(Language('por', 'PT'))
+        OpenSubtitlesComProvider.languages.add(Language("por", "PT"))
         _OSCOM_LANGUAGES_PATCHED = True
     except (ImportError, AttributeError) as e:
         # A subliminal without the provider or its language set: pt-PT searches find nothing.
         get_logger().debug(f"Could not add pt-PT to OpenSubtitles.com's languages: {e}")
+
 
 # Curated provider list: fast and reliable for multilingual subtitle search.
 # NOTE: the legacy "opensubtitles" XML-RPC provider was intentionally dropped —
@@ -188,49 +188,50 @@ TITLE_SEARCH_DOWNLOAD_ATTEMPTS = 3
 
 # Language display names mapping (ISO 639-2 to human readable)
 LANGUAGE_NAMES = {
-    'por': 'Português',
-    'por-pt': 'Português (Portugal)',
-    'eng': 'English',
-    'spa': 'Español',
-    'fre': 'Français',
-    'ger': 'Deutsch',
-    'ita': 'Italiano',
-    'jpn': '日本語',
-    'kor': '한국어',
-    'chi': '中文',
-    'rus': 'Русский',
-    'ara': 'العربية',
-    'hin': 'हिन्दी',
-    'tur': 'Türkçe',
-    'pol': 'Polski',
-    'dut': 'Nederlands',
-    'swe': 'Svenska',
-    'nor': 'Norsk',
-    'dan': 'Dansk',
-    'fin': 'Suomi',
-    'gre': 'Ελληνικά',
-    'heb': 'עברית',
-    'tha': 'ไทย',
-    'vie': 'Tiếng Việt',
-    'ind': 'Bahasa Indonesia',
-    'may': 'Bahasa Melayu',
-    'rum': 'Română',
-    'hun': 'Magyar',
-    'cze': 'Čeština',
-    'ukr': 'Українська',
+    "por": "Português",
+    "por-pt": "Português (Portugal)",
+    "eng": "English",
+    "spa": "Español",
+    "fre": "Français",
+    "ger": "Deutsch",
+    "ita": "Italiano",
+    "jpn": "日本語",
+    "kor": "한국어",
+    "chi": "中文",
+    "rus": "Русский",
+    "ara": "العربية",
+    "hin": "हिन्दी",
+    "tur": "Türkçe",
+    "pol": "Polski",
+    "dut": "Nederlands",
+    "swe": "Svenska",
+    "nor": "Norsk",
+    "dan": "Dansk",
+    "fin": "Suomi",
+    "gre": "Ελληνικά",
+    "heb": "עברית",
+    "tha": "ไทย",
+    "vie": "Tiếng Việt",
+    "ind": "Bahasa Indonesia",
+    "may": "Bahasa Melayu",
+    "rum": "Română",
+    "hun": "Magyar",
+    "cze": "Čeština",
+    "ukr": "Українська",
 }
 
 
 @dataclass
 class SubtitleResult:
     """Represents a subtitle search result for manual selection"""
+
     id: str
     language: str  # ISO 639-2 code (e.g., 'por', 'eng')
     provider: str
     release_name: str
     score: int
     subtitle_obj: Any  # The actual Subtitle object
-    
+
     # Enhanced fields for better UX
     language_name: str = ""  # Human readable (e.g., "Português (Brasil)")
     language_country: str = ""  # Country variant (e.g., "BR", "PT")
@@ -263,9 +264,7 @@ class SubtitleManager:
             self.logger.warning("Subliminal library not found. Subtitle downloading disabled.")
         else:
             _patch_opensubtitlescom_languages()
-            _configure_subliminal_cache(
-                self._active_opensubtitles_account().get('username', '')
-            )
+            _configure_subliminal_cache(self._active_opensubtitles_account().get("username", ""))
 
     def is_available(self) -> bool:
         """Check if subtitle downloading is available (libraries installed)"""
@@ -283,16 +282,16 @@ class SubtitleManager:
         preference must be requested as Portuguese from Portugal.
         """
         if not languages:
-            languages = self.config.kept_languages or ['por', 'eng']
+            languages = self.config.kept_languages or ["por", "eng"]
 
         langs: set = set()
         for language in languages:
             code = str(language).lower()
             if code in ("por-pt", "pt-pt"):
-                langs.add(Language('por', 'PT'))
+                langs.add(Language("por", "PT"))
             elif code in ("por", "pt", "por-br", "pt-br"):
-                langs.add(Language('por'))
-                langs.add(Language('por', 'BR'))
+                langs.add(Language("por"))
+                langs.add(Language("por", "BR"))
             else:
                 langs.add(_babelfish_language(code))
         return langs
@@ -307,7 +306,7 @@ class SubtitleManager:
         """
         if not text:
             return set()
-        limpo = ''.join(c if (c.isalnum() or c.isspace()) else ' ' for c in text.lower())
+        limpo = "".join(c if (c.isalnum() or c.isspace()) else " " for c in text.lower())
         return {p for p in limpo.split() if p}
 
     @staticmethod
@@ -320,16 +319,16 @@ class SubtitleManager:
         legendas apareciam como "Unknown release" na busca manual — o usuário
         escolhia às cegas, sem saber qual batia com o vídeo dele.
         """
-        for attr in ('release', 'file_name', 'info', 'release_info', 'movie_full_name'):
+        for attr in ("release", "file_name", "info", "release_info", "movie_full_name"):
             value = getattr(sub, attr, None)
             if value:
                 return str(value)
 
-        releases = getattr(sub, 'releases', None) or []
+        releases = getattr(sub, "releases", None) or []
         if releases and releases[0]:
             return str(releases[0])
 
-        for attr in ('movie_name', 'series_title', 'series', 'movie_title'):
+        for attr in ("movie_name", "series_title", "series", "movie_title"):
             value = getattr(sub, attr, None)
             if value:
                 return str(value)
@@ -352,52 +351,52 @@ class SubtitleManager:
 
     def _language_country_code(self, language: Any) -> str:
         """Return a language object's country code (BR/PT/etc.), if present."""
-        country = getattr(language, 'country', None)
+        country = getattr(language, "country", None)
         if not country:
             return ""
-        alpha2 = getattr(country, 'alpha2', None)
+        alpha2 = getattr(country, "alpha2", None)
         return str(alpha2 or country).upper()
 
     def _subtitle_language_code(self, sub: Any) -> str:
         """Return Jellyfix's internal language code, preserving pt-PT."""
         lang_code = _language_code(sub.language)
-        if lang_code == 'por' and self._get_portuguese_variant(sub) == 'por-pt':
-            return 'por-pt'
+        if lang_code == "por" and self._get_portuguese_variant(sub) == "por-pt":
+            return "por-pt"
         return lang_code
 
     def _get_providers(self) -> list[str]:
         """Primary providers, from config with a safe default."""
-        return list(getattr(self.config, 'subtitle_providers', None) or DEFAULT_PROVIDERS)
+        return list(getattr(self.config, "subtitle_providers", None) or DEFAULT_PROVIDERS)
 
     def _get_extra_providers(self) -> list[str]:
         """Fallback providers, queried only when the primaries find nothing."""
-        return list(getattr(self.config, 'subtitle_extra_providers', None) or DEFAULT_EXTRA_PROVIDERS)
+        return list(getattr(self.config, "subtitle_extra_providers", None) or DEFAULT_EXTRA_PROVIDERS)
 
     def _configured_opensubtitles_accounts(self) -> list[dict[str, str]]:
         """Normalize multi-account config and retain legacy compatibility."""
         accounts: list[dict[str, str]] = []
         seen = set()
-        for raw in getattr(self.config, 'opensubtitles_accounts', None) or []:
+        for raw in getattr(self.config, "opensubtitles_accounts", None) or []:
             if not isinstance(raw, dict):
                 continue
-            username = str(raw.get('username') or '').strip()
-            password = str(raw.get('password') or '')
+            username = str(raw.get("username") or "").strip()
+            password = str(raw.get("password") or "")
             if not (username and password) or username.casefold() in seen:
                 continue
-            account = {'username': username, 'password': password}
-            apikey = str(raw.get('apikey') or '').strip()
+            account = {"username": username, "password": password}
+            apikey = str(raw.get("apikey") or "").strip()
             if apikey:
-                account['apikey'] = apikey
+                account["apikey"] = apikey
             accounts.append(account)
             seen.add(username.casefold())
 
-        username = str(getattr(self.config, 'opensubtitles_username', '') or '').strip()
-        password = str(getattr(self.config, 'opensubtitles_password', '') or '')
+        username = str(getattr(self.config, "opensubtitles_username", "") or "").strip()
+        password = str(getattr(self.config, "opensubtitles_password", "") or "")
         if username and password and username.casefold() not in seen:
-            account = {'username': username, 'password': password}
-            apikey = str(getattr(self.config, 'opensubtitles_apikey', '') or '').strip()
+            account = {"username": username, "password": password}
+            apikey = str(getattr(self.config, "opensubtitles_apikey", "") or "").strip()
             if apikey:
-                account['apikey'] = apikey
+                account["apikey"] = apikey
             accounts.insert(0, account)
         return accounts
 
@@ -413,6 +412,7 @@ class SubtitleManager:
         # The stored session token belongs to the account used before the edit.
         if HAS_SUBLIMINAL:
             from subliminal.cache import region
+
             region.invalidate(hard=True)
 
     def _active_opensubtitles_account(self) -> dict[str, str]:
@@ -429,10 +429,11 @@ class SubtitleManager:
         self._opensubtitles_account_index = index
         try:
             from subliminal.cache import region
+
             region.invalidate(hard=True)
         except ImportError as e:
             self.logger.debug(f"Could not invalidate OpenSubtitles session: {e}")
-        username = self._active_opensubtitles_account().get('username', '')
+        username = self._active_opensubtitles_account().get("username", "")
         self.logger.info(_("OpenSubtitles limit reached; switching to account: %s") % username)
         # The API permits one login per second per IP. Account switches require
         # a fresh login, so leave a small margin before the provider retry.
@@ -440,7 +441,7 @@ class SubtitleManager:
 
     def _request_timeout(self) -> int:
         """Seconds each subtitle provider request may take."""
-        return int(getattr(self.config, 'subtitle_timeout', 15) or 15)
+        return int(getattr(self.config, "subtitle_timeout", 15) or 15)
 
     def _get_provider_configs(self) -> dict[str, dict[str, Any]]:
         """Build per-provider tuning passed to subliminal.
@@ -451,28 +452,24 @@ class SubtitleManager:
         them return zero subtitles. Logging in (if configured) lifts the strict
         anonymous rate/download limits.
         """
-        max_pages = int(getattr(self.config, 'subtitle_max_pages', 1) or 1)
+        max_pages = int(getattr(self.config, "subtitle_max_pages", 1) or 1)
         timeout = self._request_timeout()
 
         oscom: dict[str, Any] = {
-            'max_result_pages': max_pages,
-            'timeout': timeout,
+            "max_result_pages": max_pages,
+            "timeout": timeout,
         }
         account = self._active_opensubtitles_account()
-        username = account.get('username', '')
-        password = account.get('password', '')
-        apikey = (
-            account.get('apikey', '')
-            or getattr(self.config, 'opensubtitles_apikey', '')
-            or ''
-        )
+        username = account.get("username", "")
+        password = account.get("password", "")
+        apikey = account.get("apikey", "") or getattr(self.config, "opensubtitles_apikey", "") or ""
         if username and password:
-            oscom['username'] = username
-            oscom['password'] = password
+            oscom["username"] = username
+            oscom["password"] = password
         if apikey:
-            oscom['apikey'] = apikey
+            oscom["apikey"] = apikey
 
-        return {'opensubtitlescom': oscom}
+        return {"opensubtitlescom": oscom}
 
     def _has_opensubtitles_login(self) -> bool:
         """Whether opensubtitles.com credentials are configured."""
@@ -486,18 +483,19 @@ class SubtitleManager:
         """
         import requests
         from subliminal.providers.opensubtitlescom import (
-            OPENSUBTITLESCOM_API_KEY, OpenSubtitlesComProvider,
+            OPENSUBTITLESCOM_API_KEY,
+            OpenSubtitlesComProvider,
         )
 
         headers = {
-            'Api-Key': apikey or OPENSUBTITLESCOM_API_KEY,
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'User-Agent': OpenSubtitlesComProvider.user_agent,
+            "Api-Key": apikey or OPENSUBTITLESCOM_API_KEY,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": OpenSubtitlesComProvider.user_agent,
         }
         response = requests.post(
-            'https://api.opensubtitles.com/api/v1/login',
-            json={'username': username, 'password': password},
+            "https://api.opensubtitles.com/api/v1/login",
+            json={"username": username, "password": password},
             headers=headers,
             timeout=self._request_timeout(),
         )
@@ -514,7 +512,7 @@ class SubtitleManager:
             return False, _("Username and password are both required")
 
         try:
-            apikey = getattr(self.config, 'opensubtitles_apikey', '') or ''
+            apikey = getattr(self.config, "opensubtitles_apikey", "") or ""
             # A API aceita 1 login por segundo por IP e responde 429 acima
             # disso. Sem tratar, testar duas vezes seguidas devolvia um erro
             # de "limite" que parecia (erradamente) senha errada.
@@ -530,7 +528,7 @@ class SubtitleManager:
 
             # Surface the real API message (e.g. "use your username, not e-mail")
             try:
-                api_msg = r.json().get('message', '') or r.reason
+                api_msg = r.json().get("message", "") or r.reason
             except ValueError:
                 api_msg = r.reason
 
@@ -548,7 +546,7 @@ class SubtitleManager:
                     "account only works in the API after confirming the e-mail."
                 )
 
-            if '@' in username and r.status_code == 400:
+            if "@" in username and r.status_code == 400:
                 api_msg = _("Use your username, not your e-mail address.")
             return False, api_msg
 
@@ -568,8 +566,8 @@ class SubtitleManager:
             ou None se não der para consultar. Nunca lança.
         """
         account = self._active_opensubtitles_account()
-        username = account.get('username', '')
-        password = account.get('password', '')
+        username = account.get("username", "")
+        password = account.get("password", "")
         if not (username and password):
             return None
         cache_key = username.casefold()
@@ -579,28 +577,29 @@ class SubtitleManager:
         try:
             import requests
 
-            apikey = account.get('apikey', '') or getattr(self.config, 'opensubtitles_apikey', '') or ''
+            apikey = account.get("apikey", "") or getattr(self.config, "opensubtitles_apikey", "") or ""
             login, headers = self._opensubtitles_login(username, password, apikey)
             if login.status_code != 200:
                 self._quota_cache[cache_key] = None
                 return None
 
-            headers['Authorization'] = f"Bearer {login.json().get('token')}"
+            headers["Authorization"] = f"Bearer {login.json().get('token')}"
             info = requests.get(
-                'https://api.opensubtitles.com/api/v1/infos/user',
-                headers=headers, timeout=self._request_timeout(),
+                "https://api.opensubtitles.com/api/v1/infos/user",
+                headers=headers,
+                timeout=self._request_timeout(),
             )
             if info.status_code != 200:
                 self._quota_cache[cache_key] = None
                 return None
 
-            data = info.json().get('data', {})
+            data = info.json().get("data", {})
             quota = {
-                'remaining': data.get('remaining_downloads'),
-                'allowed': data.get('allowed_downloads'),
-                'used': data.get('downloads_count'),
-                'reset_in': data.get('reset_time'),
-                'vip': data.get('vip'),
+                "remaining": data.get("remaining_downloads"),
+                "allowed": data.get("allowed_downloads"),
+                "used": data.get("downloads_count"),
+                "reset_in": data.get("reset_time"),
+                "vip": data.get("vip"),
             }
             self._quota_cache[cache_key] = quota
             return quota
@@ -612,7 +611,7 @@ class SubtitleManager:
 
     def _retry_with_next_opensubtitles_account(self, sub: Any) -> bool:
         """Retry an empty OpenSubtitles download with each remaining account."""
-        if getattr(sub, 'provider_name', '') != 'opensubtitlescom':
+        if getattr(sub, "provider_name", "") != "opensubtitlescom":
             return False
         account_count = len(self._opensubtitles_accounts)
         if account_count < 2:
@@ -632,8 +631,7 @@ class SubtitleManager:
                     (current + offset) % account_count
                     for offset in range(1, account_count + 1)
                     if (current + offset) % account_count not in tried
-                    and (current + offset) % account_count
-                    not in self._exhausted_opensubtitles_accounts
+                    and (current + offset) % account_count not in self._exhausted_opensubtitles_accounts
                 ),
                 None,
             )
@@ -661,16 +659,14 @@ class SubtitleManager:
         Só faz sentido quando AINDA HÁ cota: aí o conteúdo vazio não é limite
         diário, e sim token inválido guardado em disco.
         """
-        if getattr(sub, 'provider_name', '') != 'opensubtitlescom':
+        if getattr(sub, "provider_name", "") != "opensubtitlescom":
             return False
         if self._token_reset_done:
             return False
 
         cota = self.get_opensubtitles_quota()
-        if cota and cota.get('remaining') == 0:
-            self._exhausted_opensubtitles_accounts.add(
-                self._opensubtitles_account_index
-            )
+        if cota and cota.get("remaining") == 0:
+            self._exhausted_opensubtitles_accounts.add(self._opensubtitles_account_index)
             return False  # quota exhausted; relogging cannot help
 
         self._token_reset_done = True
@@ -680,6 +676,7 @@ class SubtitleManager:
         # .dbm só deixaria a região apontando para um arquivo que não existe.
         try:
             from subliminal.cache import region
+
             region.invalidate(hard=True)
             self.logger.info(_("Subtitle session cache cleared (stale session)"))
         except ImportError as e:
@@ -688,6 +685,7 @@ class SubtitleManager:
 
         try:
             from subliminal import download_subtitles as subliminal_download
+
             subliminal_download([sub], provider_configs=provider_configs)
         except Exception as e:  # noqa: BLE001 - subliminal and its providers raise errors of their own
             self.logger.debug(f"Nova tentativa após limpar a sessão falhou: {e}")
@@ -702,7 +700,7 @@ class SubtitleManager:
         anonymous). Without credentials, subliminal swallows the AuthenticationError
         and we just get empty content — so surface an actionable message instead.
         """
-        if provider != 'opensubtitlescom':
+        if provider != "opensubtitlescom":
             return ""
 
         if not self._has_opensubtitles_login():
@@ -715,28 +713,24 @@ class SubtitleManager:
 
         # Com login configurado, a causa mais comum é a cota diária estourada.
         quota = self.get_opensubtitles_quota()
-        if len(self._exhausted_opensubtitles_accounts) >= len(
-            self._opensubtitles_accounts
-        ) > 1:
-            return _(
-                "Download refused by all configured opensubtitles.com accounts."
-            )
-        if quota and quota.get('remaining') == 0:
+        if len(self._exhausted_opensubtitles_accounts) >= len(self._opensubtitles_accounts) > 1:
+            return _("Download refused by all configured opensubtitles.com accounts.")
+        if quota and quota.get("remaining") == 0:
             return _(
                 "opensubtitles.com daily download limit reached "
                 "(%(used)s of %(allowed)s used). The subtitle WAS found, only the "
                 "download was refused. Quota resets in %(reset)s."
             ) % {
-                'used': quota.get('used'),
-                'allowed': quota.get('allowed'),
-                'reset': quota.get('reset_in') or _("less than 24 hours"),
+                "used": quota.get("used"),
+                "allowed": quota.get("allowed"),
+                "reset": quota.get("reset_in") or _("less than 24 hours"),
             }
 
-        if quota and quota.get('remaining') is not None:
-            return _(
-                "Download refused by opensubtitles.com (%(remaining)s of %(allowed)s "
-                "downloads left today)."
-            ) % {'remaining': quota.get('remaining'), 'allowed': quota.get('allowed')}
+        if quota and quota.get("remaining") is not None:
+            return _("Download refused by opensubtitles.com (%(remaining)s of %(allowed)s downloads left today).") % {
+                "remaining": quota.get("remaining"),
+                "allowed": quota.get("allowed"),
+            }
 
         return _("Download refused by opensubtitles.com. Check the login in Settings.")
 
@@ -755,7 +749,9 @@ class SubtitleManager:
     def _existing_subtitle_languages(self, video_path: Path) -> dict[str, list[Path]]:
         """Find language-tagged sidecars belonging to one video."""
         from ..utils.helpers import (
-            SUBTITLE_EXTENSIONS, detect_subtitle_language, parse_subtitle_name,
+            SUBTITLE_EXTENSIONS,
+            detect_subtitle_language,
+            parse_subtitle_name,
         )
 
         existing: dict[str, list[Path]] = {}
@@ -775,28 +771,32 @@ class SubtitleManager:
             except FileNotFoundError:
                 continue
             parsed = parse_subtitle_name(candidate.stem)
-            language = parsed['language']
-            if parsed['forced'] or parsed['base_name'].casefold() != video_stem:
+            language = parsed["language"]
+            if parsed["forced"] or parsed["base_name"].casefold() != video_stem:
                 continue
             if not language:
                 language = detect_subtitle_language(
                     candidate,
-                    min_portuguese_words=getattr(self.config, 'min_pt_words', 5),
+                    min_portuguese_words=getattr(self.config, "min_pt_words", 5),
                 )
             if language:
                 existing.setdefault(language, []).append(candidate)
         return existing
 
-    def download_subtitles(self, video_path: Path, languages: list[str] | None = None, 
-                           providers: list[str] | None = None,
-                           tmdb_title: str | None = None,
-                           tmdb_year: int | None = None,
-                           tmdb_id: int | None = None,
-                           is_episode: bool = False,
-                           season: int | None = None,
-                           episode: int | None = None,
-                           min_score: int = 0,
-                           search_titles: list[str] | None = None) -> dict[str, list[Path]]:
+    def download_subtitles(
+        self,
+        video_path: Path,
+        languages: list[str] | None = None,
+        providers: list[str] | None = None,
+        tmdb_title: str | None = None,
+        tmdb_year: int | None = None,
+        tmdb_id: int | None = None,
+        is_episode: bool = False,
+        season: int | None = None,
+        episode: int | None = None,
+        min_score: int = 0,
+        search_titles: list[str] | None = None,
+    ) -> dict[str, list[Path]]:
         """
         Download subtitles for a video file using multi-level search.
 
@@ -835,7 +835,7 @@ class SubtitleManager:
             if self.config.kept_languages:
                 languages = self.config.kept_languages
             else:
-                languages = ['por', 'eng']
+                languages = ["por", "eng"]
 
         languages = self._normalize_requested_languages(languages)
         existing = self._existing_subtitle_languages(video_path)
@@ -847,8 +847,8 @@ class SubtitleManager:
             self.logger.info(
                 _("Subtitles already present for %(video)s: %(languages)s")
                 % {
-                    'video': video_path.name,
-                    'languages': ', '.join(sorted(satisfied)),
+                    "video": video_path.name,
+                    "languages": ", ".join(sorted(satisfied)),
                 }
             )
         if not missing_langs:
@@ -857,24 +857,22 @@ class SubtitleManager:
         # Convert to set of Language objects (see _build_languages for pt-BR handling)
         langs = self._build_languages(list(missing_langs))
 
-        self.logger.info(_("Searching subtitles for: %s (Languages: %s)") %
-                         (video_path.name, ", ".join(languages)))
+        self.logger.info(_("Searching subtitles for: %s (Languages: %s)") % (video_path.name, ", ".join(languages)))
 
         # Level 1: Search by hash
         result = self._search_by_hash(video_path, langs, providers, min_score)
-        
+
         if result:
             all_results.update(result)
             # Remove found languages from missing
             missing_langs -= set(result.keys())
             self.logger.info(_("Level 1 (hash) found: %s") % ", ".join(result.keys()))
-        
+
         titles = search_titles or ([tmdb_title] if tmdb_title else [])
 
         # If we still have missing languages and have TMDB info, try Level 2
         if missing_langs and titles:
-            self.logger.info(_("Missing languages: %s - trying TMDB title search") % 
-                           ", ".join(missing_langs))
+            self.logger.info(_("Missing languages: %s - trying TMDB title search") % ", ".join(missing_langs))
 
             result2 = self._search_by_titles(
                 video_path=video_path,
@@ -885,20 +883,20 @@ class SubtitleManager:
                 is_episode=is_episode,
                 season=season,
                 episode=episode,
-                min_score=min_score
+                min_score=min_score,
             )
-            
+
             if result2:
                 all_results.update(result2)
                 missing_langs -= set(result2.keys())
                 self.logger.info(_("Level 2 (TMDB) found: %s") % ", ".join(result2.keys()))
-        
+
         if missing_langs:
             self.logger.info(_("Still missing: %s (try manual search)") % ", ".join(missing_langs))
-        
+
         if not all_results:
             self.logger.info(_("No subtitles found for: %s") % video_path.name)
-        
+
         return all_results
 
     def download_subtitles_batch(
@@ -946,8 +944,8 @@ class SubtitleManager:
                 self.logger.info(
                     _("Subtitles already present for %(video)s: %(languages)s")
                     % {
-                        'video': video_path.name,
-                        'languages': ', '.join(sorted(satisfied)),
+                        "video": video_path.name,
+                        "languages": ", ".join(sorted(satisfied)),
                     }
                 )
             missing_by_video[video_path] = set(languages) - satisfied
@@ -956,14 +954,12 @@ class SubtitleManager:
         # Phase 1: group videos by missing languages so the batch provider call
         # never requests a sidecar that already exists for one of them.
         self.logger.info(_("Batch Level 1: scanning %d videos by hash...") % total)
-        existing_videos = [
-            vpath for vpath in video_paths
-            if vpath.exists() and missing_by_video[vpath]
-        ]
+        existing_videos = [vpath for vpath in video_paths if vpath.exists() and missing_by_video[vpath]]
         scanned: dict[Path, Any] = {}
         if existing_videos:
             # ffprobe/hashing is I/O-bound — parallelize across cores
             from concurrent.futures import ThreadPoolExecutor
+
             max_workers = min(8, max(2, (os.cpu_count() or 4)))
             with ThreadPoolExecutor(max_workers=max_workers) as pool:
                 future_to_path = {pool.submit(scan_video, vp): vp for vp in existing_videos}
@@ -979,8 +975,7 @@ class SubtitleManager:
         missing_langs = {vpath: self._build_languages(list(missing_by_video[vpath])) for vpath in scanned}
         listed: dict[Path, list[Any]] = {}
         try:
-            with AsyncProviderPool(providers=use_providers,
-                                   provider_configs=self._get_provider_configs()) as pool:
+            with AsyncProviderPool(providers=use_providers, provider_configs=self._get_provider_configs()) as pool:
                 for vpath, video_obj in scanned.items():
                     listed[vpath] = pool.list_subtitles(video_obj, missing_langs[vpath])
         except Exception as e:  # noqa: BLE001 - subliminal and its providers raise errors of their own
@@ -1046,8 +1041,10 @@ class SubtitleManager:
                 )
                 if result3:
                     all_results.setdefault(vpath, {}).update(result3)
-                    self.logger.info(_("Level 3 (fallback %s) found: %s for %s")
-                                     % (", ".join(extra_providers), ", ".join(result3.keys()), vpath.name))
+                    self.logger.info(
+                        _("Level 3 (fallback %s) found: %s for %s")
+                        % (", ".join(extra_providers), ", ".join(result3.keys()), vpath.name)
+                    )
 
         return all_results
 
@@ -1060,11 +1057,13 @@ class SubtitleManager:
     def _get_metadata_fetcher(self):
         if self._metadata_fetcher is None:
             from .metadata import MetadataFetcher
+
             self._metadata_fetcher = MetadataFetcher()
         return self._metadata_fetcher
 
-    def resolve_search_titles(self, path: Path, fallback_title: str | None,
-                              is_episode: bool, tmdb_id: int | None = None) -> list[str]:
+    def resolve_search_titles(
+        self, path: Path, fallback_title: str | None, is_episode: bool, tmdb_id: int | None = None
+    ) -> list[str]:
         """Títulos para buscar legenda, do mais para o menos provável de achar.
 
         Fonte única usada pela CLI e pela GUI. Os provedores (OpenSubtitles
@@ -1103,18 +1102,24 @@ class SubtitleManager:
         titles: list[str] = []
         seen = set()
         for title in candidates:
-            key = ' '.join(sorted(self._words(title or '')))
+            key = " ".join(sorted(self._words(title or "")))
             if key and key not in seen:
                 seen.add(key)
                 titles.append(title.strip())
         return titles
 
-    def _search_by_titles(self, video_path: Path, titles: list[str], year: int | None,
-                          languages: set[str], providers: list[str] | None = None,
-                          is_episode: bool = False,
-                          season: int | None = None,
-                          episode: int | None = None,
-                          min_score: int = 0) -> dict[str, list[Path]]:
+    def _search_by_titles(
+        self,
+        video_path: Path,
+        titles: list[str],
+        year: int | None,
+        languages: set[str],
+        providers: list[str] | None = None,
+        is_episode: bool = False,
+        season: int | None = None,
+        episode: int | None = None,
+        min_score: int = 0,
+    ) -> dict[str, list[Path]]:
         """Level 2 com fallback: tenta cada título só para os idiomas que faltam."""
         results: dict[str, list[Path]] = {}
         missing = set(languages)
@@ -1136,9 +1141,9 @@ class SubtitleManager:
             missing -= set(found)
         return results
 
-    def _search_by_hash(self, video_path: Path, langs: set, 
-                        providers: list[str] | None = None,
-                        min_score: int = 0) -> dict[str, list[Path]]:
+    def _search_by_hash(
+        self, video_path: Path, langs: set, providers: list[str] | None = None, min_score: int = 0
+    ) -> dict[str, list[Path]]:
         """
         Level 1: Search subtitles by video file hash.
 
@@ -1151,8 +1156,9 @@ class SubtitleManager:
 
             video = scan_video(video_path)
 
-            with AsyncProviderPool(providers=providers or self._get_providers(),
-                                   provider_configs=self._get_provider_configs()) as pool:
+            with AsyncProviderPool(
+                providers=providers or self._get_providers(), provider_configs=self._get_provider_configs()
+            ) as pool:
                 subtitles = pool.list_subtitles(video, langs)
             return self._download_best_per_language(video, video_path, subtitles, langs, min_score)
 
@@ -1160,15 +1166,21 @@ class SubtitleManager:
             self.logger.info(f"Hash search failed for {video_path.name}: {e}")
             return {}
 
-    def _search_by_title(self, video_path: Path, title: str, year: int | None,
-                         langs: set, providers: list[str] | None = None,
-                         is_episode: bool = False,
-                         season: int | None = None,
-                         episode: int | None = None,
-                         min_score: int = 0) -> dict[str, list[Path]]:
+    def _search_by_title(
+        self,
+        video_path: Path,
+        title: str,
+        year: int | None,
+        langs: set,
+        providers: list[str] | None = None,
+        is_episode: bool = False,
+        season: int | None = None,
+        episode: int | None = None,
+        min_score: int = 0,
+    ) -> dict[str, list[Path]]:
         """
         Level 2: Search subtitles by title (from TMDB metadata).
-        
+
         Uses list_subtitles to get all candidates, then validates each one
         to ensure it matches the correct movie/show before downloading.
         """
@@ -1189,36 +1201,37 @@ class SubtitleManager:
 
             video = Video.fromname(search_name)
 
-            with AsyncProviderPool(providers=providers or self._get_providers(),
-                                   provider_configs=self._get_provider_configs()) as pool:
+            with AsyncProviderPool(
+                providers=providers or self._get_providers(), provider_configs=self._get_provider_configs()
+            ) as pool:
                 all_subtitles = pool.list_subtitles(video, langs)
-            
+
             # Flatten results and validate each subtitle
             # Note: list_subtitles returns a list of subtitles, not a dict
             validated_subs = []
             title_words = self._words(title)
 
             self.logger.debug(f"Level 2: Received {len(all_subtitles)} subtitles from providers")
-            
+
             for sub in all_subtitles:
                 # Get provider name from subtitle object
-                provider = getattr(sub, 'provider_name', 'unknown')
-                
+                provider = getattr(sub, "provider_name", "unknown")
+
                 # Get subtitle release info for validation
                 release_info = self._subtitle_release_name(sub)
                 movie_name = (
-                    getattr(sub, 'series_title', '')
-                    or getattr(sub, 'movie_name', '')
-                    or getattr(sub, 'series', '')
-                    or ''
+                    getattr(sub, "series_title", "")
+                    or getattr(sub, "movie_name", "")
+                    or getattr(sub, "series", "")
+                    or ""
                 )
-                sub_year = getattr(sub, 'year', None)
-                
+                sub_year = getattr(sub, "year", None)
+
                 # Simplified validation - be very permissive
                 # Only reject if we have definitive proof it's wrong
                 is_valid = True
                 rejection_reason = None
-                
+
                 # Episódio: a temporada/episódio decide. O ano que os
                 # provedores devolvem para um episódio é o da exibição dele
                 # (S04 de uma série de 2016 sai em 2020), não o da estreia da
@@ -1232,7 +1245,7 @@ class SubtitleManager:
                 elif year and sub_year and abs(year - sub_year) > 2:
                     is_valid = False
                     rejection_reason = f"year mismatch ({sub_year} vs {year})"
-                
+
                 # Check if it's clearly a different movie (if movie_name is present)
                 if is_valid and movie_name:
                     # Only reject if names are completely different
@@ -1242,27 +1255,29 @@ class SubtitleManager:
                     if len(common_words) == 0 and len(title_words) > 0 and len(movie_words) > 0:
                         is_valid = False
                         rejection_reason = f"different movie: '{movie_name}'"
-                
+
                 if is_valid:
                     self.logger.debug(f"  [ACCEPT] {sub.language} from {provider}: {movie_name or release_info[:50]}")
                     validated_subs.append(sub)
                 else:
                     self.logger.debug(f"  [REJECT] {sub.language} from {provider}: {rejection_reason}")
-            
+
             if not validated_subs:
                 self.logger.info(f"Level 2: No validated subtitles for '{title}' ({year})")
                 return {}
-            
-            self.logger.info(_("Found %d validated subtitles by title for: %s") %
-                           (len(validated_subs), video_path.name))
+
+            self.logger.info(
+                _("Found %d validated subtitles by title for: %s") % (len(validated_subs), video_path.name)
+            )
             return self._download_best_per_language(video, video_path, validated_subs, langs)
 
         except Exception as e:  # noqa: BLE001 - subliminal and its providers raise errors of their own
             self.logger.error(f"Title search failed: {e}")
             import traceback
+
             traceback.print_exc()
             return {}
-    
+
     @staticmethod
     def _episode_mismatch(sub: Any, season: int | None, episode: int | None) -> str | None:
         """Motivo para rejeitar legenda de OUTRO episódio (None = pode ser este).
@@ -1270,8 +1285,8 @@ class SubtitleManager:
         Só rejeita com prova: provedor que não informa temporada/episódio passa.
         """
         for attrs, wanted, label in (
-            (('season', 'series_season'), season, 'season'),
-            (('episode', 'series_episode'), episode, 'episode'),
+            (("season", "series_season"), season, "season"),
+            (("episode", "series_episode"), episode, "episode"),
         ):
             if wanted is None:
                 continue
@@ -1283,12 +1298,14 @@ class SubtitleManager:
                     break
         return None
 
-    def _download_best_per_language(self, video: Any, video_path: Path, subtitles: list[Any], langs: set,
-                                    min_score: int = 0) -> dict[str, list[Path]]:
+    def _download_best_per_language(
+        self, video: Any, video_path: Path, subtitles: list[Any], langs: set, min_score: int = 0
+    ) -> dict[str, list[Path]]:
         """Download the best subtitle per requested sidecar code, trying the next ones only when a download fails."""
         # A por request also matches releases tagged as pt-PT, which would land as an unrequested sidecar.
         wanted = {
-            'por-pt' if _language_code(lang) == 'por' and self._language_country_code(lang) == 'PT'
+            "por-pt"
+            if _language_code(lang) == "por" and self._language_country_code(lang) == "PT"
             else _language_code(lang)
             for lang in langs
         }
@@ -1310,14 +1327,15 @@ class SubtitleManager:
     @staticmethod
     def _rank_subtitles(subtitles: list[Any], video: Any, min_score: int = 0) -> list[Any]:
         """Best subliminal score first, dropping those below min_score; ties keep the provider order."""
+
         def score(sub: Any) -> int:
             try:
                 return compute_score(sub, video)
             except Exception:  # noqa: BLE001 - subliminal and its providers raise errors of their own
                 return 0
+
         scored = [(score(sub), sub) for sub in subtitles]
-        return [sub for value, sub in sorted(scored, key=lambda pair: pair[0], reverse=True)
-                if value >= min_score]
+        return [sub for value, sub in sorted(scored, key=lambda pair: pair[0], reverse=True) if value >= min_score]
 
     def _get_portuguese_variant(self, sub) -> str:
         """
@@ -1326,50 +1344,50 @@ class SubtitleManager:
         """
         release_info = self._subtitle_release_name(sub).lower()
 
-        country = self._language_country_code(getattr(sub, 'language', None))
-        if country == 'BR':
-            return 'por-br'
-        if country == 'PT':
-            return 'por-pt'
-        
+        country = self._language_country_code(getattr(sub, "language", None))
+        if country == "BR":
+            return "por-br"
+        if country == "PT":
+            return "por-pt"
+
         release_text = f" {release_info} "
 
         # Check for explicit Brazilian/European Portuguese indicators.
-        br_indicators = ['brazil', 'brasileiro', 'brazilian', 'pt-br', 'ptbr', '(br)', '[br]', ' br ']
-        pt_indicators = ['portugal', 'pt-pt', 'ptpt', '(pt)', '[pt]', ' pt ']
-        
+        br_indicators = ["brazil", "brasileiro", "brazilian", "pt-br", "ptbr", "(br)", "[br]", " br "]
+        pt_indicators = ["portugal", "pt-pt", "ptpt", "(pt)", "[pt]", " pt "]
+
         for indicator in br_indicators:
             if indicator in release_text:
-                return 'por-br'
-        
+                return "por-br"
+
         for indicator in pt_indicators:
             if indicator in release_text:
-                return 'por-pt'
-        
+                return "por-pt"
+
         # Default to generic Portuguese
-        return 'por'
-    
+        return "por"
+
     def _get_language_display_info(self, sub) -> tuple[str, str]:
         """
         Get human-readable language name and country code from subtitle.
-        
+
         Args:
             sub: Subtitle object
-            
+
         Returns:
             Tuple of (language_name, country_code)
             e.g., ("Português (Brasil)", "BR") or ("English", "")
         """
         lang_code = _language_code(sub.language)
         base_name = LANGUAGE_NAMES.get(lang_code, lang_code.upper())
-        
+
         # Get release info for country detection
         release_info = self._subtitle_release_name(sub).lower()
 
         country = ""
-        
+
         # Detect Portuguese variant
-        if lang_code == 'por':
+        if lang_code == "por":
             language_country = self._language_country_code(sub.language)
             if language_country == "BR":
                 return "Português (Brasil)", "BR"
@@ -1377,9 +1395,9 @@ class SubtitleManager:
                 return "Português (Portugal)", "PT"
 
             release_text = f" {release_info} "
-            br_indicators = ['brazil', 'brasileiro', 'brazilian', 'pt-br', 'ptbr', '(br)', '[br]', ' br ']
-            pt_indicators = ['portugal', 'pt-pt', 'ptpt', '(pt)', '[pt]', ' pt ']
-            
+            br_indicators = ["brazil", "brasileiro", "brazilian", "pt-br", "ptbr", "(br)", "[br]", " br "]
+            pt_indicators = ["portugal", "pt-pt", "ptpt", "(pt)", "[pt]", " pt "]
+
             for indicator in br_indicators:
                 if indicator in release_text:
                     country = "BR"
@@ -1391,12 +1409,12 @@ class SubtitleManager:
                         country = "PT"
                         base_name = "Português (Portugal)"
                         break
-        
+
         # Detect Spanish variant
-        elif lang_code == 'spa':
-            lat_indicators = ['latino', 'lat ', 'latinoamerica', 'latam', 'spanish-lat', 'mexico', 'mx']
-            esp_indicators = ['spain', 'españa', 'castellano', 'spanish-es', '(es)', '[es]']
-            
+        elif lang_code == "spa":
+            lat_indicators = ["latino", "lat ", "latinoamerica", "latam", "spanish-lat", "mexico", "mx"]
+            esp_indicators = ["spain", "españa", "castellano", "spanish-es", "(es)", "[es]"]
+
             for indicator in lat_indicators:
                 if indicator in release_info:
                     country = "LAT"
@@ -1408,12 +1426,12 @@ class SubtitleManager:
                         country = "ES"
                         base_name = "Español (España)"
                         break
-        
+
         # Detect English variant
-        elif lang_code == 'eng':
-            us_indicators = ['english-us', 'en-us', '(us)', '[us]', 'american']
-            uk_indicators = ['english-uk', 'en-gb', '(uk)', '[uk]', 'british']
-            
+        elif lang_code == "eng":
+            us_indicators = ["english-us", "en-us", "(us)", "[us]", "american"]
+            uk_indicators = ["english-uk", "en-gb", "(uk)", "[uk]", "british"]
+
             for indicator in us_indicators:
                 if indicator in release_info:
                     country = "US"
@@ -1425,19 +1443,22 @@ class SubtitleManager:
                         country = "UK"
                         base_name = "English (UK)"
                         break
-        
+
         return base_name, country
 
-    def search_subtitles_manual(self, query: str, 
-                                languages: list[str] | None = None,
-                                is_episode: bool = False,
-                                season: int | None = None,
-                                episode: int | None = None,
-                                year: int | None = None,
-                                providers: list[str] | None = None) -> list[SubtitleResult]:
+    def search_subtitles_manual(
+        self,
+        query: str,
+        languages: list[str] | None = None,
+        is_episode: bool = False,
+        season: int | None = None,
+        episode: int | None = None,
+        year: int | None = None,
+        providers: list[str] | None = None,
+    ) -> list[SubtitleResult]:
         """
         Level 3: Manual search - returns list of subtitles for user selection.
-        
+
         Args:
             query: Search term (movie/show title)
             languages: Languages to search for
@@ -1446,7 +1467,7 @@ class SubtitleManager:
             episode: Episode number for episodes
             year: Year for movies
             providers: Providers to use
-            
+
         Returns:
             List of SubtitleResult for user to choose from
         """
@@ -1477,17 +1498,14 @@ class SubtitleManager:
             # nothing, retry with the extra/fallback providers (user request:
             # "search elsewhere when OpenSubtitles has nothing").
             primary = providers or self._get_providers()
-            with AsyncProviderPool(providers=primary,
-                                   provider_configs=provider_configs) as pool:
+            with AsyncProviderPool(providers=primary, provider_configs=provider_configs) as pool:
                 all_subtitles = pool.list_subtitles(video, langs)
 
             if not all_subtitles and not providers:
                 extra = [p for p in self._get_extra_providers() if p not in primary]
                 if extra:
-                    self.logger.info(_("No results from primary providers, trying: %s")
-                                     % ", ".join(extra))
-                    with AsyncProviderPool(providers=extra,
-                                           provider_configs=provider_configs) as pool:
+                    self.logger.info(_("No results from primary providers, trying: %s") % ", ".join(extra))
+                    with AsyncProviderPool(providers=extra, provider_configs=provider_configs) as pool:
                         all_subtitles = pool.list_subtitles(video, langs)
 
             # Create results from list
@@ -1495,8 +1513,8 @@ class SubtitleManager:
             results = []
             for sub in all_subtitles:
                 # Get provider name from subtitle object
-                provider = getattr(sub, 'provider_name', 'unknown')
-                
+                provider = getattr(sub, "provider_name", "unknown")
+
                 # Get release name (clean it up)
                 release = self._subtitle_release_name(sub) or _("Unknown release")
 
@@ -1505,81 +1523,79 @@ class SubtitleManager:
                 lang_name, lang_country = self._get_language_display_info(sub)
 
                 # Marcadores: usa o booleano do provedor quando existir
-                is_forced = self._subtitle_flag(
-                    sub, 'foreign_only', ('forced', 'forçada', 'forçado')
-                )
-                is_hi = self._subtitle_flag(
-                    sub, 'hearing_impaired', ('sdh', 'hi ', 'hearing', 'cc', 'closed caption')
-                )
-                
+                is_forced = self._subtitle_flag(sub, "foreign_only", ("forced", "forçada", "forçado"))
+                is_hi = self._subtitle_flag(sub, "hearing_impaired", ("sdh", "hi ", "hearing", "cc", "closed caption"))
+
                 # Get file size if available
-                file_size = getattr(sub, 'size', 0) or 0
-                
+                file_size = getattr(sub, "size", 0) or 0
+
                 # Get download count if available (popularity)
-                download_count = getattr(sub, 'download_count', 0) or 0
-                
-                results.append(SubtitleResult(
-                    id=str(getattr(sub, 'id', hash(sub))),
-                    language=lang_code,
-                    provider=str(provider),
-                    release_name=str(release)[:150],  # Truncate long names
-                    score=0,
-                    subtitle_obj=sub,
-                    language_name=lang_name,
-                    language_country=lang_country,
-                    is_forced=is_forced,
-                    is_hearing_impaired=is_hi,
-                    file_size=file_size,
-                    download_count=download_count
-                ))
-            
+                download_count = getattr(sub, "download_count", 0) or 0
+
+                results.append(
+                    SubtitleResult(
+                        id=str(getattr(sub, "id", hash(sub))),
+                        language=lang_code,
+                        provider=str(provider),
+                        release_name=str(release)[:150],  # Truncate long names
+                        score=0,
+                        subtitle_obj=sub,
+                        language_name=lang_name,
+                        language_country=lang_country,
+                        is_forced=is_forced,
+                        is_hearing_impaired=is_hi,
+                        file_size=file_size,
+                        download_count=download_count,
+                    )
+                )
+
             # Sort by language, then by download count (popularity), then provider
             results.sort(key=lambda x: (x.language, -x.download_count, x.provider, x.release_name))
-            
+
             self.logger.info(_("Found %d subtitles in manual search") % len(results))
             return results
-            
+
         except Exception as e:  # noqa: BLE001 - subliminal and its providers raise errors of their own
             self.logger.error(f"Manual search failed: {e}")
             import traceback
+
             traceback.print_exc()
             return []
 
-    def download_selected_subtitle(self, subtitle_result: SubtitleResult, 
-                                   video_path: Path) -> Path | None:
+    def download_selected_subtitle(self, subtitle_result: SubtitleResult, video_path: Path) -> Path | None:
         """
         Download a specific subtitle selected by user.
-        
+
         Args:
             subtitle_result: The SubtitleResult chosen by user
             video_path: Path to save subtitle next to
-            
+
         Returns:
             Path to downloaded subtitle or None
         """
         if not self.is_available():
             return None
-            
+
         try:
             sub = subtitle_result.subtitle_obj
 
             existing = self._existing_subtitle_languages(video_path)
             if subtitle_result.language in existing:
                 self.logger.info(
-                    _("Subtitle already present; skipping download: %s")
-                    % existing[subtitle_result.language][0].name
+                    _("Subtitle already present; skipping download: %s") % existing[subtitle_result.language][0].name
                 )
                 return existing[subtitle_result.language][0]
 
             # Download subtitle content (pass provider_configs so login/quota apply)
             from subliminal import download_subtitles
+
             download_subtitles([sub], provider_configs=self._get_provider_configs())
 
             if not sub.content:
                 self._retry_after_token_reset(sub, self._get_provider_configs())
             if not sub.content:
                 self._retry_with_next_opensubtitles_account(sub)
-            
+
             if not sub.content:
                 hint = self._download_failure_hint(subtitle_result.provider)
                 if hint:
@@ -1592,12 +1608,13 @@ class SubtitleManager:
             if subtitle_path is None:
                 return None
             self.logger.info(_("Downloaded subtitle: %s") % subtitle_path.name)
-            
+
             return subtitle_path
-            
+
         except Exception as e:  # noqa: BLE001 - subliminal and its providers raise errors of their own
             self.logger.error(f"Failed to download selected subtitle: {e}")
             import traceback
+
             traceback.print_exc()
             return None
 
@@ -1609,15 +1626,16 @@ class SubtitleManager:
         no encoding for some content; latin-1 maps every byte, so the download
         is still written instead of lost.
         """
-        for encoding in (getattr(sub, 'encoding', None), 'utf-8'):
+        for encoding in (getattr(sub, "encoding", None), "utf-8"):
             if encoding:
                 try:
                     return sub.content.decode(encoding)
                 except (UnicodeDecodeError, LookupError):
                     pass
         import chardet
-        detected = chardet.detect(sub.content).get('encoding')
-        return sub.content.decode(detected or 'latin-1', errors='replace')
+
+        detected = chardet.detect(sub.content).get("encoding")
+        return sub.content.decode(detected or "latin-1", errors="replace")
 
     def _write_subtitle(self, sub: Any, video_path: Path, language: str) -> Path | None:
         """Write a downloaded subtitle beside its video as <video>.<language><extension>.
@@ -1631,17 +1649,17 @@ class SubtitleManager:
         from ..utils.helpers import SUBTITLE_EXTENSIONS, language_code_for_filename
 
         # subliminal decodes with the encoding it guessed, and finds none for some content.
-        sub.reencode(self._subtitle_text(sub), encoding='utf-8')
+        sub.reencode(self._subtitle_text(sub), encoding="utf-8")
         if not sub.is_valid():
             self.logger.warning(_("Downloaded content is not a subtitle; discarded: %s") % sub)
             return None
         extension = FORMAT_TO_EXTENSION.get(sub.subtitle_format)
         if extension not in SUBTITLE_EXTENSIONS:
             # Neither Jellyfin nor the scanner reads MPL2 (.mpl) or TMP (.txt).
-            if not sub.convert(output_format='srt', output_encoding='utf-8'):
+            if not sub.convert(output_format="srt", output_encoding="utf-8"):
                 self.logger.warning(_("Could not convert the subtitle to SRT; discarded: %s") % sub)
                 return None
-            extension = '.srt'
+            extension = ".srt"
 
         # language_code_for_filename writes por-pt as pt-PT, which Jellyfin resolves.
         subtitle_path = video_path.with_suffix(f".{language_code_for_filename(language)}{extension}")
@@ -1660,7 +1678,7 @@ class SubtitleManager:
             if candidate == kept or candidate.suffix.lower() not in SUBTITLE_EXTENSIONS:
                 continue
             parsed = parse_subtitle_name(candidate.stem)
-            if parsed['language'] != language or parsed['base_name'].casefold() != video_stem:
+            if parsed["language"] != language or parsed["base_name"].casefold() != video_stem:
                 continue
             try:
                 if candidate.is_file() and candidate.stat().st_size == 0:
@@ -1668,10 +1686,9 @@ class SubtitleManager:
             except FileNotFoundError:
                 pass
 
-    def _save_subtitles(self, video, video_path: Path, 
-                        downloaded_subs: list) -> dict[str, list[Path]]:
+    def _save_subtitles(self, video, video_path: Path, downloaded_subs: list) -> dict[str, list[Path]]:
         """Save downloaded subtitles and normalize language codes to 3-letter format.
-        
+
         Note: We download content manually and save to video_path location to ensure
         the subtitle is saved next to the actual video file, not where subliminal
         thinks the video is (which may be wrong for Level 2 virtual videos).
@@ -1687,24 +1704,19 @@ class SubtitleManager:
                 if lang_alpha3 in existing_languages:
                     result.setdefault(lang_alpha3, [])
                     self.logger.info(
-                        _("Subtitle already present; skipping download: %s")
-                        % existing_languages[lang_alpha3][0].name
+                        _("Subtitle already present; skipping download: %s") % existing_languages[lang_alpha3][0].name
                     )
                     continue
 
                 # Download subtitle content if not already downloaded
                 if not sub.content:
-                    subliminal_download(
-                        [sub], provider_configs=self._get_provider_configs()
-                    )
+                    subliminal_download([sub], provider_configs=self._get_provider_configs())
 
                 if not sub.content:
                     # Conteúdo vazio SEM erro é a assinatura de token velho.
                     # Se ainda há cota, o problema não é limite: descarta a
                     # sessão guardada e tenta uma vez mais com login novo.
-                    if self._retry_after_token_reset(
-                        sub, self._get_provider_configs()
-                    ):
+                    if self._retry_after_token_reset(sub, self._get_provider_configs()):
                         pass
 
                 if not sub.content:
@@ -1713,17 +1725,13 @@ class SubtitleManager:
                 if not sub.content:
                     # Diz POR QUE falhou (cota estourada é de longe o motivo
                     # mais comum, e antes ficava invisível).
-                    hint = self._download_failure_hint(
-                        str(getattr(sub, 'provider_name', '') or '')
-                    )
+                    hint = self._download_failure_hint(str(getattr(sub, "provider_name", "") or ""))
                     if hint:
-                        self.logger.error(
-                            _("Failed to download subtitle content. %s") % hint
-                        )
+                        self.logger.error(_("Failed to download subtitle content. %s") % hint)
                     else:
                         self.logger.warning(f"Failed to download subtitle content for {sub}")
                     continue
-                
+
                 subtitle_path = self._write_subtitle(sub, video_path, lang_alpha3)
                 if subtitle_path is None:
                     continue
@@ -1735,6 +1743,7 @@ class SubtitleManager:
             except Exception as e:  # noqa: BLE001 - subliminal and its providers raise errors of their own
                 self.logger.error(f"Failed to save subtitle: {e}")
                 import traceback
+
                 traceback.print_exc()
 
         return result
@@ -1743,22 +1752,25 @@ class SubtitleManager:
     def extract_tmdb_info_from_path(path: Path) -> tuple[int | None, str | None, int | None]:
         """
         Extract TMDB ID, title and year from a file path.
-        
+
         Looks for patterns like:
         - [tmdbid-12345]
         - Movie Name (2020)
-        
+
         Returns:
             Tuple of (tmdb_id, title, year)
         """
         path_str = str(path)
-        
+
         # Extract TMDB ID
-        tmdb_match = re.search(r'\[tmdbid-(\d+)\]', path_str)
+        tmdb_match = re.search(r"\[tmdbid-(\d+)\]", path_str)
         tmdb_id = int(tmdb_match.group(1)) if tmdb_match else None
-        
+
         from ..utils.helpers import (
-            SUBTITLE_EXTENSIONS, VIDEO_EXTENSIONS, extract_year, normalize_spaces,
+            SUBTITLE_EXTENSIONS,
+            VIDEO_EXTENSIONS,
+            extract_year,
+            normalize_spaces,
         )
 
         # Extract title and year from filename or folder
@@ -1772,19 +1784,19 @@ class SubtitleManager:
             name = path.stem
         else:
             name = path.stem if path.is_file() else path.name
-        
+
         # Remove quality tags and other noise
-        name = re.sub(r'\s*-\s*(2160p|1080p|720p|480p|4K|BluRay|WEB-DL|HDRip).*', '', name)
-        name = re.sub(r'\s*\[tmdbid-\d+\].*', '', name)
-        
+        name = re.sub(r"\s*-\s*(2160p|1080p|720p|480p|4K|BluRay|WEB-DL|HDRip).*", "", name)
+        name = re.sub(r"\s*\[tmdbid-\d+\].*", "", name)
+
         # Extract year
-        year_match = re.search(r'\((\d{4})\)', name)
+        year_match = re.search(r"\((\d{4})\)", name)
         year = int(year_match.group(1)) if year_match else extract_year(name)
-        
+
         # Extract title (before the year)
         if year_match:
-            title = name[:year_match.start()].strip()
+            title = name[: year_match.start()].strip()
         else:
             title = name.strip()
-        
+
         return tmdb_id, normalize_spaces(title), year

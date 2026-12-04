@@ -36,10 +36,12 @@ class OperationConfirmationWindow(Adw.Dialog):
 
         toolbar = Adw.ToolbarView()
         header = Adw.HeaderBar()
-        header.set_title_widget(Adw.WindowTitle(
-            title=_("Review changes"),
-            subtitle=_("Confirm what Jellyfix will do"),
-        ))
+        header.set_title_widget(
+            Adw.WindowTitle(
+                title=_("Review changes"),
+                subtitle=_("Confirm what Jellyfix will do"),
+            )
+        )
         toolbar.add_top_bar(header)
 
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)

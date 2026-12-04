@@ -38,8 +38,7 @@ def test_summary_ok_rescans_downloads(downloaded, rescans):
 
 def test_manual_search_defers_rescan():
     window = _window()
-    tally = {"success": 0, "downloaded": 1, "partial_ops": [{"op": VIDEO, "missing": {"eng"}}],
-             "failed_ops": []}
+    tally = {"success": 0, "downloaded": 1, "partial_ops": [{"op": VIDEO, "missing": {"eng"}}], "failed_ops": []}
 
     _summary_response(window, tally)(None, "manual")
 

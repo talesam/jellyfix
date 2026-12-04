@@ -14,8 +14,9 @@ Shows:
 """
 
 import gi
-gi.require_version('Gtk', '4.0')
-gi.require_version('Adw', '1')
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
 
 from gi.repository import Gtk, Adw, Pango
 from pathlib import Path
@@ -26,7 +27,7 @@ from ...utils.i18n import _
 
 class PreviewPanel(Gtk.Box):
     """Preview panel widget"""
-    
+
     def __init__(self):
         """Initialize preview panel"""
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
@@ -40,7 +41,7 @@ class PreviewPanel(Gtk.Box):
 
         # Build UI
         self._build_ui()
-    
+
     def _build_ui(self):
         """Build preview panel UI"""
         # Scrolled window for content
@@ -48,7 +49,7 @@ class PreviewPanel(Gtk.Box):
         scrolled.set_vexpand(True)
         scrolled.set_hexpand(True)
         scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        
+
         # Content box
         self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.content.set_spacing(16)
@@ -58,37 +59,35 @@ class PreviewPanel(Gtk.Box):
         self.content.set_margin_end(24)
         self.content.set_vexpand(True)
         self.content.set_hexpand(True)
-        
+
         # Empty state
         self.empty_state = Adw.StatusPage(
-            icon_name="image-x-generic-symbolic",
-            title=_("No Selection"),
-            description=_("Select an item to preview")
+            icon_name="image-x-generic-symbolic", title=_("No Selection"), description=_("Select an item to preview")
         )
         self.empty_state.set_hexpand(True)
         self.empty_state.set_vexpand(True)
         self.content.append(self.empty_state)
-        
+
         # Preview content (hidden initially)
         self.preview_content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.preview_content.set_spacing(16)
         self.preview_content.set_visible(False)
-        
+
         # Operation type header
         self.operation_type_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         self.operation_type_box.set_halign(Gtk.Align.CENTER)
         self.operation_type_box.set_spacing(8)
-        
+
         self.operation_icon = Gtk.Image()
         self.operation_icon.set_pixel_size(24)
         self.operation_type_box.append(self.operation_icon)
-        
+
         self.operation_type_label = Gtk.Label()
         self.operation_type_label.add_css_class("heading")
         self.operation_type_box.append(self.operation_type_label)
-        
+
         self.preview_content.append(self.operation_type_box)
-        
+
         # Poster image (optional, for movies)
         self.poster_image = Gtk.Picture()
         self.poster_image.set_size_request(200, 300)
@@ -96,7 +95,7 @@ class PreviewPanel(Gtk.Box):
         self.poster_image.set_halign(Gtk.Align.CENTER)
         self.poster_image.set_visible(False)
         self.preview_content.append(self.poster_image)
-        
+
         # Linha horizontal com os dois botões de ação (corrigir título + baixar legendas).
         # Antes ficavam empilhados verticalmente, ocupando espaço e parecendo desconexos.
         self.actions_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
@@ -129,33 +128,33 @@ class PreviewPanel(Gtk.Box):
         self.actions_row.append(self.download_subs_button)
 
         self.preview_content.append(self.actions_row)
-        
+
         # Store current operation for search callback
         self.current_operation = None
         self.on_search_title = None  # Called with the operation whose title is searched by hand
-        self.on_download_subs_clicked_callback = None # Callback for subtitle download
-        
+        self.on_download_subs_clicked_callback = None  # Callback for subtitle download
+
         # From/To card
         self.operation_card = Gtk.Frame()
         self.operation_card.add_css_class("card")
         self.operation_card.add_css_class("preview-card")
-        
+
         card_content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         card_content.set_spacing(12)
         card_content.set_margin_top(16)
         card_content.set_margin_bottom(16)
         card_content.set_margin_start(16)
         card_content.set_margin_end(16)
-        
+
         # From section
         from_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         from_box.set_spacing(4)
-        
+
         from_header = Gtk.Label(label=_("From:"))
         from_header.add_css_class("dim-label")
         from_header.set_halign(Gtk.Align.START)
         from_box.append(from_header)
-        
+
         self.from_path_label = Gtk.Label()
         self.from_path_label.set_halign(Gtk.Align.START)
         self.from_path_label.set_wrap(True)
@@ -163,31 +162,31 @@ class PreviewPanel(Gtk.Box):
         self.from_path_label.set_selectable(True)
         self.from_path_label.add_css_class("monospace")
         from_box.append(self.from_path_label)
-        
+
         card_content.append(from_box)
-        
+
         # Arrow separator
         self.arrow_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         self.arrow_box.set_halign(Gtk.Align.CENTER)
         self.arrow_box.set_margin_top(4)
         self.arrow_box.set_margin_bottom(4)
-        
+
         arrow_icon = Gtk.Image.new_from_icon_name("go-down-symbolic")
         arrow_icon.set_pixel_size(24)
         arrow_icon.add_css_class("dim-label")
         self.arrow_box.append(arrow_icon)
-        
+
         card_content.append(self.arrow_box)
-        
+
         # To section
         self.to_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.to_box.set_spacing(4)
-        
+
         to_header = Gtk.Label(label=_("To:"))
         to_header.add_css_class("dim-label")
         to_header.set_halign(Gtk.Align.START)
         self.to_box.append(to_header)
-        
+
         self.to_path_label = Gtk.Label()
         self.to_path_label.set_halign(Gtk.Align.START)
         self.to_path_label.set_wrap(True)
@@ -196,7 +195,7 @@ class PreviewPanel(Gtk.Box):
         self.to_path_label.add_css_class("monospace")
         self.to_path_label.add_css_class("success")
         self.to_box.append(self.to_path_label)
-        
+
         card_content.append(self.to_box)
 
         # A delete has no destination.
@@ -204,31 +203,31 @@ class PreviewPanel(Gtk.Box):
         self.delete_label.set_halign(Gtk.Align.START)
         self.delete_label.add_css_class("error")
         card_content.append(self.delete_label)
-        
+
         self.operation_card.set_child(card_content)
         self.preview_content.append(self.operation_card)
-        
+
         # Quality badge
         self.quality_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         self.quality_box.set_halign(Gtk.Align.CENTER)
         self.quality_box.set_spacing(8)
         self.quality_box.set_visible(False)
-        
+
         self.quality_badge = Gtk.Label()
         self.quality_badge.add_css_class("badge")
         self.quality_box.append(self.quality_badge)
-        
+
         self.preview_content.append(self.quality_box)
-        
+
         self.content.append(self.preview_content)
-        
+
         scrolled.set_child(self.content)
         self.append(scrolled)
-    
+
     def load_poster(self, poster_path: Path):
         """
         Load and display poster image.
-        
+
         Args:
             poster_path: Path to poster image
         """
@@ -237,11 +236,11 @@ class PreviewPanel(Gtk.Box):
             self.poster_image.set_visible(True)
         else:
             self.poster_image.set_visible(False)
-    
+
     def show_operation(self, operation):
         """
         Display operation details.
-        
+
         Args:
             operation: RenameOperation instance
         """
@@ -258,19 +257,19 @@ class PreviewPanel(Gtk.Box):
         # Hide empty state, show content
         self.empty_state.set_visible(False)
         self.preview_content.set_visible(True)
-        
+
         # A manual title correction replans a video; companions and folder renames follow it.
-        op_type = getattr(operation, 'operation_type', 'rename')
-        video_row = is_video_file(operation.source) and op_type != 'delete' and not operation.source.is_dir()
+        op_type = getattr(operation, "operation_type", "rename")
+        video_row = is_video_file(operation.source) and op_type != "delete" and not operation.source.is_dir()
         self.search_button.set_visible(video_row)
         self.download_subs_button.set_visible(video_row)
 
         # Set operation type
-        op_type = getattr(operation, 'operation_type', 'rename')
-        if op_type == 'move':
+        op_type = getattr(operation, "operation_type", "rename")
+        if op_type == "move":
             self.operation_icon.set_from_icon_name("folder-symbolic")
             self.operation_type_label.set_text(_("MOVE"))
-        elif op_type == 'delete':
+        elif op_type == "delete":
             self.operation_icon.set_from_icon_name("user-trash-symbolic")
             self.operation_type_label.set_text(_("DELETE"))
         else:
@@ -283,31 +282,31 @@ class PreviewPanel(Gtk.Box):
             else:
                 self.operation_icon.set_from_icon_name("document-edit-symbolic")
                 self.operation_type_label.set_text(_("RENAME"))
-        
+
         # Set From path
         self.from_path_label.set_text(str(operation.source))
-        
-        is_delete = op_type == 'delete'
+
+        is_delete = op_type == "delete"
         self.arrow_box.set_visible(not is_delete)
         self.to_box.set_visible(not is_delete)
         self.delete_label.set_visible(is_delete)
         self.to_path_label.set_text(str(operation.destination))
-        
+
         # Extract quality from filename if available
         filename = operation.destination.name
         quality = None
         if not is_delete:
-            for q in ['2160p', '1080p', '720p', '480p', '4K']:
+            for q in ["2160p", "1080p", "720p", "480p", "4K"]:
                 if q.lower() in filename.lower():
                     quality = q
                     break
-        
+
         if quality:
             self.quality_badge.set_text(quality)
             self.quality_box.set_visible(True)
         else:
             self.quality_box.set_visible(False)
-    
+
     def clear(self):
         """Clear preview and show empty state"""
         self.empty_state.set_visible(True)
@@ -317,11 +316,11 @@ class PreviewPanel(Gtk.Box):
         self.search_button.set_visible(False)
         self.download_subs_button.set_visible(False)
         self.current_operation = None
-    
+
     def _on_search_clicked(self, button):
         if self.on_search_title and self.current_operation:
             self.on_search_title(self.current_operation)
-    
+
     def _on_download_subs_clicked(self, button):
         """Handle download subtitles button click"""
         if self.on_download_subs_clicked_callback and self.current_operation:
@@ -334,4 +333,3 @@ class PreviewPanel(Gtk.Box):
     def set_download_subs_callback(self, callback):
         """Set callback for download subtitles button"""
         self.on_download_subs_clicked_callback = callback
-

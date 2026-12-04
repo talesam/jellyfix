@@ -130,9 +130,7 @@ def test_manual_tvshow_without_episode_pattern_does_not_crash(tmp_path):
     video.write_bytes(b"x")
 
     renamer = _tv_renamer(tmp_path)
-    ops = renamer.replan_for_video_with_metadata(
-        video_path=video, metadata=_FakeTvMetadata(), work_dir=tmp_path
-    )
+    ops = renamer.replan_for_video_with_metadata(video_path=video, metadata=_FakeTvMetadata(), work_dir=tmp_path)
 
     assert ops == []
 
@@ -142,13 +140,9 @@ def test_manual_tvshow_infers_episode_from_loose_marker(tmp_path):
     video.write_bytes(b"x")
 
     renamer = _tv_renamer(tmp_path)
-    ops = renamer.replan_for_video_with_metadata(
-        video_path=video, metadata=_FakeTvMetadata(), work_dir=tmp_path
-    )
+    ops = renamer.replan_for_video_with_metadata(video_path=video, metadata=_FakeTvMetadata(), work_dir=tmp_path)
 
-    assert ops[0].destination == (
-        tmp_path / "Dark (2017) [tmdbid-70523]" / "Season 01" / "Dark - S01E03.mkv"
-    )
+    assert ops[0].destination == (tmp_path / "Dark (2017) [tmdbid-70523]" / "Season 01" / "Dark - S01E03.mkv")
 
 
 def test_manual_tvshow_infers_season_from_season_folder(tmp_path):
@@ -157,13 +151,9 @@ def test_manual_tvshow_infers_season_from_season_folder(tmp_path):
     video.write_bytes(b"x")
 
     renamer = _tv_renamer(tmp_path)
-    ops = renamer.replan_for_video_with_metadata(
-        video_path=video, metadata=_FakeTvMetadata(), work_dir=tmp_path
-    )
+    ops = renamer.replan_for_video_with_metadata(video_path=video, metadata=_FakeTvMetadata(), work_dir=tmp_path)
 
-    assert ops[0].destination == (
-        tmp_path / "Dark (2017) [tmdbid-70523]" / "Season 02" / "Dark - S02E05.mkv"
-    )
+    assert ops[0].destination == (tmp_path / "Dark (2017) [tmdbid-70523]" / "Season 02" / "Dark - S02E05.mkv")
 
 
 def test_manual_tvshow_keeps_series_folder_beside_old_one(tmp_path):
@@ -173,13 +163,9 @@ def test_manual_tvshow_keeps_series_folder_beside_old_one(tmp_path):
     video.write_bytes(b"x")
 
     renamer = _tv_renamer(tmp_path)
-    ops = renamer.replan_for_video_with_metadata(
-        video_path=video, metadata=_FakeTvMetadata(), work_dir=tmp_path
-    )
+    ops = renamer.replan_for_video_with_metadata(video_path=video, metadata=_FakeTvMetadata(), work_dir=tmp_path)
 
-    assert ops[0].destination == (
-        tmp_path / "Dark (2017) [tmdbid-70523]" / "Season 03" / "Dark - S03E07.mkv"
-    )
+    assert ops[0].destination == (tmp_path / "Dark (2017) [tmdbid-70523]" / "Season 03" / "Dark - S03E07.mkv")
 
 
 def test_dois_videos_para_o_mesmo_destino_nao_viram_duas_operacoes(tmp_path):
@@ -405,8 +391,7 @@ def _apply(root: Path, files, selected=None) -> list:
             "Doctor Who",
             {
                 "Doctor.Who.1963.S01E01.mkv": "Doctor Who/Doctor Who (1963) [tmdbid-121]/Season 01/Doctor Who - S01E01.mkv",
-                "Doctor.Who.2005.S01E01.mkv":
-                    "Doctor Who/Doctor Who (2005) [tmdbid-57243]/Season 01/Doctor Who - S01E01.mkv",
+                "Doctor.Who.2005.S01E01.mkv": "Doctor Who/Doctor Who (2005) [tmdbid-57243]/Season 01/Doctor Who - S01E01.mkv",
             },
             None,
         ),
@@ -420,9 +405,23 @@ def _apply(root: Path, files, selected=None) -> list:
         ),
     ],
     ids=[
-        "one-movie", "one-season", "provider-tag", "two-movies", "unselected-movie", "collection",
-        "versions", "unselected-version", "title-inside", "parts", "dvd9", "editions", "extras",
-        "episodes-year", "organized-show", "same-name-shows", "episodes",
+        "one-movie",
+        "one-season",
+        "provider-tag",
+        "two-movies",
+        "unselected-movie",
+        "collection",
+        "versions",
+        "unselected-version",
+        "title-inside",
+        "parts",
+        "dvd9",
+        "editions",
+        "extras",
+        "episodes-year",
+        "organized-show",
+        "same-name-shows",
+        "episodes",
     ],
 )
 def test_work_dir_role_from_titles(tmp_path, config, work_name, expected, selected):
@@ -459,9 +458,7 @@ def test_fixed_work_dir_keeps_name(tmp_path, config, monkeypatch, blocked):
         monkeypatch.setattr(os.path, "ismount", lambda path: Path(path) == root or real_ismount(path))
     else:
         real_access = os.access
-        monkeypatch.setattr(
-            os, "access", lambda path, mode: Path(path) != library and real_access(path, mode)
-        )
+        monkeypatch.setattr(os, "access", lambda path, mode: Path(path) != library and real_access(path, mode))
     renamer = Renamer()
     renamer.plan_operations(root, scan_library(root))
     stats = renamer.execute_operations(dry_run=False)
@@ -512,7 +509,10 @@ def test_bind_mounted_folder_keeps_name(tmp_path):
     result = subprocess.run(
         ["unshare", "-Urm", "sh", "-c", script, "sh", str(source), str(target), sys.executable, _BIND_RUN],
         env={**os.environ, "PYTHONPATH": str(Path(renamer_module.__file__).parents[2])},
-        capture_output=True, text=True, timeout=60, check=False,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
     )
     if result.returncode == 77 or "unshare: " in result.stderr:
         pytest.skip(f"no bind mount in a user namespace: {result.stderr.strip()}")
@@ -617,7 +617,10 @@ def test_case_only_rename_on_casefold(tmp_path):
     result = subprocess.run(
         ["unshare", "-Urm", "sh", "-c", script, "sh", str(mount), sys.executable, _CASEFOLD_RUN],
         env={**os.environ, "PYTHONPATH": str(Path(renamer_module.__file__).parents[2])},
-        capture_output=True, text=True, timeout=60, check=False,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
     )
     if result.returncode == 77 or "unshare: " in result.stderr:
         pytest.skip(f"no casefold tmpfs in a user namespace: {result.stderr.strip()}")
@@ -674,9 +677,7 @@ def test_organize_off_manual_episode_stays(tmp_path):
     renamer = _tv_renamer(tmp_path)
     renamer.config.organize_folders = False
 
-    ops = renamer.replan_for_video_with_metadata(
-        video_path=video, metadata=_FakeTvMetadata(), work_dir=tmp_path
-    )
+    ops = renamer.replan_for_video_with_metadata(video_path=video, metadata=_FakeTvMetadata(), work_dir=tmp_path)
 
     assert ops[0].destination == tmp_path / "Dark - S01E03.mkv"
 
@@ -1208,7 +1209,8 @@ def test_work_dir_rename_runs_last(tmp_path, config, monkeypatch, interrupted, s
         assert renamer.work_dir == root
     else:
         assert sorted(path.relative_to(tmp_path).as_posix() for path in tmp_path.rglob("*")) == [
-            "Avatar (2009)", "Avatar (2009)/Avatar (2009).mkv",
+            "Avatar (2009)",
+            "Avatar (2009)/Avatar (2009).mkv",
         ]
         assert renamer.work_dir == titled
 

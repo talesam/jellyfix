@@ -47,7 +47,9 @@ class TestExpiration:
         cache = CacheManager(cache_dir=tmp_path, expiration_days=30)
         cache.save("k1", b"x")
         written = datetime.now(UTC).astimezone() - timedelta(days=age)
-        cache.index["k1"]["timestamp"] = (written.astimezone(zone) if zone else written.replace(tzinfo=None)).isoformat()
+        cache.index["k1"]["timestamp"] = (
+            written.astimezone(zone) if zone else written.replace(tzinfo=None)
+        ).isoformat()
         cache._save_index()
 
         assert (cache.get("k1") is not None) == kept
@@ -168,9 +170,9 @@ class TestCorruptedIndex:
 
     def test_index_with_invalid_timestamp_is_dropped(self, tmp_path):
         index_path = tmp_path / "index.json"
-        index_path.write_text(json.dumps({
-            "bad": {"path": str(tmp_path / "x.dat"), "timestamp": "not-a-date", "size": 0}
-        }))
+        index_path.write_text(
+            json.dumps({"bad": {"path": str(tmp_path / "x.dat"), "timestamp": "not-a-date", "size": 0}})
+        )
         cache = CacheManager(cache_dir=tmp_path, expiration_days=30)
         # Invalid timestamp entries are pruned by _cleanup_expired
         assert "bad" not in cache.index

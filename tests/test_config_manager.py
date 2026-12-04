@@ -12,8 +12,7 @@ from jellyfix.utils import config_manager as config_manager_module
 from jellyfix.utils.config_manager import ConfigManager
 from jellyfix.utils.config import Config
 
-CREDENTIAL_VARIABLES = ("TMDB_API_KEY", "OPENSUBTITLES_USERNAME",
-                        "OPENSUBTITLES_PASSWORD", "OPENSUBTITLES_APIKEY")
+CREDENTIAL_VARIABLES = ("TMDB_API_KEY", "OPENSUBTITLES_USERNAME", "OPENSUBTITLES_PASSWORD", "OPENSUBTITLES_APIKEY")
 
 
 @pytest.fixture(autouse=True)
@@ -73,10 +72,12 @@ class TestApiKeys:
         assert config_manager.get_opensubtitles_credentials() == ("FIRST", "updated")
 
     def test_opensubtitles_legacy_login_is_migrated(self, config_manager):
-        config_manager.save({
-            "opensubtitles_username": "legacy",
-            "opensubtitles_password": "secret",
-        })
+        config_manager.save(
+            {
+                "opensubtitles_username": "legacy",
+                "opensubtitles_password": "secret",
+            }
+        )
 
         assert config_manager.get_opensubtitles_accounts() == [
             {"username": "legacy", "password": "secret"},
@@ -167,8 +168,7 @@ class TestCorruptedFile:
         config_manager.set("second", 2)
 
         assert config_manager.load() == {"first": 1, "second": 2}
-        kept = [path for path in config_manager.config_dir.iterdir()
-                if path.read_bytes() == damaged]
+        kept = [path for path in config_manager.config_dir.iterdir() if path.read_bytes() == damaged]
         assert kept, "the damaged config.json was overwritten"
 
     def test_corrupt_file_restores_backup(self, config_manager):
@@ -188,10 +188,10 @@ class TestCorruptedFile:
             config_manager.config_file.chmod(0o644)
             assert config_manager.load() == {}
 
-        kept = {path.read_bytes(): stat.S_IMODE(path.stat().st_mode)
-                for path in config_manager.config_dir.iterdir()}
+        kept = {path.read_bytes(): stat.S_IMODE(path.stat().st_mode) for path in config_manager.config_dir.iterdir()}
         assert {content: kept.get(content) for content in damaged} == {
-            damaged[0]: 0o600, damaged[1]: 0o600,
+            damaged[0]: 0o600,
+            damaged[1]: 0o600,
         }
 
     def test_corrupt_copy_survives_chmod_failure(self, config_manager, monkeypatch):
@@ -204,8 +204,7 @@ class TestCorruptedFile:
 
         monkeypatch.setattr(config_manager_module.os, "chmod", failing_chmod)
         assert config_manager.load() == {}
-        assert [path for path in config_manager.config_dir.iterdir()
-                if path.read_bytes() == damaged]
+        assert [path for path in config_manager.config_dir.iterdir() if path.read_bytes() == damaged]
 
     def test_read_error_blocks_saves(self, config_manager, monkeypatch):
         """Guards: data loss: a read error must not turn into a one-key save."""
@@ -328,5 +327,6 @@ class TestOpenSubtitlesAccounts:
         monkeypatch.setattr(ConfigManager, "load", real_load)
 
         assert [account["username"] for account in config_manager.get_opensubtitles_accounts()] == [
-            "first", "second",
+            "first",
+            "second",
         ]

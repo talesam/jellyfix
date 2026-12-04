@@ -31,9 +31,7 @@ def test_correction_replaces_only_its_files(tmp_path):
         (tmp_path / name).write_text(SRT, encoding="utf-8")
     (tmp_path / "Heat.1995.720p.nfo").write_text("<movie/>", encoding="utf-8")
     fetcher = Mock()
-    fetcher.search_movie.side_effect = lambda title, year=None, **_: (
-        ALIENS if title.startswith("Alien") else HEAT
-    )
+    fetcher.search_movie.side_effect = lambda title, year=None, **_: ALIENS if title.startswith("Alien") else HEAT
     renamer = Renamer(metadata_fetcher=fetcher)
     operations = renamer.plan_operations(tmp_path)
     heat_nfo = next(op for op in operations if op.source.name == "Heat.1995.720p.nfo")
@@ -45,9 +43,7 @@ def test_correction_replaces_only_its_files(tmp_path):
     sources = [op.source for op in operations]
     assert len(sources) == len(set(sources))
     assert not any("Aliens" in str(op.destination) for op in operations)
-    alien_folders = {
-        op.destination.parent.name for op in operations if op.source.name.startswith("Alien")
-    }
+    alien_folders = {op.destination.parent.name for op in operations if op.source.name.startswith("Alien")}
     assert alien_folders == {"Alien (1979) [tmdbid-348]"}
     assert heat_nfo in operations
 

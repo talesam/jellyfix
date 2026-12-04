@@ -107,7 +107,7 @@ def test_download_only_searches_for_missing_sidecar_language(monkeypatch, tmp_pa
     searched = {}
 
     def fake_search(video_path, languages, providers, min_score):
-        searched['languages'] = languages
+        searched["languages"] = languages
         return {}
 
     monkeypatch.setattr(manager, "_search_by_hash", fake_search)
@@ -116,8 +116,8 @@ def test_download_only_searches_for_missing_sidecar_language(monkeypatch, tmp_pa
 
     assert set(result) == {"eng"}
     assert result["eng"] == []
-    assert Language("eng") not in searched['languages']
-    assert Language("por") in searched['languages']
+    assert Language("eng") not in searched["languages"]
+    assert Language("por") in searched["languages"]
 
 
 def test_download_detects_untagged_sidecar_before_search(monkeypatch, tmp_path):
@@ -227,9 +227,7 @@ def test_empty_download_rotates_to_next_opensubtitles_account(monkeypatch):
             {"username": "available", "password": "two"},
         ]
 
-    monkeypatch.setattr(
-        "jellyfix.core.subtitle_manager.get_config", lambda: MultiAccountConfig()
-    )
+    monkeypatch.setattr("jellyfix.core.subtitle_manager.get_config", lambda: MultiAccountConfig())
     manager = SubtitleManager()
     sub = DummySubtitle(Language("eng"))
     sub.provider_name = "opensubtitlescom"
@@ -238,7 +236,7 @@ def test_empty_download_rotates_to_next_opensubtitles_account(monkeypatch):
     monkeypatch.setattr("jellyfix.core.subtitle_manager.time.sleep", lambda seconds: None)
 
     def fake_download(subtitles, provider_configs):
-        username = provider_configs['opensubtitlescom']['username']
+        username = provider_configs["opensubtitlescom"]["username"]
         attempted.append(username)
         if username == "available":
             subtitles[0].content = b"subtitle"
@@ -247,7 +245,7 @@ def test_empty_download_rotates_to_next_opensubtitles_account(monkeypatch):
 
     assert manager._retry_with_next_opensubtitles_account(sub) is True
     assert attempted == ["available"]
-    assert manager._get_provider_configs()['opensubtitlescom']['username'] == "available"
+    assert manager._get_provider_configs()["opensubtitlescom"]["username"] == "available"
 
 
 def test_build_languages_reads_bibliographic_codes(monkeypatch):
@@ -256,7 +254,11 @@ def test_build_languages_reads_bibliographic_codes(monkeypatch):
 
     # ISO 639-2 pairs B/T: fre/fra, ger/deu, chi/zho, dut/nld; eng is both.
     assert manager._build_languages(["fre", "ger", "chi", "dut", "eng"]) == {
-        Language("fra"), Language("deu"), Language("zho"), Language("nld"), Language("eng"),
+        Language("fra"),
+        Language("deu"),
+        Language("zho"),
+        Language("nld"),
+        Language("eng"),
     }
 
 
@@ -312,8 +314,12 @@ def _save_downloaded(manager, sub, video, path):
         from jellyfix.core.subtitle_manager import SubtitleResult
 
         result = SubtitleResult(
-            id="1", language="por", provider=sub.provider_name, release_name="",
-            score=0, subtitle_obj=sub,
+            id="1",
+            language="por",
+            provider=sub.provider_name,
+            release_name="",
+            score=0,
+            subtitle_obj=sub,
         )
         return manager.download_selected_subtitle(result, video)
     saved = manager._save_subtitles(None, video, [sub])
@@ -372,7 +378,6 @@ def test_existing_sidecar_kept(monkeypatch, tmp_path, path):
     assert saved in (sidecar, None)
 
 
-
 @pytest.mark.parametrize("search", ["hash", "batch", "title"])
 def test_one_download_per_language(monkeypatch, tmp_path, search):
     monkeypatch.setattr("jellyfix.core.subtitle_manager.get_config", lambda: DummyConfig())
@@ -392,9 +397,7 @@ def test_one_download_per_language(monkeypatch, tmp_path, search):
     other = DownloadedSubtitle(Language("por", "BR"), None, release_info="other")
     portugal = DownloadedSubtitle(Language("por"), None, release_info="Movie [PT]")
     monkeypatch.setattr("jellyfix.core.subtitle_manager.scan_video", lambda path: path.name)
-    monkeypatch.setattr(
-        "subliminal.AsyncProviderPool", FakePool({"Movie.mkv": [best, other, portugal]}, [])
-    )
+    monkeypatch.setattr("subliminal.AsyncProviderPool", FakePool({"Movie.mkv": [best, other, portugal]}, []))
 
     if search == "hash":
         saved = manager._search_by_hash(video, manager._build_languages(["por"]))

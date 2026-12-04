@@ -17,8 +17,8 @@ from pathlib import Path
 
 import gi
 
-gi.require_version('Gtk', '4.0')
-gi.require_version('Adw', '1')
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
 
 from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango
 
@@ -27,10 +27,10 @@ from ...utils.i18n import _
 # Mesmo esquema do CLI (cli/non_interactive.py), para quem usa os dois modos
 # reconhecer na hora: renomear = accent, mover = sucesso, excluir = erro.
 OPERATION_STYLES = {
-    'rename': ('✏️', _("RENAME"), 'sim-rename'),
-    'move': ('📦', _("MOVE"), 'sim-move'),
-    'move_rename': ('📦✏️', _("MOVE+RENAME"), 'sim-move-rename'),
-    'delete': ('🗑️', _("DELETE"), 'sim-delete'),
+    "rename": ("✏️", _("RENAME"), "sim-rename"),
+    "move": ("📦", _("MOVE"), "sim-move"),
+    "move_rename": ("📦✏️", _("MOVE+RENAME"), "sim-move-rename"),
+    "delete": ("🗑️", _("DELETE"), "sim-delete"),
 }
 
 
@@ -80,9 +80,7 @@ def _setup_row(_factory, list_item):
     texts.append(row.destination)
 
     # Exclusão não tem destino: o que importa é o alerta
-    row.delete_warning = Gtk.Label(
-        label="⚠ " + _("This file will be permanently deleted"), halign=Gtk.Align.START
-    )
+    row.delete_warning = Gtk.Label(label="⚠ " + _("This file will be permanently deleted"), halign=Gtk.Align.START)
     row.delete_warning.add_css_class("sim-delete-warning")
     texts.append(row.delete_warning)
 
@@ -99,10 +97,8 @@ def _setup_row(_factory, list_item):
 def _bind_row(_factory, list_item, work_dir):
     op = list_item.get_item().operation
     row = list_item.get_child()
-    emoji, rotulo, css = OPERATION_STYLES.get(
-        op.operation_type, ('•', op.operation_type.upper(), 'sim-rename')
-    )
-    excluir = op.operation_type == 'delete'
+    emoji, rotulo, css = OPERATION_STYLES.get(op.operation_type, ("•", op.operation_type.upper(), "sim-rename"))
+    excluir = op.operation_type == "delete"
 
     for widget in (row, row.tag):
         if row.style_class:
@@ -114,14 +110,12 @@ def _bind_row(_factory, list_item, work_dir):
     row.tag.set_label(f"{emoji} {rotulo}")
 
     row.source.set_label(_relative(op.source, work_dir))
-    row.source.set_css_classes(
-        ["monospace", "sim-source-deleted" if excluir else "sim-source"]
-    )
+    row.source.set_css_classes(["monospace", "sim-source-deleted" if excluir else "sim-source"])
     row.destination.set_label(f"→ {_relative(op.destination, work_dir)}")
     row.destination.set_visible(not excluir)
     row.delete_warning.set_visible(excluir)
 
-    motivo = getattr(op, 'reason', '')
+    motivo = getattr(op, "reason", "")
     row.reason.set_label(motivo)
     row.reason.set_visible(bool(motivo))
 
@@ -169,10 +163,8 @@ def _build_list(operations, work_dir):
     # thousands of operations opens and filters without delay.
     store = Gio.ListStore(item_type=SimulatedOperation)
     store.splice(0, 0, [SimulatedOperation(op) for op in operations])
-    shown = {'type': 'all'}
-    type_filter = Gtk.CustomFilter.new(
-        lambda item: shown['type'] in ('all', item.operation.operation_type)
-    )
+    shown = {"type": "all"}
+    type_filter = Gtk.CustomFilter.new(lambda item: shown["type"] in ("all", item.operation.operation_type))
     visible = Gtk.FilterListModel(model=store, filter=type_filter)
 
     factory = Gtk.SignalListItemFactory()
@@ -186,17 +178,20 @@ def _build_list(operations, work_dir):
 
     stack = Gtk.Stack()
     stack.add_named(scrolled, "list")
-    stack.add_named(Adw.StatusPage(
-        icon_name="emblem-ok-symbolic",
-        title=_("Nothing in this category"),
-    ), "empty")
+    stack.add_named(
+        Adw.StatusPage(
+            icon_name="emblem-ok-symbolic",
+            title=_("Nothing in this category"),
+        ),
+        "empty",
+    )
 
     def show_type(tipo):
-        shown['type'] = tipo
+        shown["type"] = tipo
         type_filter.changed(Gtk.FilterChange.DIFFERENT)
         stack.set_visible_child_name("list" if visible.get_n_items() else "empty")
 
-    show_type('all')
+    show_type("all")
     return stack, show_type
 
 
@@ -208,7 +203,7 @@ def _build_filter_bar(operations, show_type) -> Gtk.Widget:
     bar.set_margin_bottom(6)
 
     counts = _count_by_type(operations)
-    opcoes = [('all', _("All"), len(operations))]
+    opcoes = [("all", _("All"), len(operations))]
     for tipo, (_emoji, rotulo, _css) in OPERATION_STYLES.items():
         if counts.get(tipo):
             opcoes.append((tipo, rotulo, counts[tipo]))
@@ -260,10 +255,12 @@ class SimulationWindow(Adw.Dialog):
         self.set_content_height(720)
 
         header = Adw.HeaderBar()
-        header.set_title_widget(Adw.WindowTitle(
-            title=_("Simulation"),
-            subtitle=_("Preview only — no file is touched"),
-        ))
+        header.set_title_widget(
+            Adw.WindowTitle(
+                title=_("Simulation"),
+                subtitle=_("Preview only — no file is touched"),
+            )
+        )
 
         operation_list, show_type = _build_list(operations, work_dir)
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)

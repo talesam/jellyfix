@@ -61,10 +61,15 @@ def test_batch_preserves_shell_metacharacters_in_workdir(tmp_path, runner_path):
     media_dir = tmp_path / "Law & Order's Unit"
     media_dir.mkdir()
     args_file = tmp_path / "args.txt"
-    bin_dir = _install(tmp_path, "printf '%s\\n' \"$@\" > \"$JELLYFIX_ARGS_FILE\"\n")
+    bin_dir = _install(tmp_path, 'printf \'%s\\n\' "$@" > "$JELLYFIX_ARGS_FILE"\n')
 
     result = _run_batch(
-        bin_dir, runner_path, "-n", "-l", str(tmp_path / "logs"), str(media_dir),
+        bin_dir,
+        runner_path,
+        "-n",
+        "-l",
+        str(tmp_path / "logs"),
+        str(media_dir),
         env={"JELLYFIX_ARGS_FILE": str(args_file)},
     )
 
@@ -195,7 +200,12 @@ def test_batch_summary_ignores_environment_label(tmp_path):
     bin_dir = _install(tmp_path, "exit 3\n")
 
     result = _run_batch(
-        bin_dir, _bash_jobs_path(tmp_path), "-n", "-l", str(tmp_path / "logs"), str(bad_dir),
+        bin_dir,
+        _bash_jobs_path(tmp_path),
+        "-n",
+        "-l",
+        str(tmp_path / "logs"),
+        str(bad_dir),
         env={"FAIL_LABEL": "boom"},
     )
 
@@ -213,7 +223,7 @@ def test_batch_interrupt_terminates_parallel(tmp_path, sig):
     fake_parallel = Path(path) / "parallel"
     fake_parallel.write_text(
         "#!/bin/sh\n"
-        'trap \'echo term >> "$MARKS"; exit 143\' TERM\n'
+        "trap 'echo term >> \"$MARKS\"; exit 143' TERM\n"
         'echo started >> "$MARKS"\n'
         "sleep 5 &\n"
         "wait $!\n"
@@ -250,7 +260,9 @@ def test_batch_interrupt_terminates_parallel(tmp_path, sig):
 )
 def test_batch_mode_reaches_jellyfix(tmp_path, args, answer, expected):
     calls = tmp_path / "calls"
-    bin_dir = _install(tmp_path, f'for arg; do case "$arg" in --dry-run|--execute) echo "$arg" >> "{calls}";; esac; done\n')
+    bin_dir = _install(
+        tmp_path, f'for arg; do case "$arg" in --dry-run|--execute) echo "$arg" >> "{calls}";; esac; done\n'
+    )
     media_dir = tmp_path / "media"
     media_dir.mkdir()
 
@@ -277,8 +289,14 @@ def test_batch_skips_missing_folders(tmp_path):
     not_a_folder.write_bytes(b"x")
 
     result = _run_batch(
-        bin_dir, _bash_jobs_path(tmp_path), "-n", "-l", str(tmp_path / "logs"),
-        str(not_a_folder), str(tmp_path / "missing"), str(media_dir),
+        bin_dir,
+        _bash_jobs_path(tmp_path),
+        "-n",
+        "-l",
+        str(tmp_path / "logs"),
+        str(not_a_folder),
+        str(tmp_path / "missing"),
+        str(media_dir),
     )
 
     assert result.returncode == 0, result.stderr

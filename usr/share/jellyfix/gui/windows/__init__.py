@@ -9,5 +9,4 @@ from .main_window import JellyfixMainWindow
 from .preferences_window import PreferencesDialog
 from .search_dialog import SearchDialog
 
-__all__ = ['JellyfixMainWindow', 'PreferencesDialog', 'SearchDialog']
-
+__all__ = ["JellyfixMainWindow", "PreferencesDialog", "SearchDialog"]

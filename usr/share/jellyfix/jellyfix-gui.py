@@ -47,14 +47,15 @@ def main():
         verbose=False,
         quiet=False,
         log_file=None,
-        auto_confirm=False
+        auto_confirm=False,
     )
     config.load_persistent_settings()
 
     # O modo simulação é lembrado entre sessões: quem liga por precaução espera
     # continuar protegido na próxima abertura.
     from jellyfix.utils.config_manager import ConfigManager
-    saved_dry_run = ConfigManager().get('gui_dry_run')
+
+    saved_dry_run = ConfigManager().get("gui_dry_run")
     if saved_dry_run is not None:
         config.dry_run = bool(saved_dry_run)
     # Note: Other settings (rename_por2, remove_non_media, etc.) are loaded
@@ -64,11 +65,7 @@ def main():
     set_config(config)
 
     # Initialize logger
-    logger = Logger(
-        log_file=config.log_file,
-        verbose=config.verbose,
-        quiet=config.quiet
-    )
+    logger = Logger(log_file=config.log_file, verbose=config.verbose, quiet=config.quiet)
     set_logger(logger)
 
     logger.info(f"Starting Jellyfix GUI v{APP_VERSION}")
@@ -80,9 +77,10 @@ def main():
     except Exception as e:  # noqa: BLE001 - top level: report any startup failure
         logger.error(f"Failed to start GUI: {e}")
         import traceback
+
         traceback.print_exc()
         return 1
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     sys.exit(main())

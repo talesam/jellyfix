@@ -9,4 +9,4 @@ from .dashboard import DashboardView
 from .preview_panel import PreviewPanel
 from .operations_list import OperationsListView
 
-__all__ = ['DashboardView', 'PreviewPanel', 'OperationsListView']
+__all__ = ["DashboardView", "PreviewPanel", "OperationsListView"]

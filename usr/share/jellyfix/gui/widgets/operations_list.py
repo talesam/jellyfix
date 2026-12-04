@@ -15,8 +15,9 @@ Shows:
 """
 
 import gi
-gi.require_version('Gtk', '4.0')
-gi.require_version('Adw', '1')
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
 
 from bisect import bisect_left
 from gettext import ngettext
@@ -109,9 +110,9 @@ def _setup_row(_factory, list_item):
 
 def _on_indent_changed(item, _param, row):
     if item.indented:
-        row.add_css_class('follows-video')
+        row.add_css_class("follows-video")
     else:
-        row.remove_css_class('follows-video')
+        row.remove_css_class("follows-video")
 
 
 def _unbind_row(_factory, list_item):
@@ -123,7 +124,7 @@ def _bind_row(_factory, list_item):
     operation = item.operation
     row = list_item.get_child()
 
-    if operation.operation_type == 'delete':
+    if operation.operation_type == "delete":
         subtitle = _("Will be deleted")
     else:
         dest_name = operation.destination.name
@@ -133,25 +134,25 @@ def _bind_row(_factory, list_item):
 
     classes = ["operation-row"]
     if is_video_file(operation.source):
-        icon_name = 'video-x-generic-symbolic'
-        classes.append('video-row')
+        icon_name = "video-x-generic-symbolic"
+        classes.append("video-row")
     elif is_subtitle_file(operation.source):
-        icon_name = 'text-x-generic-symbolic'
-        classes.append('subtitle-row')
+        icon_name = "text-x-generic-symbolic"
+        classes.append("subtitle-row")
     elif is_image_file(operation.source):
-        icon_name = 'image-x-generic-symbolic'
-    elif operation.operation_type == 'delete':
-        icon_name = 'user-trash-symbolic'
-    elif operation.operation_type in ('move', 'move_rename'):
-        icon_name = 'folder-symbolic'
+        icon_name = "image-x-generic-symbolic"
+    elif operation.operation_type == "delete":
+        icon_name = "user-trash-symbolic"
+    elif operation.operation_type in ("move", "move_rename"):
+        icon_name = "folder-symbolic"
     else:
-        icon_name = 'document-edit-symbolic'
-    if operation.operation_type == 'delete':
-        classes.append('error')
+        icon_name = "document-edit-symbolic"
+    if operation.operation_type == "delete":
+        classes.append("error")
     elif operation.will_overwrite:
-        classes.append('warning')
+        classes.append("warning")
     if item.indented:
-        classes.append('follows-video')
+        classes.append("follows-video")
 
     row.set_css_classes(classes)
     row.indent_handler = item.connect("notify::indented", _on_indent_changed, row)
@@ -164,18 +165,21 @@ def _bind_row(_factory, list_item):
 # Rename and move each include the operations that do both.
 _FILTER_KINDS = {
     "all": (),
-    "rename": ('rename', 'move_rename'),
-    "move": ('move', 'move_rename'),
-    "delete": ('delete',),
+    "rename": ("rename", "move_rename"),
+    "move": ("move", "move_rename"),
+    "delete": ("delete",),
 }
 
 
 class OperationsListView(Gtk.Box):
     """Operations list view widget"""
 
-    def __init__(self, on_operation_selected: Callable | None = None,
-                 on_apply_clicked: Callable | None = None,
-                 on_download_subs_clicked: Callable | None = None):
+    def __init__(
+        self,
+        on_operation_selected: Callable | None = None,
+        on_apply_clicked: Callable | None = None,
+        on_download_subs_clicked: Callable | None = None,
+    ):
         """
         Initialize operations list.
 
@@ -227,9 +231,7 @@ class OperationsListView(Gtk.Box):
         # Search entry
         self.search_entry = Gtk.SearchEntry()
         self.search_entry.set_placeholder_text(_("Search..."))
-        self.search_entry.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_("Search operations")]
-        )
+        self.search_entry.update_property([Gtk.AccessibleProperty.LABEL], [_("Search operations")])
         self.search_entry.connect("search-changed", self._on_search_changed)
         toolbar.append(self.search_entry)
 
@@ -312,11 +314,14 @@ class OperationsListView(Gtk.Box):
         scrolled.set_child(list_view)
 
         self.list_stack = Gtk.Stack(vexpand=True)
-        self.list_stack.add_named(Adw.StatusPage(
-            icon_name="document-properties-symbolic",
-            title=_("No Operations"),
-            description=_("Scan a directory to generate operations")
-        ), "empty")
+        self.list_stack.add_named(
+            Adw.StatusPage(
+                icon_name="document-properties-symbolic",
+                title=_("No Operations"),
+                description=_("Scan a directory to generate operations"),
+            ),
+            "empty",
+        )
         self.list_stack.add_named(scrolled, "list")
         self.append(self.list_stack)
 
@@ -336,16 +341,12 @@ class OperationsListView(Gtk.Box):
         # Simulação (dry-run): deixa conferir o que será feito SEM tocar nos
         # arquivos. Fica ao lado do botão Aplicar, que é onde a dúvida aparece.
         self.dry_run_label = Gtk.Label(label=_("Simulation"))
-        self.dry_run_label.set_tooltip_text(
-            _("Preview every change without touching any file")
-        )
+        self.dry_run_label.set_tooltip_text(_("Preview every change without touching any file"))
         self.status_bar.append(self.dry_run_label)
 
         self.dry_run_switch = Gtk.Switch()
         self.dry_run_switch.set_valign(Gtk.Align.CENTER)
-        self.dry_run_switch.set_tooltip_text(
-            _("Preview every change without touching any file")
-        )
+        self.dry_run_switch.set_tooltip_text(_("Preview every change without touching any file"))
         self.dry_run_switch.set_active(bool(get_config().dry_run))
         self.dry_run_switch.connect("notify::active", self._on_dry_run_toggled)
         self.status_bar.append(self.dry_run_switch)
@@ -371,18 +372,18 @@ class OperationsListView(Gtk.Box):
         self._refresh_apply_button()
         try:
             from ...utils.config_manager import ConfigManager
-            ConfigManager().set('gui_dry_run', ativo)
+
+            ConfigManager().set("gui_dry_run", ativo)
         except OSError as e:  # preferência é conveniência, nunca quebra o app
             import logging
+
             logging.getLogger(__name__).debug("Não foi possível salvar gui_dry_run: %s", e)
 
     def _refresh_apply_button(self):
         """Deixa explícito no botão se vai simular ou aplicar de verdade."""
         dry = bool(get_config().dry_run)
         self.apply_content.set_label(_("Simulate") if dry else _("Apply"))
-        self.apply_content.set_icon_name(
-            "view-reveal-symbolic" if dry else "emblem-ok-symbolic"
-        )
+        self.apply_content.set_icon_name("view-reveal-symbolic" if dry else "emblem-ok-symbolic")
         if dry:
             self.apply_button.remove_css_class("suggested-action")
         else:
@@ -413,7 +414,7 @@ class OperationsListView(Gtk.Box):
 
         # Enable/disable apply button
         self.apply_button.set_sensitive(len(operations) > 0)
-        
+
         # Enable/disable download button
         self.download_subs_btn.set_sensitive(len(operations) > 0)
 
@@ -431,17 +432,16 @@ class OperationsListView(Gtk.Box):
             counts[operation_type] = counts.get(operation_type, 0) + 1
 
         status_parts = []
-        if counts.get('rename'):
-            status_parts.append(ngettext("%d rename", "%d renames", counts['rename']) % counts['rename'])
-        if counts.get('move'):
-            status_parts.append(ngettext("%d move", "%d moves", counts['move']) % counts['move'])
-        if counts.get('move_rename'):
+        if counts.get("rename"):
+            status_parts.append(ngettext("%d rename", "%d renames", counts["rename"]) % counts["rename"])
+        if counts.get("move"):
+            status_parts.append(ngettext("%d move", "%d moves", counts["move"]) % counts["move"])
+        if counts.get("move_rename"):
             status_parts.append(
-                ngettext("%d move and rename", "%d moves and renames", counts['move_rename'])
-                % counts['move_rename']
+                ngettext("%d move and rename", "%d moves and renames", counts["move_rename"]) % counts["move_rename"]
             )
-        if counts.get('delete'):
-            status_parts.append(ngettext("%d deletion", "%d deletions", counts['delete']) % counts['delete'])
+        if counts.get("delete"):
+            status_parts.append(ngettext("%d deletion", "%d deletions", counts["delete"]) % counts["delete"])
 
         total_ops = len(self.operations)
         if shown_ops < total_ops:
@@ -449,7 +449,7 @@ class OperationsListView(Gtk.Box):
                 "Showing %(shown)d of %(total)d operation",
                 "Showing %(shown)d of %(total)d operations",
                 total_ops,
-            ) % {'shown': shown_ops, 'total': total_ops}
+            ) % {"shown": shown_ops, "total": total_ops}
         else:
             status_text = ngettext("Total: %d operation", "Total: %d operations", total_ops) % total_ops
 

@@ -12,4 +12,4 @@ Jellyfin libraries.
 
 from .app import JellyfixApplication
 
-__all__ = ['JellyfixApplication']
+__all__ = ["JellyfixApplication"]

@@ -10,29 +10,53 @@ _log = logging.getLogger(__name__)
 
 # Palavras comuns em português para detecção
 PORTUGUESE_WORDS = [
-    "que", "não", "para", "com", "uma", "mais", "muito", "está", "você",
-    "seu", "sua", "ele", "ela", "são", "mas", "por", "até", "também",
-    "bem", "foi", "ser", "vai", "pode", "ainda", "onde", "quando",
-    "como", "porque", "sem", "sobre", "todo", "tinha", "foram", "fazer"
+    "que",
+    "não",
+    "para",
+    "com",
+    "uma",
+    "mais",
+    "muito",
+    "está",
+    "você",
+    "seu",
+    "sua",
+    "ele",
+    "ela",
+    "são",
+    "mas",
+    "por",
+    "até",
+    "também",
+    "bem",
+    "foi",
+    "ser",
+    "vai",
+    "pode",
+    "ainda",
+    "onde",
+    "quando",
+    "como",
+    "porque",
+    "sem",
+    "sobre",
+    "todo",
+    "tinha",
+    "foram",
+    "fazer",
 ]
 
 # Caracteres proibidos no Jellyfin
 FORBIDDEN_CHARS = r'[<>"/\\|?*]'  # Removido ':' para permitir em Linux
 
 # Extensões de vídeo suportadas
-VIDEO_EXTENSIONS = {
-    '.mkv', '.mp4', '.avi', '.mov', '.wmv', '.flv', '.webm',
-    '.m4v', '.mpg', '.mpeg', '.3gp', '.ogv'
-}
+VIDEO_EXTENSIONS = {".mkv", ".mp4", ".avi", ".mov", ".wmv", ".flv", ".webm", ".m4v", ".mpg", ".mpeg", ".3gp", ".ogv"}
 
 # Extensões de legenda
-SUBTITLE_EXTENSIONS = {'.srt', '.ass', '.ssa', '.sub', '.vtt'}
+SUBTITLE_EXTENSIONS = {".srt", ".ass", ".ssa", ".sub", ".vtt"}
 
 # Extensões de imagem
-IMAGE_EXTENSIONS = {
-    '.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp',
-    '.tiff', '.ico', '.svg'
-}
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".tiff", ".ico", ".svg"}
 
 # ---------------------------------------------------------------------------
 # Extras do Jellyfin (doc oficial: "Extras").
@@ -41,21 +65,47 @@ IMAGE_EXTENSIONS = {
 # "trailer.mp4" e "behind the scenes/Making of.mp4" como filmes próprios e
 # os arrancava da pasta, quebrando exatamente a estrutura documentada.
 # ---------------------------------------------------------------------------
-EXTRAS_FOLDER_NAMES = frozenset({
-    'behind the scenes', 'deleted scenes', 'interviews', 'scenes', 'samples',
-    'shorts', 'featurettes', 'clips', 'other', 'extras', 'trailers',
-    'theme-music', 'backdrops',
-})
+EXTRAS_FOLDER_NAMES = frozenset(
+    {
+        "behind the scenes",
+        "deleted scenes",
+        "interviews",
+        "scenes",
+        "samples",
+        "shorts",
+        "featurettes",
+        "clips",
+        "other",
+        "extras",
+        "trailers",
+        "theme-music",
+        "backdrops",
+    }
+)
 
 # Nomes de arquivo que, sozinhos, marcam um extra.
-EXTRAS_FILE_STEMS = frozenset({'trailer', 'sample'})
+EXTRAS_FILE_STEMS = frozenset({"trailer", "sample"})
 
 # Sufixos de extra. Conforme a doc, com poucas exceções NÃO contêm espaços.
 EXTRAS_SUFFIXES = (
-    '-trailer', '.trailer', '_trailer', ' trailer',
-    '-sample', '.sample', '_sample', ' sample',
-    '-scene', '-clip', '-interview', '-behindthescenes', '-deleted',
-    '-deletedscene', '-featurette', '-short', '-other', '-extra',
+    "-trailer",
+    ".trailer",
+    "_trailer",
+    " trailer",
+    "-sample",
+    ".sample",
+    "_sample",
+    " sample",
+    "-scene",
+    "-clip",
+    "-interview",
+    "-behindthescenes",
+    "-deleted",
+    "-deletedscene",
+    "-featurette",
+    "-short",
+    "-other",
+    "-extra",
 )
 
 # Nomes de imagem que o Jellyfin reconhece como arte da mídia (doc oficial:
@@ -63,11 +113,31 @@ EXTRAS_SUFFIXES = (
 # (movie-logo.png). Faltavam justamente os mais comuns — cover e folder —
 # e por isso cover.jpg/folder.jpg eram classificados como "indesejados"
 # (e apagados quando remove_non_media estava ligado).
-JELLYFIN_IMAGE_NAMES = frozenset({
-    'poster', 'folder', 'cover', 'default', 'movie', 'show', 'jacket', 'thumb',
-    'backdrop', 'fanart', 'background', 'art', 'extrafanart', 'banner',
-    'logo', 'clearlogo', 'clearart', 'landscape', 'disc', 'discart', 'cdart',
-})
+JELLYFIN_IMAGE_NAMES = frozenset(
+    {
+        "poster",
+        "folder",
+        "cover",
+        "default",
+        "movie",
+        "show",
+        "jacket",
+        "thumb",
+        "backdrop",
+        "fanart",
+        "background",
+        "art",
+        "extrafanart",
+        "banner",
+        "logo",
+        "clearlogo",
+        "clearart",
+        "landscape",
+        "disc",
+        "discart",
+        "cdart",
+    }
+)
 
 
 def is_extras_folder(name: str) -> bool:
@@ -93,7 +163,7 @@ def is_extras_path(file_path: Path, root: Path) -> bool:
 
 def in_hidden_folder(file_path: Path, root: Path) -> bool:
     """Does the file sit in a hidden folder below ``root`` (.Trash-1000, .@__thumb)?"""
-    return any(part.startswith('.') for part in file_path.relative_to(root).parent.parts)
+    return any(part.startswith(".") for part in file_path.relative_to(root).parent.parts)
 
 
 def is_jellyfin_image(file_path: Path) -> bool:
@@ -105,17 +175,14 @@ def is_jellyfin_image(file_path: Path) -> bool:
     """
     stem = file_path.stem.strip().lower()
     # Remove numeração de backdrops múltiplos: backdrop-1 / backdrop2
-    stem = re.sub(r'[-_ ]?\d+$', '', stem) or stem
+    stem = re.sub(r"[-_ ]?\d+$", "", stem) or stem
 
     if stem in JELLYFIN_IMAGE_NAMES:
         return True
 
     # Forma de sufixo: "<qualquer coisa><separador><nome>"
-    return any(
-        stem.endswith(sep + name)
-        for name in JELLYFIN_IMAGE_NAMES
-        for sep in ('-', '_', '.', ' ')
-    )
+    return any(stem.endswith(sep + name) for name in JELLYFIN_IMAGE_NAMES for sep in ("-", "_", ".", " "))
+
 
 # Pre-compiled regex patterns (avoid recompilation on every call)
 _RE_FORBIDDEN = re.compile(FORBIDDEN_CHARS)
@@ -160,9 +227,14 @@ RE_EDITION = re.compile(
 _RE_QUALITY_PATTERNS = [
     re.compile(r"\b(1080p|720p|480p|2160p|1080i|576i|480i|4K|HD|UHD|FHD)\b", re.IGNORECASE),
     re.compile(r"\b(HDR10\+|HDR10|HDR|DoVi|10bit)(?![A-Za-z0-9])", re.IGNORECASE),
-    re.compile(r"\b(BluRay|BRRip|BDRip|WEB-?DL|WEBRip|HDTV|DVDRip|DVD-?Rip|DVD-?Remux|DVD[59]|Remux|CAMRip|TS|TC)\b", re.IGNORECASE),
+    re.compile(
+        r"\b(BluRay|BRRip|BDRip|WEB-?DL|WEBRip|HDTV|DVDRip|DVD-?Rip|DVD-?Remux|DVD[59]|Remux|CAMRip|TS|TC)\b",
+        re.IGNORECASE,
+    ),
     re.compile(r"\b(x264|x265|H\.?264|H\.?265|HEVC|XviD|DivX|AVC|MPEG-?2|VC-?1|AV1)\b", re.IGNORECASE),
-    re.compile(r"\b(AMZNWEB|AMZN|Amazon|Netflix|Hulu|HBO|HMAX|Disney|Apple|Paramount|Peacock|Showtime|Starz)\b", re.IGNORECASE),
+    re.compile(
+        r"\b(AMZNWEB|AMZN|Amazon|Netflix|Hulu|HBO|HMAX|Disney|Apple|Paramount|Peacock|Showtime|Starz)\b", re.IGNORECASE
+    ),
     re.compile(r"\b(Dual\.?Audio|DUAL)\b", re.IGNORECASE),
     re.compile(r"\b(Audio)\b", re.IGNORECASE),
     re.compile(r"\b(AAC|AC3|E-?AC-?3|DTS|DD\+?|MP3|FLAC|Dolby|Atmos|TrueHD)\b", re.IGNORECASE),
@@ -209,6 +281,7 @@ _RELEASE_GROUPS = [
     "GECKOS",
 ]
 _RE_RELEASE_GROUPS = [re.compile(rf"\b{g}\b", re.IGNORECASE) for g in _RELEASE_GROUPS]
+
 
 def _looks_like_release_group(token: str) -> bool:
     """Heurística: o token colado por hífen no fim é grupo de release?
@@ -275,9 +348,7 @@ _RE_SE_ALT_PATTERNS = [
 # Detecção de português por PALAVRA INTEIRA (\b). Substring dava falso
 # positivo em inglês ("por" em "important", "ele" em "element"...).
 _RE_PT_WORDS = re.compile(r"\b(?:" + "|".join(PORTUGUESE_WORDS) + r")\b")
-_RE_SUBTITLE_TIMING = re.compile(
-    r"^\s*(?:\d{1,2}:)?\d{1,2}:\d{1,2}[,.]\d{1,3}\s+-->"
-)
+_RE_SUBTITLE_TIMING = re.compile(r"^\s*(?:\d{1,2}:)?\d{1,2}:\d{1,2}[,.]\d{1,3}\s+-->")
 _RE_SUBTITLE_HTML = re.compile(r"<[^>]+>")
 _RE_SUBTITLE_ASS_TAG = re.compile(r"\{\\[^}]*\}")
 _RE_SUBTITLE_MICRODVD = re.compile(r"^\{\d+\}\{\d+\}")
@@ -305,18 +376,18 @@ def read_subtitle_text(file_path: Path, max_bytes: int = 512 * 1024) -> str:
 
     Ordem: BOM (UTF-8/UTF-16) → UTF-8 estrito → Latin-1 (nunca falha).
     """
-    with open(file_path, 'rb') as f:
+    with open(file_path, "rb") as f:
         raw = f.read(max_bytes)
 
-    if raw.startswith(b'\xef\xbb\xbf'):
-        return raw.decode('utf-8-sig', errors='replace')
-    if raw.startswith((b'\xff\xfe', b'\xfe\xff')):
-        return raw.decode('utf-16', errors='replace')
+    if raw.startswith(b"\xef\xbb\xbf"):
+        return raw.decode("utf-8-sig", errors="replace")
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return raw.decode("utf-16", errors="replace")
     try:
         # Not final when the read stopped at the limit: a character cut there is dropped.
-        return codecs.getincrementaldecoder('utf-8')().decode(raw, final=len(raw) < max_bytes)
+        return codecs.getincrementaldecoder("utf-8")().decode(raw, final=len(raw) < max_bytes)
     except UnicodeDecodeError:
-        return raw.decode('latin-1', errors='replace')
+        return raw.decode("latin-1", errors="replace")
 
 
 def calculate_subtitle_quality(file_path: Path, file_size: int | None = None) -> float:
@@ -344,7 +415,7 @@ def calculate_subtitle_quality(file_path: Path, file_size: int | None = None) ->
         # Lê o conteúdo (com detecção de encoding)
         content = read_subtitle_text(file_path)
 
-        lines = content.strip().split('\n')
+        lines = content.strip().split("\n")
 
         # Conta blocos de legenda (linhas que são apenas números)
         subtitle_blocks = 0
@@ -359,7 +430,7 @@ def calculate_subtitle_quality(file_path: Path, file_size: int | None = None) ->
             if line.isdigit():
                 subtitle_blocks += 1
             # Linha de texto (não é timestamp)
-            elif '-->' not in line and not line.isdigit():
+            elif "-->" not in line and not line.isdigit():
                 text_lines += 1
 
         # Calcula pontuação
@@ -394,10 +465,10 @@ def extract_subtitle_dialogue(file_path: Path) -> str:
     if not file_path.exists() or file_path.suffix.lower() not in SUBTITLE_EXTENSIONS:
         return ""
 
-    if file_path.suffix.lower() == '.sub':
+    if file_path.suffix.lower() == ".sub":
         try:
-            with open(file_path, 'rb') as subtitle_file:
-                if b'\0' in subtitle_file.read(4096):
+            with open(file_path, "rb") as subtitle_file:
+                if b"\0" in subtitle_file.read(4096):
                     return ""
         except OSError:
             return ""
@@ -409,34 +480,34 @@ def extract_subtitle_dialogue(file_path: Path) -> str:
 
     dialogue = []
     for raw_line in content.splitlines():
-        line = raw_line.strip().lstrip('\ufeff')
+        line = raw_line.strip().lstrip("\ufeff")
         if not line or line.isdigit() or _RE_SUBTITLE_TIMING.match(line):
             continue
 
         upper = line.upper()
-        if upper in {'WEBVTT', '[SCRIPT INFO]', '[V4+ STYLES]', '[EVENTS]'}:
+        if upper in {"WEBVTT", "[SCRIPT INFO]", "[V4+ STYLES]", "[EVENTS]"}:
             continue
-        if upper.startswith(('NOTE ', 'STYLE ', 'REGION ', 'FORMAT:', 'COMMENT:')):
+        if upper.startswith(("NOTE ", "STYLE ", "REGION ", "FORMAT:", "COMMENT:")):
             continue
-        if upper.startswith(('TITLE:', 'SCRIPT TYPE:', 'PLAYRESX:', 'PLAYRESY:', 'WRAPSTYLE:')):
+        if upper.startswith(("TITLE:", "SCRIPT TYPE:", "PLAYRESX:", "PLAYRESY:", "WRAPSTYLE:")):
             continue
 
-        if upper.startswith('DIALOGUE:'):
-            fields = line.split(',', 9)
+        if upper.startswith("DIALOGUE:"):
+            fields = line.split(",", 9)
             if len(fields) < 10:
                 continue
             line = fields[-1]
 
-        line = _RE_SUBTITLE_MICRODVD.sub('', line)
-        line = _RE_SUBTITLE_ASS_TAG.sub('', line)
-        line = _RE_SUBTITLE_HTML.sub('', line)
-        line = _RE_SUBTITLE_SDH_CUE.sub('', line)
-        line = line.replace(r'\N', ' ').replace(r'\n', ' ').replace('♪', ' ')
-        line = re.sub(r'\s+', ' ', line).strip(' -–—')
+        line = _RE_SUBTITLE_MICRODVD.sub("", line)
+        line = _RE_SUBTITLE_ASS_TAG.sub("", line)
+        line = _RE_SUBTITLE_HTML.sub("", line)
+        line = _RE_SUBTITLE_SDH_CUE.sub("", line)
+        line = line.replace(r"\N", " ").replace(r"\n", " ").replace("♪", " ")
+        line = re.sub(r"\s+", " ", line).strip(" -–—")
         if line:
             dialogue.append(line)
 
-    return '\n'.join(dialogue)
+    return "\n".join(dialogue)
 
 
 @lru_cache(maxsize=512)
@@ -476,7 +547,7 @@ def _detect_subtitle_language_cached(
         language = normalize_language_code(best.lang)
         if language not in KNOWN_LANGUAGE_CODES:
             return None
-        if language == 'por':
+        if language == "por":
             portuguese_words = len(set(_RE_PT_WORDS.findall(text.lower())))
             if portuguese_words < min_portuguese_words:
                 return None
@@ -484,7 +555,7 @@ def _detect_subtitle_language_cached(
     except ImportError:
         # Compatibility fallback for installations not updated yet.
         words = len(set(_RE_PT_WORDS.findall(text.lower())))
-        return 'por' if words >= min_portuguese_words else None
+        return "por" if words >= min_portuguese_words else None
 
 
 def detect_subtitle_language(
@@ -549,7 +620,7 @@ def normalize_spaces(name: str) -> str:
     original = name
 
     # Substitui pontos, underscores e hífen duplo por espaços
-    name = name.replace('.', ' ').replace('_', ' ').replace('--', ' ')
+    name = name.replace(".", " ").replace("_", " ").replace("--", " ")
 
     # Remove colchetes com conteúdo de release (mas preserva ano)
     # Remove: [1080p], [BluRay], [HEVC], [DUAL], etc
@@ -664,7 +735,7 @@ def detect_video_resolution(file_path: Path) -> str | None:
 
         # Verifica se ffprobe está disponível
         result = subprocess.run(
-            ['ffprobe', '-v', 'quiet', '-print_format', 'json', '-show_streams', str(file_path)],
+            ["ffprobe", "-v", "quiet", "-print_format", "json", "-show_streams", str(file_path)],
             capture_output=True,
             text=True,
             timeout=10,
@@ -677,19 +748,19 @@ def detect_video_resolution(file_path: Path) -> str | None:
         data = json.loads(result.stdout)
 
         # Procura stream de vídeo
-        for stream in data.get('streams', []):
-            if stream.get('codec_type') == 'video':
-                height = stream.get('height')
+        for stream in data.get("streams", []):
+            if stream.get("codec_type") == "video":
+                height = stream.get("height")
                 if height:
                     # Mapeia altura para tag de qualidade
                     if height >= 2160:
-                        return '2160p'
+                        return "2160p"
                     elif height >= 1080:
-                        return '1080p'
+                        return "1080p"
                     elif height >= 720:
-                        return '720p'
+                        return "720p"
                     elif height >= 480:
-                        return '480p'
+                        return "480p"
                     else:
                         return None
 
@@ -823,69 +894,69 @@ def normalize_language_code(lang_code: str) -> str:
     Returns:
         Código normalizado (eng, por, por-pt, spa, etc.)
     """
-    normalized = (lang_code or "").strip().lower().replace('_', '-')
+    normalized = (lang_code or "").strip().lower().replace("_", "-")
 
     # Preserve the Portuguese Portugal variant so users can keep/search it
     # separately from the existing generic/Brazilian Portuguese preference.
-    if normalized in {'pt-pt', 'por-pt'}:
-        return 'por-pt'
-    if normalized in {'pt-br', 'por-br'}:
-        return 'por'
+    if normalized in {"pt-pt", "por-pt"}:
+        return "por-pt"
+    if normalized in {"pt-br", "por-br"}:
+        return "por"
 
     # Remove qualquer outra região/país do código (en-US -> en)
-    base_code = normalized.split('-')[0]
+    base_code = normalized.split("-")[0]
 
     # Mapa de códigos de 2 letras para 3 letras (ISO 639-1 -> ISO 639-2)
     code_map = {
-        'en': 'eng',  # English
-        'pt': 'por',  # Portuguese
-        'br': 'por',  # Brazilian (não é código ISO, mas comum em legendas)
-        'es': 'spa',  # Spanish
-        'fr': 'fre',  # French
-        'de': 'ger',  # German
-        'it': 'ita',  # Italian
-        'ja': 'jpn',  # Japanese
-        'ko': 'kor',  # Korean
-        'zh': 'chi',  # Chinese
-        'ru': 'rus',  # Russian
-        'ar': 'ara',  # Arabic
-        'hi': 'hin',  # Hindi
-        'nl': 'dut',  # Dutch
-        'sv': 'swe',  # Swedish
-        'no': 'nor',  # Norwegian
-        'da': 'dan',  # Danish
-        'fi': 'fin',  # Finnish
-        'pl': 'pol',  # Polish
-        'tr': 'tur',  # Turkish
-        'he': 'heb',  # Hebrew
-        'el': 'gre',  # Greek
-        'cs': 'cze',  # Czech
-        'hu': 'hun',  # Hungarian
-        'ro': 'rum',  # Romanian
-        'uk': 'ukr',  # Ukrainian
-        'th': 'tha',  # Thai
-        'vi': 'vie',  # Vietnamese
-        'id': 'ind',  # Indonesian
-        'ms': 'may',  # Malay
-        'tl': 'fil',  # Filipino
-        'bg': 'bul',  # Bulgarian
-        'ca': 'cat',  # Catalan
-        'hr': 'hrv',  # Croatian
-        'lt': 'lit',  # Lithuanian
-        'lv': 'lav',  # Latvian
-        'sk': 'slo',  # Slovak
-        'sl': 'slv',  # Slovenian
-        'ta': 'tam',  # Tamil
-        'te': 'tel',  # Telugu
-        'et': 'est',  # Estonian
-        'is': 'ice',  # Icelandic
-        'sr': 'srp',  # Serbian
-        'kn': 'kan',  # Kannada
-        'ml': 'mal',  # Malayalam
-        'nn': 'nno',  # Norwegian (Nynorsk)
-        'nb': 'nob',  # Norwegian (Bokmål)
-        'gl': 'glg',  # Galician
-        'eu': 'baq',  # Basque
+        "en": "eng",  # English
+        "pt": "por",  # Portuguese
+        "br": "por",  # Brazilian (não é código ISO, mas comum em legendas)
+        "es": "spa",  # Spanish
+        "fr": "fre",  # French
+        "de": "ger",  # German
+        "it": "ita",  # Italian
+        "ja": "jpn",  # Japanese
+        "ko": "kor",  # Korean
+        "zh": "chi",  # Chinese
+        "ru": "rus",  # Russian
+        "ar": "ara",  # Arabic
+        "hi": "hin",  # Hindi
+        "nl": "dut",  # Dutch
+        "sv": "swe",  # Swedish
+        "no": "nor",  # Norwegian
+        "da": "dan",  # Danish
+        "fi": "fin",  # Finnish
+        "pl": "pol",  # Polish
+        "tr": "tur",  # Turkish
+        "he": "heb",  # Hebrew
+        "el": "gre",  # Greek
+        "cs": "cze",  # Czech
+        "hu": "hun",  # Hungarian
+        "ro": "rum",  # Romanian
+        "uk": "ukr",  # Ukrainian
+        "th": "tha",  # Thai
+        "vi": "vie",  # Vietnamese
+        "id": "ind",  # Indonesian
+        "ms": "may",  # Malay
+        "tl": "fil",  # Filipino
+        "bg": "bul",  # Bulgarian
+        "ca": "cat",  # Catalan
+        "hr": "hrv",  # Croatian
+        "lt": "lit",  # Lithuanian
+        "lv": "lav",  # Latvian
+        "sk": "slo",  # Slovak
+        "sl": "slv",  # Slovenian
+        "ta": "tam",  # Tamil
+        "te": "tel",  # Telugu
+        "et": "est",  # Estonian
+        "is": "ice",  # Icelandic
+        "sr": "srp",  # Serbian
+        "kn": "kan",  # Kannada
+        "ml": "mal",  # Malayalam
+        "nn": "nno",  # Norwegian (Nynorsk)
+        "nb": "nob",  # Norwegian (Bokmål)
+        "gl": "glg",  # Galician
+        "eu": "baq",  # Basque
     }
 
     # Se já está no formato de 3 letras, retorna normalizado
@@ -902,15 +973,61 @@ def normalize_language_code(lang_code: str) -> str:
 
 # Códigos ISO 639-2 aceitos como idioma de legenda. Usado para não confundir
 # um flag ("cc", "hi", "sdh") ou um pedaço do título ("sub", "the") com idioma.
-KNOWN_LANGUAGE_CODES = frozenset({
-    'ara', 'baq', 'bul', 'cat', 'chi', 'cze', 'dan', 'dut', 'eng', 'est', 'fil',
-    'fin', 'fre', 'ger', 'glg', 'gre', 'heb', 'hin', 'hrv', 'hun', 'ice', 'ind',
-    'ita', 'jpn', 'kan', 'kor', 'lav', 'lit', 'mal', 'may', 'nno', 'nob', 'nor',
-    'pol', 'por', 'por-pt', 'rum', 'rus', 'slo', 'slv', 'spa', 'srp', 'swe',
-    'tam', 'tel', 'tha', 'tur', 'ukr', 'vie',
-})
+KNOWN_LANGUAGE_CODES = frozenset(
+    {
+        "ara",
+        "baq",
+        "bul",
+        "cat",
+        "chi",
+        "cze",
+        "dan",
+        "dut",
+        "eng",
+        "est",
+        "fil",
+        "fin",
+        "fre",
+        "ger",
+        "glg",
+        "gre",
+        "heb",
+        "hin",
+        "hrv",
+        "hun",
+        "ice",
+        "ind",
+        "ita",
+        "jpn",
+        "kan",
+        "kor",
+        "lav",
+        "lit",
+        "mal",
+        "may",
+        "nno",
+        "nob",
+        "nor",
+        "pol",
+        "por",
+        "por-pt",
+        "rum",
+        "rus",
+        "slo",
+        "slv",
+        "spa",
+        "srp",
+        "swe",
+        "tam",
+        "tel",
+        "tha",
+        "tur",
+        "ukr",
+        "vie",
+    }
+)
 
-_RE_LANG_TOKEN = re.compile(r'^([a-z]{2,3})([-_][a-z]{2})?(\d)?$', re.IGNORECASE)
+_RE_LANG_TOKEN = re.compile(r"^([a-z]{2,3})([-_][a-z]{2})?(\d)?$", re.IGNORECASE)
 
 
 def parse_subtitle_name(stem: str) -> dict:
@@ -931,7 +1048,7 @@ def parse_subtitle_name(stem: str) -> dict:
         (int ou None, de .por2/.eng3), ``forced``, ``default``,
         ``hearing_impaired`` e ``flags`` (conjunto de tokens originais).
     """
-    parts = stem.split('.')
+    parts = stem.split(".")
     language: str | None = None
     variant: int | None = None
     flags: set = set()
@@ -946,7 +1063,7 @@ def parse_subtitle_name(stem: str) -> dict:
             break
 
         if token in SUBTITLE_FLAGS:
-            if token == 'hi':
+            if token == "hi":
                 pending_hi = True
             else:
                 flags.add(token)
@@ -955,7 +1072,7 @@ def parse_subtitle_name(stem: str) -> dict:
 
         match = _RE_LANG_TOKEN.match(token)
         if match and language is None:
-            candidate = match.group(1) + (match.group(2) or '')
+            candidate = match.group(1) + (match.group(2) or "")
             code = normalize_language_code(candidate)
             if code in KNOWN_LANGUAGE_CODES:
                 language = code
@@ -967,18 +1084,18 @@ def parse_subtitle_name(stem: str) -> dict:
 
     if pending_hi:
         if language is None:
-            language = 'hin'  # ".hi" sozinho = Hindi
+            language = "hin"  # ".hi" sozinho = Hindi
         else:
-            flags.add('hi')
+            flags.add("hi")
 
     return {
-        'base_name': '.'.join(parts[:cut]),
-        'language': language,
-        'variant': variant,
-        'forced': bool(flags & SUBTITLE_FLAGS_FORCED),
-        'default': bool(flags & SUBTITLE_FLAGS_DEFAULT),
-        'hearing_impaired': bool(flags & SUBTITLE_FLAGS_HEARING_IMPAIRED),
-        'flags': flags,
+        "base_name": ".".join(parts[:cut]),
+        "language": language,
+        "variant": variant,
+        "forced": bool(flags & SUBTITLE_FLAGS_FORCED),
+        "default": bool(flags & SUBTITLE_FLAGS_DEFAULT),
+        "hearing_impaired": bool(flags & SUBTITLE_FLAGS_HEARING_IMPAIRED),
+        "flags": flags,
     }
 
 
@@ -997,7 +1114,7 @@ def parse_subtitle_name(stem: str) -> dict:
 # Portanto, só para esse caso, gravamos 'pt-PT'.
 # ---------------------------------------------------------------------------
 FILENAME_LANGUAGE_OVERRIDES = {
-    'por-pt': 'pt-PT',
+    "por-pt": "pt-PT",
 }
 
 
@@ -1008,9 +1125,15 @@ def language_code_for_filename(language: str | None) -> str | None:
     return FILENAME_LANGUAGE_OVERRIDES.get(language.lower(), language)
 
 
-def build_subtitle_name(base_name: str, language: str | None, suffix: str,
-                        forced: bool = False, hearing_impaired: bool = False,
-                        default: bool = False, aliases: frozenset = frozenset()) -> str:
+def build_subtitle_name(
+    base_name: str,
+    language: str | None,
+    suffix: str,
+    forced: bool = False,
+    hearing_impaired: bool = False,
+    default: bool = False,
+    aliases: frozenset = frozenset(),
+) -> str:
     """Monta o nome de uma legenda no padrão do Jellyfin.
 
     Mantém o código de idioma de 3 letras (por/eng), que é o que o Jellyfin
@@ -1045,10 +1168,10 @@ def format_season_folder(season: int) -> str:
     return f"Season {season:02d}"
 
 
-_RE_QUALITY_TAG_TRAILING = re.compile(r'\s*-\s*(2160p|1080p|720p|480p|4K).*', re.IGNORECASE)
-_RE_EPISODE_DASH = re.compile(r'(.+?)\s+-\s+S(\d+)E(\d+)', re.IGNORECASE)
-_RE_EPISODE_PLAIN = re.compile(r'(.+?)\s+S(\d+)E(\d+)', re.IGNORECASE)
-_RE_PAREN_YEAR = re.compile(r'\((\d{4})\)')
+_RE_QUALITY_TAG_TRAILING = re.compile(r"\s*-\s*(2160p|1080p|720p|480p|4K).*", re.IGNORECASE)
+_RE_EPISODE_DASH = re.compile(r"(.+?)\s+-\s+S(\d+)E(\d+)", re.IGNORECASE)
+_RE_EPISODE_PLAIN = re.compile(r"(.+?)\s+S(\d+)E(\d+)", re.IGNORECASE)
+_RE_PAREN_YEAR = re.compile(r"\((\d{4})\)")
 
 
 def parse_destination_for_search(destination: Path) -> dict:
@@ -1069,7 +1192,7 @@ def parse_destination_for_search(destination: Path) -> dict:
     """
     dest_name = destination.stem
     # Strip trailing quality tags so they don't get glued onto the title.
-    dest_name = _RE_QUALITY_TAG_TRAILING.sub('', dest_name)
+    dest_name = _RE_QUALITY_TAG_TRAILING.sub("", dest_name)
 
     episode_match = _RE_EPISODE_DASH.search(dest_name) or _RE_EPISODE_PLAIN.search(dest_name)
     year_match = _RE_PAREN_YEAR.search(dest_name)
@@ -1082,30 +1205,30 @@ def parse_destination_for_search(destination: Path) -> dict:
         folder_year_match = _RE_PAREN_YEAR.search(str(destination.parent))
         year = int(folder_year_match.group(1)) if folder_year_match else None
         return {
-            'title': title,
-            'year': year,
-            'is_episode': True,
-            'season': season,
-            'episode': episode,
+            "title": title,
+            "year": year,
+            "is_episode": True,
+            "season": season,
+            "episode": episode,
         }
 
     if year_match:
         return {
-            'title': normalize_spaces(dest_name[: year_match.start()].strip()),
-            'year': int(year_match.group(1)),
-            'is_episode': False,
-            'season': None,
-            'episode': None,
+            "title": normalize_spaces(dest_name[: year_match.start()].strip()),
+            "year": int(year_match.group(1)),
+            "is_episode": False,
+            "season": None,
+            "episode": None,
         }
 
     bare_year = extract_year(dest_name)
 
     return {
-        'title': normalize_spaces(dest_name),
-        'year': bare_year,
-        'is_episode': False,
-        'season': None,
-        'episode': None,
+        "title": normalize_spaces(dest_name),
+        "year": bare_year,
+        "is_episode": False,
+        "season": None,
+        "episode": None,
     }
 
 
@@ -1122,11 +1245,11 @@ def parse_source_for_search(source: Path) -> dict:
     title = normalize_spaces(media_info.title or source.stem)
 
     return {
-        'title': title,
-        'year': media_info.year or extract_year(source.stem),
-        'is_episode': media_info.is_tvshow(),
-        'season': media_info.season,
-        'episode': media_info.episode_start,
+        "title": title,
+        "year": media_info.year or extract_year(source.stem),
+        "is_episode": media_info.is_tvshow(),
+        "season": media_info.season,
+        "episode": media_info.episode_start,
     }
 
 
@@ -1140,20 +1263,20 @@ def parse_operation_for_search(operation) -> dict:
     parsed = parse_source_for_search(operation.source)
     dest_parsed = parse_destination_for_search(operation.destination)
 
-    if not parsed['title']:
-        parsed['title'] = dest_parsed['title']
+    if not parsed["title"]:
+        parsed["title"] = dest_parsed["title"]
 
-    if not parsed['is_episode'] and dest_parsed['is_episode']:
-        parsed['is_episode'] = True
-        parsed['season'] = parsed['season'] or dest_parsed['season']
-        parsed['episode'] = parsed['episode'] or dest_parsed['episode']
+    if not parsed["is_episode"] and dest_parsed["is_episode"]:
+        parsed["is_episode"] = True
+        parsed["season"] = parsed["season"] or dest_parsed["season"]
+        parsed["episode"] = parsed["episode"] or dest_parsed["episode"]
 
     # O ano do destino vem da pasta criada pelo match do TMDB. Só dá para
     # confiar nele se o título do destino de fato corresponde ao do arquivo —
     # senão herdaríamos o ano do título ERRADO (Dr. House → 2004) e a busca
     # continuaria envenenada.
-    if parsed['year'] is None and _titles_agree(parsed['title'], dest_parsed['title']):
-        parsed['year'] = dest_parsed['year']
+    if parsed["year"] is None and _titles_agree(parsed["title"], dest_parsed["title"]):
+        parsed["year"] = dest_parsed["year"]
 
     return parsed
 

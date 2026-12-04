@@ -51,8 +51,7 @@ def test_account_edits_keep_environment_account(cli, monkeypatch):
     menu._configure_opensubtitles_login()
     assert _usernames(menu.config) == ["env-user", "saved-user", "new-user"]
 
-    monkeypatch.setattr(interactive.questionary, "select",
-                        _picks("opensubtitles_remove", "back"))
+    monkeypatch.setattr(interactive.questionary, "select", _picks("opensubtitles_remove", "back"))
     menu._api_settings_menu()
     assert _usernames(menu.config) == ["env-user"]
     assert menu.config.opensubtitles_username == "env-user"

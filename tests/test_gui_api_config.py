@@ -21,10 +21,13 @@ def test_account_test_leaves_main_loop_free():
 
     dialog = SimpleNamespace(_toast=Mock(), _on_opensubtitles_tested=Mock())
     button = Mock()
-    with patch("jellyfix.core.subtitle_manager.SubtitleManager.test_opensubtitles_login", slow_login), \
-         patch("jellyfix.gui.windows.api_config_dialog.GLib.idle_add",
-               side_effect=lambda callback, *args: callback is dialog._on_opensubtitles_tested
-               and finished.set()) as idle_add:
+    with (
+        patch("jellyfix.core.subtitle_manager.SubtitleManager.test_opensubtitles_login", slow_login),
+        patch(
+            "jellyfix.gui.windows.api_config_dialog.GLib.idle_add",
+            side_effect=lambda callback, *args: callback is dialog._on_opensubtitles_tested and finished.set(),
+        ) as idle_add,
+    ):
         APIConfigDialog._on_test_opensubtitles(dialog, button)
 
         button.set_sensitive.assert_called_once_with(False)

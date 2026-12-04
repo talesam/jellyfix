@@ -56,15 +56,11 @@ class Config:
 
     # Subtitle download (subliminal)
     # Primary providers, queried in parallel for every search.
-    subtitle_providers: list = field(
-        default_factory=lambda: ["opensubtitlescom", "podnapisi", "gestdown"]
-    )
+    subtitle_providers: list = field(default_factory=lambda: ["opensubtitlescom", "podnapisi", "gestdown"])
     # Fallback providers, queried only when the primary ones return nothing.
     # Kept login-free on purpose so downloads work without any account
     # (bsplayer = movies+TV, tvsubtitles = TV). addic7ed is great but needs login.
-    subtitle_extra_providers: list = field(
-        default_factory=lambda: ["bsplayer", "tvsubtitles"]
-    )
+    subtitle_extra_providers: list = field(default_factory=lambda: ["bsplayer", "tvsubtitles"])
     # Max result pages to fetch per provider. The opensubtitles.com API rejects
     # deep/unbounded pagination (HTTP 400) for anonymous clients, so keep this low.
     subtitle_max_pages: int = 1
@@ -82,57 +78,59 @@ class Config:
     kept_languages: list = field(default_factory=lambda: ["por", "eng"])
 
     # Complete list of known languages (for selection interface)
-    all_languages: dict = field(default_factory=lambda: {
-        "ara": "Arabic",
-        "baq": "Basque",
-        "bul": "Bulgarian",
-        "cat": "Catalan",
-        "chi": "Chinese",
-        "cze": "Czech",
-        "dan": "Danish",
-        "dut": "Dutch",
-        "eng": "English",
-        "est": "Estonian",
-        "fil": "Filipino",
-        "fin": "Finnish",
-        "fre": "French",
-        "ger": "German",
-        "glg": "Galician",
-        "gre": "Greek",
-        "heb": "Hebrew",
-        "hin": "Hindi",
-        "hrv": "Croatian",
-        "hun": "Hungarian",
-        "ice": "Icelandic",
-        "ind": "Indonesian",
-        "ita": "Italian",
-        "jpn": "Japanese",
-        "kan": "Kannada",
-        "kor": "Korean",
-        "lav": "Latvian",
-        "lit": "Lithuanian",
-        "mal": "Malayalam",
-        "may": "Malay",
-        "nno": "Norwegian (Nynorsk)",
-        "nob": "Norwegian (Bokmål)",
-        "nor": "Norwegian",
-        "pol": "Polish",
-        "por": "Portuguese",
-        "por-pt": "Portuguese (Portugal)",
-        "rum": "Romanian",
-        "rus": "Russian",
-        "slo": "Slovak",
-        "slv": "Slovenian",
-        "spa": "Spanish",
-        "srp": "Serbian",
-        "swe": "Swedish",
-        "tam": "Tamil",
-        "tel": "Telugu",
-        "tha": "Thai",
-        "tur": "Turkish",
-        "ukr": "Ukrainian",
-        "vie": "Vietnamese"
-    })
+    all_languages: dict = field(
+        default_factory=lambda: {
+            "ara": "Arabic",
+            "baq": "Basque",
+            "bul": "Bulgarian",
+            "cat": "Catalan",
+            "chi": "Chinese",
+            "cze": "Czech",
+            "dan": "Danish",
+            "dut": "Dutch",
+            "eng": "English",
+            "est": "Estonian",
+            "fil": "Filipino",
+            "fin": "Finnish",
+            "fre": "French",
+            "ger": "German",
+            "glg": "Galician",
+            "gre": "Greek",
+            "heb": "Hebrew",
+            "hin": "Hindi",
+            "hrv": "Croatian",
+            "hun": "Hungarian",
+            "ice": "Icelandic",
+            "ind": "Indonesian",
+            "ita": "Italian",
+            "jpn": "Japanese",
+            "kan": "Kannada",
+            "kor": "Korean",
+            "lav": "Latvian",
+            "lit": "Lithuanian",
+            "mal": "Malayalam",
+            "may": "Malay",
+            "nno": "Norwegian (Nynorsk)",
+            "nob": "Norwegian (Bokmål)",
+            "nor": "Norwegian",
+            "pol": "Polish",
+            "por": "Portuguese",
+            "por-pt": "Portuguese (Portugal)",
+            "rum": "Romanian",
+            "rus": "Russian",
+            "slo": "Slovak",
+            "slv": "Slovenian",
+            "spa": "Spanish",
+            "srp": "Serbian",
+            "swe": "Swedish",
+            "tam": "Tamil",
+            "tel": "Telugu",
+            "tha": "Thai",
+            "tur": "Turkish",
+            "ukr": "Ukrainian",
+            "vie": "Vietnamese",
+        }
+    )
 
     def __post_init__(self):
         """Converte strings para Path objects (sem I/O de disco)"""
@@ -156,6 +154,7 @@ class Config:
                 silenciosamente revertidas pelo valor salvo em config.json.
         """
         from .config_manager import ConfigManager
+
         config_mgr = ConfigManager()
         explicit = set(explicit_keys or ())
 
@@ -165,9 +164,10 @@ class Config:
             self.tmdb_api_key_from_env = bool(env_tmdb_key)
 
         # Carrega configurações do arquivo persistente
-        saved_languages = config_mgr.get('kept_languages')
-        if saved_languages and 'kept_languages' not in explicit:
+        saved_languages = config_mgr.get("kept_languages")
+        if saved_languages and "kept_languages" not in explicit:
             from .helpers import normalize_language_code
+
             self.kept_languages = [normalize_language_code(lang) for lang in saved_languages]
 
         # Carrega opções booleanas.
@@ -175,10 +175,20 @@ class Config:
         # interfaces (CLI e GUI) as gravavam em config.json, mas elas nunca
         # eram lidas de volta — a preferência do usuário voltava ao padrão a
         # cada execução.
-        for key in ['rename_por2', 'rename_no_lang', 'remove_foreign_subs',
-                    'remove_language_variants', 'organize_folders', 'fetch_metadata',
-                    'ask_on_multiple_results', 'rename_nfo', 'remove_non_media',
-                    'fix_mirabel_files', 'add_quality_tag', 'use_ffprobe']:
+        for key in [
+            "rename_por2",
+            "rename_no_lang",
+            "remove_foreign_subs",
+            "remove_language_variants",
+            "organize_folders",
+            "fetch_metadata",
+            "ask_on_multiple_results",
+            "rename_nfo",
+            "remove_non_media",
+            "fix_mirabel_files",
+            "add_quality_tag",
+            "use_ffprobe",
+        ]:
             if key in explicit:
                 continue
             saved_value = config_mgr.get(key)
@@ -186,9 +196,13 @@ class Config:
                 setattr(self, key, saved_value)
 
         # Carrega valores numéricos ajustáveis
-        for key in ['min_pt_words', 'match_confidence_threshold',
-                    'min_subtitle_bytes',
-                    'image_download_timeout', 'api_timeout']:
+        for key in [
+            "min_pt_words",
+            "match_confidence_threshold",
+            "min_subtitle_bytes",
+            "image_download_timeout",
+            "api_timeout",
+        ]:
             if key in explicit:
                 continue
             saved_value = config_mgr.get(key)
@@ -196,17 +210,14 @@ class Config:
                 setattr(self, key, saved_value)
 
         # Subtitle download settings (file > default)
-        for key in ['subtitle_providers', 'subtitle_extra_providers',
-                    'subtitle_max_pages', 'subtitle_timeout']:
+        for key in ["subtitle_providers", "subtitle_extra_providers", "subtitle_max_pages", "subtitle_timeout"]:
             saved_value = config_mgr.get(key)
             if saved_value is not None:
                 setattr(self, key, saved_value)
 
         if not self.opensubtitles_apikey:
             self.opensubtitles_apikey = (
-                os.getenv("OPENSUBTITLES_APIKEY")
-                or config_mgr.get('opensubtitles_apikey')
-                or ""
+                os.getenv("OPENSUBTITLES_APIKEY") or config_mgr.get("opensubtitles_apikey") or ""
             )
         self.load_opensubtitles_accounts(config_mgr)
 
@@ -219,24 +230,24 @@ class Config:
         """
         if config_mgr is None:
             from .config_manager import ConfigManager
+
             config_mgr = ConfigManager()
         accounts = config_mgr.get_opensubtitles_accounts()
 
         env_username = os.getenv("OPENSUBTITLES_USERNAME", "").strip()
         env_password = os.getenv("OPENSUBTITLES_PASSWORD", "")
         if env_username and env_password:
-            env_account = {'username': env_username, 'password': env_password}
+            env_account = {"username": env_username, "password": env_password}
             if self.opensubtitles_apikey:
-                env_account['apikey'] = self.opensubtitles_apikey
+                env_account["apikey"] = self.opensubtitles_apikey
             accounts = [env_account] + [
-                account for account in accounts
-                if account['username'].casefold() != env_username.casefold()
+                account for account in accounts if account["username"].casefold() != env_username.casefold()
             ]
 
         self.opensubtitles_accounts = accounts
         primary = accounts[0] if accounts else {}
-        self.opensubtitles_username = primary.get('username', '')
-        self.opensubtitles_password = primary.get('password', '')
+        self.opensubtitles_username = primary.get("username", "")
+        self.opensubtitles_password = primary.get("password", "")
 
 
 # Configuração global (singleton pattern)

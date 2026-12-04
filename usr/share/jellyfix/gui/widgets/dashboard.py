@@ -13,8 +13,9 @@ Displays:
 """
 
 import gi
-gi.require_version('Gtk', '4.0')
-gi.require_version('Adw', '1')
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
 
 from datetime import UTC, datetime
 from gettext import ngettext
@@ -109,8 +110,12 @@ class DashboardView(Gtk.Box):
         # Drop text
         drop_label = Gtk.Label()
         drop_label.set_markup(
-            "<span size='large'>" + _("Drop a folder here") + "</span>\n" +
-            "<span size='small' alpha='60%'>" + _("or click the button below") + "</span>"
+            "<span size='large'>"
+            + _("Drop a folder here")
+            + "</span>\n"
+            + "<span size='small' alpha='60%'>"
+            + _("or click the button below")
+            + "</span>"
         )
         drop_label.set_justify(Gtk.Justification.CENTER)
         drop_content.append(drop_label)
@@ -151,23 +156,17 @@ class DashboardView(Gtk.Box):
             return
 
         # Recent libraries group
-        self.recent_group = Adw.PreferencesGroup(
-            title=_("Recent Libraries")
-        )
+        self.recent_group = Adw.PreferencesGroup(title=_("Recent Libraries"))
         self.recent_group.set_margin_top(16)
 
         for lib in recent_libs:
-            path = lib.get('path', '')
-            timestamp = lib.get('timestamp', '')
+            path = lib.get("path", "")
+            timestamp = lib.get("timestamp", "")
 
             # Format time ago
             time_text = self._format_time_ago(timestamp)
 
-            row = Adw.ActionRow(
-                title=_markup_escape(Path(path).name),
-                subtitle=_markup_escape(path),
-                activatable=True
-            )
+            row = Adw.ActionRow(title=_markup_escape(Path(path).name), subtitle=_markup_escape(path), activatable=True)
             row.add_prefix(Gtk.Image.new_from_icon_name("folder-symbolic"))
 
             # Time label
@@ -184,10 +183,7 @@ class DashboardView(Gtk.Box):
             self.recent_group.add(row)
 
         # Add clear button
-        clear_row = Adw.ActionRow(
-            title=_("Clear recent libraries"),
-            activatable=True
-        )
+        clear_row = Adw.ActionRow(title=_("Clear recent libraries"), activatable=True)
         clear_row.add_prefix(Gtk.Image.new_from_icon_name("user-trash-symbolic"))
         clear_row.add_css_class("destructive-action")
         clear_row.connect("activated", self._on_clear_recent_clicked)

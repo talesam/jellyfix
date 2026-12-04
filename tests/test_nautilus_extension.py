@@ -10,7 +10,11 @@ import pytest
 
 EXTENSION = (
     Path(__file__).resolve().parent.parent
-    / "usr" / "share" / "nautilus-python" / "extensions" / "jellyfix_extension.py"
+    / "usr"
+    / "share"
+    / "nautilus-python"
+    / "extensions"
+    / "jellyfix_extension.py"
 )
 
 
@@ -105,9 +109,7 @@ def test_launch_without_writable_log_still_starts(extension, tmp_path, monkeypat
     blocked.write_bytes(b"")
     monkeypatch.setenv("XDG_STATE_HOME", str(blocked))
     launched, errors = [], []
-    monkeypatch.setattr(
-        extension.subprocess, "Popen", lambda cmd, stdout, stderr, **kwargs: launched.append(stdout)
-    )
+    monkeypatch.setattr(extension.subprocess, "Popen", lambda cmd, stdout, stderr, **kwargs: launched.append(stdout))
     monkeypatch.setattr(
         extension.JellyfixExtension, "_show_error_notification", lambda self, title, message: errors.append(title)
     )

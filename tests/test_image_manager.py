@@ -38,9 +38,10 @@ def test_poster_stops_after_second_connection_failure(image_download):
     manager, session = image_download
     session.get.side_effect = requests.ConnectionError("unreachable")
 
-    assert manager.download_poster(
-        Metadata(title="Movie", tmdb_id=637649, poster_path="/poster.jpg", media_type="movie")
-    ) is None
+    assert (
+        manager.download_poster(Metadata(title="Movie", tmdb_id=637649, poster_path="/poster.jpg", media_type="movie"))
+        is None
+    )
     assert session.get.call_count == 2
     assert manager.cache.index == {}
 
@@ -49,9 +50,10 @@ def test_poster_http_error_fails_once(image_download):
     manager, session = image_download
     session.get.return_value.raise_for_status.side_effect = requests.HTTPError("404")
 
-    assert manager.download_poster(
-        Metadata(title="Movie", tmdb_id=637649, poster_path="/missing.jpg", media_type="movie")
-    ) is None
+    assert (
+        manager.download_poster(Metadata(title="Movie", tmdb_id=637649, poster_path="/missing.jpg", media_type="movie"))
+        is None
+    )
     session.get.assert_called_once()
     assert manager.cache.index == {}
 
@@ -68,7 +70,9 @@ def test_default_cache_leaves_subliminal_files(tmp_path, monkeypatch):
 
     assert manager.cache.cache_dir == cache_root / "images"
     assert sorted(path.name for path in cache_root.iterdir()) == [
-        "images", "oscom_user", "subliminal.dbm",
+        "images",
+        "oscom_user",
+        "subliminal.dbm",
     ]
 
 

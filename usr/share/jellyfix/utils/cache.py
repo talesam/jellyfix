@@ -39,7 +39,7 @@ _log = logging.getLogger(__name__)
 
 def _entry_time(entry: dict) -> datetime:
     """When an index entry was saved; earlier versions wrote local time without its offset."""
-    return datetime.fromisoformat(entry['timestamp']).astimezone()
+    return datetime.fromisoformat(entry["timestamp"]).astimezone()
 
 
 class CacheManager:
@@ -60,7 +60,7 @@ class CacheManager:
         self.cache_dir = cache_dir
         self.cache_dir.mkdir(parents=True, exist_ok=True)
 
-        self.index_file = self.cache_dir / 'index.json'
+        self.index_file = self.cache_dir / "index.json"
         self.expiration_days = expiration_days
         self.index: dict[str, dict[str, Any]] = {}
         self._lock = threading.RLock()
@@ -71,7 +71,7 @@ class CacheManager:
     def _load_index(self):
         """Load the index; one that cannot be read or parsed starts the cache fresh."""
         try:
-            with open(self.index_file, encoding='utf-8') as f:
+            with open(self.index_file, encoding="utf-8") as f:
                 index = json.load(f)
             if not isinstance(index, dict):
                 raise ValueError(f"top level is {type(index).__name__}, not an object")
@@ -81,14 +81,14 @@ class CacheManager:
             _log.warning("Cache index %s unreadable (%s) — starting fresh", self.index_file, e)
             index = {}
         self.index = {
-            key: entry for key, entry in index.items()
-            if isinstance(entry, dict) and isinstance(entry.get('path'), str)
-            and 'timestamp' in entry
+            key: entry
+            for key, entry in index.items()
+            if isinstance(entry, dict) and isinstance(entry.get("path"), str) and "timestamp" in entry
         }
 
     def _save_index(self):
         """Atomically replace the index file; the caller holds ``_lock``."""
-        content = json.dumps(self.index, indent=2, ensure_ascii=False).encode('utf-8')
+        content = json.dumps(self.index, indent=2, ensure_ascii=False).encode("utf-8")
         try:
             write_atomically(self.index_file, content)
         except OSError as e:
@@ -123,10 +123,10 @@ class CacheManager:
             key: Cache key to remove
         """
         entry = self.index.pop(key, None)
-        if entry and entry.get('path'):
-            Path(entry['path']).unlink(missing_ok=True)
+        if entry and entry.get("path"):
+            Path(entry["path"]).unlink(missing_ok=True)
 
-    def _generate_filename(self, key: str, ext: str = 'dat') -> str:
+    def _generate_filename(self, key: str, ext: str = "dat") -> str:
         """
         Generate a unique filename for a cache key.
 
@@ -155,7 +155,7 @@ class CacheManager:
                 return None
 
             entry = self.index[key]
-            file_path = Path(entry['path'])
+            file_path = Path(entry["path"])
 
             # Check if file exists
             if not file_path.exists():
@@ -178,7 +178,7 @@ class CacheManager:
 
             return str(file_path)
 
-    def save(self, key: str, content: bytes, ext: str = 'dat') -> Path:
+    def save(self, key: str, content: bytes, ext: str = "dat") -> Path:
         """
         Save content to cache and return path.
 
@@ -198,10 +198,10 @@ class CacheManager:
 
             # Update index
             self.index[key] = {
-                'path': str(file_path),
-                'timestamp': datetime.now(UTC).isoformat(),
-                'size': len(content),
-                'ext': ext
+                "path": str(file_path),
+                "timestamp": datetime.now(UTC).isoformat(),
+                "size": len(content),
+                "ext": ext,
             }
             self._save_index()
 
@@ -218,8 +218,4 @@ class CacheManager:
     def get_cache_size(self) -> int:
         """Bytes on disk of every file clear_all removes."""
         with self._lock:
-            return sum(
-                file_path.stat().st_size
-                for file_path in self.cache_dir.iterdir()
-                if file_path.is_file()
-            )
+            return sum(file_path.stat().st_size for file_path in self.cache_dir.iterdir() if file_path.is_file())

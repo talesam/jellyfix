@@ -12,9 +12,7 @@ _RE_TITLE_BOOK_VOL = re.compile(
     r"^(.+?)\s*(?:Book|Volume|Vol|Part|Season|Temporada|Cap\.?|Ep\.?)\s*\d{1,2}",
     re.IGNORECASE,
 )
-_RE_TITLE_DASH_NUM = re.compile(
-    r"^(.+?)\s-\s(?!(?:19|20)\d{2}(?!\d))\d{2,4}(?:v\d)?(?![\dpPkKiI])"
-)
+_RE_TITLE_DASH_NUM = re.compile(r"^(.+?)\s-\s(?!(?:19|20)\d{2}(?!\d))\d{2,4}(?:v\d)?(?![\dpPkKiI])")
 _RE_LEADING_EPISODE = re.compile(r"^\s*\d{1,3}\s+-\s+\S")
 _RE_TITLE_NUM_YEAR = re.compile(r"^(.+?)[.\s_]0[1-9][.\s_](?:19|20)\d{2}(?!\d)")
 _RE_DIGITS = re.compile(r"(\d+)")
@@ -22,6 +20,7 @@ _RE_DIGITS = re.compile(r"(\d+)")
 
 class MediaType(Enum):
     """Tipo de mídia"""
+
     MOVIE = "movie"
     TVSHOW = "tvshow"
     UNKNOWN = "unknown"
@@ -75,8 +74,7 @@ class MediaInfo:
                         # Numeração absoluta de anime ("Título - 01 [tags]"):
                         # sem isso o título ficava sendo o nome inteiro do
                         # arquivo e a busca no TMDB casava com qualquer coisa.
-                        match = (_RE_TITLE_DASH_NUM.search(filename)
-                                 or _RE_TITLE_NUM_YEAR.search(filename))
+                        match = _RE_TITLE_DASH_NUM.search(filename) or _RE_TITLE_NUM_YEAR.search(filename)
                         if match:
                             self.title = match.group(1).strip()
                         elif _RE_LEADING_EPISODE.match(filename):
@@ -93,7 +91,7 @@ class MediaInfo:
             # Check if folder structure indicates a TV show
             parent_folder = self.file_path.parent.name.lower()
 
-            if parent_folder.startswith('season') or parent_folder.startswith('temporada'):
+            if parent_folder.startswith("season") or parent_folder.startswith("temporada"):
                 self.media_type = MediaType.TVSHOW
                 # Try to extract season number from folder name
                 match = _RE_DIGITS.search(parent_folder)
@@ -110,7 +108,7 @@ class MediaInfo:
     def _series_folder_name(self) -> str:
         """Nome da pasta da série, pulando a pasta de temporada."""
         folder = self.file_path.parent
-        if folder.name.lower().startswith(('season', 'temporada')):
+        if folder.name.lower().startswith(("season", "temporada")):
             folder = folder.parent
         return folder.name
 

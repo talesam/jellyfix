@@ -23,12 +23,7 @@ class ImageManager:
 
     # TMDB image sizes
     # https://developers.themoviedb.org/3/getting-started/images
-    POSTER_SIZES = {
-        'small': 'w185',
-        'medium': 'w342',
-        'large': 'w500',
-        'original': 'original'
-    }
+    POSTER_SIZES = {"small": "w185", "medium": "w342", "large": "w500", "original": "original"}
 
     # TMDB image base URL
     IMAGE_BASE_URL = "https://image.tmdb.org/t/p"
@@ -42,11 +37,11 @@ class ImageManager:
         """
         self.logger = get_logger()
         if cache_dir is None:
-            cache_root = Path.home() / '.jellyfix' / 'cache'
-            cache_dir = cache_root / 'images'
+            cache_root = Path.home() / ".jellyfix" / "cache"
+            cache_dir = cache_root / "images"
             # Older versions kept posters and their index directly in
             # cache_root, beside subliminal's files.
-            for legacy_file in (*cache_root.glob('*.jpg'), cache_root / 'index.json'):
+            for legacy_file in (*cache_root.glob("*.jpg"), cache_root / "index.json"):
                 legacy_file.unlink(missing_ok=True)
         self.cache = CacheManager(cache_dir)
 
@@ -83,7 +78,7 @@ class ImageManager:
             from ..utils.config import get_config
             from ..utils.http import get_session
 
-            session = get_session('tmdb-images', timeout=get_config().image_download_timeout)
+            session = get_session("tmdb-images", timeout=get_config().image_download_timeout)
             # A transient CDN connection failure should not leave the preview empty.
             for attempt in range(2):
                 try:
@@ -96,7 +91,7 @@ class ImageManager:
             response.raise_for_status()
 
             # Save to cache
-            local_path = self.cache.save(cache_key, response.content, ext='jpg')
+            local_path = self.cache.save(cache_key, response.content, ext="jpg")
             self.logger.debug(_("Downloaded image: %s") % local_path)
 
             return local_path
@@ -109,7 +104,7 @@ class ImageManager:
             self.logger.error(_("Unexpected error downloading image: %s") % e)
             return None
 
-    def download_poster(self, metadata, size: str = 'medium') -> Path | None:
+    def download_poster(self, metadata, size: str = "medium") -> Path | None:
         """
         Download movie/TV show poster and return local path.
 
@@ -121,21 +116,21 @@ class ImageManager:
             Path to cached poster, or None if unavailable
         """
         # Check if metadata has poster_path
-        if not hasattr(metadata, 'poster_path') or not metadata.poster_path:
+        if not hasattr(metadata, "poster_path") or not metadata.poster_path:
             self.logger.debug("No poster_path in metadata")
             return None
 
-        if not hasattr(metadata, 'tmdb_id') or not metadata.tmdb_id:
+        if not hasattr(metadata, "tmdb_id") or not metadata.tmdb_id:
             self.logger.debug("No tmdb_id in metadata")
             return None
 
         # Movie and show ids are separate TMDB sequences, so the key needs both.
-        if not getattr(metadata, 'media_type', None):
+        if not getattr(metadata, "media_type", None):
             self.logger.debug("No media_type in metadata")
             return None
 
         # Map size to TMDB size code
-        size_code = self.POSTER_SIZES.get(size, 'w342')
+        size_code = self.POSTER_SIZES.get(size, "w342")
 
         # Generate cache key
         cache_key = f"poster_{metadata.media_type}_{metadata.tmdb_id}_{size_code}"
@@ -161,21 +156,18 @@ class ImageManager:
         Returns:
             Dictionary with 'poster' and 'backdrop' paths (or None)
         """
-        result = {
-            'poster': None,
-            'backdrop': None
-        }
+        result = {"poster": None, "backdrop": None}
 
         # Check for poster (try medium size)
         poster_key = f"poster_{media_type}_{tmdb_id}_w342"
         poster_path = self.cache.get(poster_key)
         if poster_path:
-            result['poster'] = poster_path
+            result["poster"] = poster_path
 
         # Check for backdrop (try large size)
         backdrop_key = f"backdrop_{media_type}_{tmdb_id}_w1280"
         backdrop_path = self.cache.get(backdrop_key)
         if backdrop_path:
-            result['backdrop'] = backdrop_path
+            result["backdrop"] = backdrop_path
 
         return result

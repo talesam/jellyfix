@@ -40,22 +40,33 @@ SUCCESS_DISPLAY_DURATION_MS = 1200
 def execution_problems(stats) -> list:
     """Describe the operations a run failed, reverted or skipped, one line each."""
     lines = []
-    if stats.get('failed'):
-        lines.append(ngettext(
-            "%d operation failed.", "%d operations failed.", stats['failed'],
-        ) % stats['failed'])
-    if stats.get('reverted'):
-        lines.append(ngettext(
-            "%d completed operation was reverted.",
-            "%d completed operations were reverted.",
-            stats['reverted'],
-        ) % stats['reverted'])
-    if stats.get('skipped'):
-        lines.append(ngettext(
-            "%d operation was skipped because its destination exists.",
-            "%d operations were skipped because their destinations exist.",
-            stats['skipped'],
-        ) % stats['skipped'])
+    if stats.get("failed"):
+        lines.append(
+            ngettext(
+                "%d operation failed.",
+                "%d operations failed.",
+                stats["failed"],
+            )
+            % stats["failed"]
+        )
+    if stats.get("reverted"):
+        lines.append(
+            ngettext(
+                "%d completed operation was reverted.",
+                "%d completed operations were reverted.",
+                stats["reverted"],
+            )
+            % stats["reverted"]
+        )
+    if stats.get("skipped"):
+        lines.append(
+            ngettext(
+                "%d operation was skipped because its destination exists.",
+                "%d operations were skipped because their destinations exist.",
+                stats["skipped"],
+            )
+            % stats["skipped"]
+        )
     return lines
 
 
@@ -259,8 +270,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         self.loading_spinner.set_visible(False)
         self.loading_title.set_label(_("Changes applied successfully"))
         self.loading_detail.set_label(
-            ngettext("%d operation completed", "%d operations completed", operation_count)
-            % operation_count
+            ngettext("%d operation completed", "%d operations completed", operation_count) % operation_count
         )
         self.loading_detail.set_visible(True)
         self.loading_overlay.set_visible(True)
@@ -339,7 +349,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         toolbar.set_content(self.preview_panel)
 
         return toolbar
-    
+
     # ── Menu ────────────────────────────────────────────────────────────────
 
     def _create_menu(self):
@@ -408,10 +418,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             _("Loading library…"),
             _("Scanning files…"),
         )
-        self.operations_handler.scan_directory(
-            directory=directory,
-            complete_callback=self.on_scan_complete
-        )
+        self.operations_handler.scan_directory(directory=directory, complete_callback=self.on_scan_complete)
 
     def load_paths(self, paths):
         """
@@ -475,7 +482,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             files = self._filter_scan_result(files)
 
         # Get file counts from ScanResult
-        total_files = files.total_files if hasattr(files, 'total_files') else len(files)
+        total_files = files.total_files if hasattr(files, "total_files") else len(files)
 
         self.logger.success(f"Scan found {total_files} files")
 
@@ -502,9 +509,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
 
         self.logger.success(f"{len(operations)} operations generated")
 
-        self._show_toast(ngettext(
-            "%d operation ready", "%d operations ready", len(operations)
-        ) % len(operations))
+        self._show_toast(ngettext("%d operation ready", "%d operations ready", len(operations)) % len(operations))
 
         # Display operations in list view; the preview showed an operation of the old plan.
         self.operations_list.set_operations(operations)
@@ -525,16 +530,16 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             Filtered ScanResult
         """
         from ...core.scanner import ScanResult
-        
+
         selected_folders = self.selected_folders
         selected_files = self.selected_files
-        
+
         # Convert selected files to resolved paths for robust comparison
-        # Also create a set of selected file stems (names without extension) 
+        # Also create a set of selected file stems (names without extension)
         # to catch related files (like subtitles) if we decide to
         resolved_files = set()
         selected_stems = set()
-        
+
         for f in selected_files:
             try:
                 path = Path(f).resolve()
@@ -549,7 +554,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             try:
                 file_path = Path(file_path)
                 file_resolved = file_path.resolve()
-                
+
                 # Check file filter first
                 if selected_files:
                     if file_resolved in resolved_files:
@@ -804,7 +809,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         """
         expected_operation = self.preview_panel.current_operation
         image_manager = self.operations_handler.image_manager
-        if not getattr(metadata, 'poster_path', None) or not getattr(metadata, 'tmdb_id', None):
+        if not getattr(metadata, "poster_path", None) or not getattr(metadata, "tmdb_id", None):
             GLib.idle_add(
                 self._hide_poster_if_current,
                 expected_operation,
@@ -815,7 +820,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             try:
                 if self._destroyed:
                     return
-                poster_path = image_manager.download_poster(metadata, size='medium')
+                poster_path = image_manager.download_poster(metadata, size="medium")
                 if poster_path and not self._destroyed:
                     GLib.idle_add(
                         self._load_poster_if_current,
@@ -860,7 +865,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
 
         # Try to extract TMDB ID from destination path
         tmdb_id = None
-        tmdb_match = re.search(r'\[tmdbid-(\d+)\]', str(operation.destination))
+        tmdb_match = re.search(r"\[tmdbid-(\d+)\]", str(operation.destination))
         if tmdb_match:
             tmdb_id = int(tmdb_match.group(1))
             self.logger.debug(f"Found TMDB ID: {tmdb_id}")
@@ -875,7 +880,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             return
         # The plan, which a manual correction may have changed, decides the kind:
         # the TMDB id in the destination belongs to it.
-        if parse_destination_for_search(operation.destination)['is_episode']:
+        if parse_destination_for_search(operation.destination)["is_episode"]:
             media_type = MediaType.TVSHOW
         else:
             media_type = MediaType.MOVIE
@@ -884,7 +889,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         # cached poster shows without a TMDB request.
         image_manager = self.operations_handler.image_manager
         if tmdb_id:
-            cached_poster = image_manager.get_cached_images(media_type.value, tmdb_id).get('poster')
+            cached_poster = image_manager.get_cached_images(media_type.value, tmdb_id).get("poster")
             if cached_poster:
                 self.preview_panel.load_poster(Path(cached_poster))
                 return
@@ -938,7 +943,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
 
                 if metadata:
                     self.logger.debug(f"Got metadata: {metadata}")
-                    poster_path = image_manager.download_poster(metadata, size='medium')
+                    poster_path = image_manager.download_poster(metadata, size="medium")
                     if poster_path and not self._destroyed:
                         self.logger.info(f"Poster downloaded: {poster_path}")
                         GLib.idle_add(
@@ -954,10 +959,12 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             except Exception as e:  # noqa: BLE001 - worker thread: a failed poster only leaves the preview without one
                 self.logger.error(f"Could not fetch poster: {e}")
                 import traceback
+
                 traceback.print_exc()
 
         # Run in background thread
         import threading
+
         thread = threading.Thread(target=fetch_task, daemon=True)
         thread.start()
 
@@ -976,7 +983,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         if not self.subtitle_manager.is_available():
             dialog = Adw.AlertDialog(
                 heading=_("Feature Unavailable"),
-                body=_("The 'subliminal' library is not installed.\nPlease install it to use this feature.")
+                body=_("The 'subliminal' library is not installed.\nPlease install it to use this feature."),
             )
             dialog.add_response("ok", _("OK"))
             dialog.present(self)
@@ -1058,7 +1065,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
 
             try:
                 config = get_config()
-                requested_langs = set(config.kept_languages) if config.kept_languages else {'por', 'eng'}
+                requested_langs = set(config.kept_languages) if config.kept_languages else {"por", "eng"}
 
                 for i, op in enumerate(operations):
                     if self._destroyed:
@@ -1067,45 +1074,43 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
                         break
                     GLib.idle_add(self._update_batch_status, progress, i, op.source.name)
 
-                    tmdb_match = re.search(r'\[tmdbid-(\d+)\]', str(op.destination))
+                    tmdb_match = re.search(r"\[tmdbid-(\d+)\]", str(op.destination))
                     tmdb_id = int(tmdb_match.group(1)) if tmdb_match else None
 
                     # Título vem do arquivo de ORIGEM (ver _open_manual_subtitle_search)
                     parsed = parse_operation_for_search(op)
-                    is_episode = parsed['is_episode']
+                    is_episode = parsed["is_episode"]
 
                     # Original do TMDB primeiro (é como os provedores indexam),
                     # traduzido como fallback — mesma regra da CLI.
                     search_titles = self.subtitle_manager.resolve_search_titles(
-                        op.destination, parsed['title'], is_episode, tmdb_id=tmdb_id
+                        op.destination, parsed["title"], is_episode, tmdb_id=tmdb_id
                     )
-                    self.logger.info(f"TMDB info for subtitle search: titles={search_titles}, year={parsed['year']}, episode={is_episode}")
+                    self.logger.info(
+                        f"TMDB info for subtitle search: titles={search_titles}, year={parsed['year']}, episode={is_episode}"
+                    )
 
-                    existing_subs = {
-                        f.name for f in op.source.parent.iterdir()
-                        if f.is_file() and is_subtitle_file(f)
-                    }
+                    existing_subs = {f.name for f in op.source.parent.iterdir() if f.is_file() and is_subtitle_file(f)}
 
                     results = self.subtitle_manager.download_subtitles(
                         op.source,
                         tmdb_title=search_titles[0] if search_titles else None,
                         search_titles=search_titles,
-                        tmdb_year=parsed['year'],
+                        tmdb_year=parsed["year"],
                         tmdb_id=tmdb_id,
                         is_episode=is_episode,
-                        season=parsed['season'],
-                        episode=parsed['episode'],
+                        season=parsed["season"],
+                        episode=parsed["episode"],
                     )
 
                     if results:
                         new_subs = {
-                            f.name for f in op.source.parent.iterdir()
-                            if f.is_file() and is_subtitle_file(f)
+                            f.name for f in op.source.parent.iterdir() if f.is_file() and is_subtitle_file(f)
                         } - existing_subs
                         tally["downloaded"] += len(new_subs)
                         missing = requested_langs - set(results)
                         if missing:
-                            tally["partial_ops"].append({'op': op, 'missing': missing})
+                            tally["partial_ops"].append({"op": op, "missing": missing})
                         else:
                             tally["success"] += 1
                     else:
@@ -1133,9 +1138,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
 
     def _update_batch_status(self, progress, index, filename):
         """Show the video being searched."""
-        progress["status"].set_text(
-            _("Searching subtitles ({}/{})").format(index + 1, progress["total"])
-        )
+        progress["status"].set_text(_("Searching subtitles ({}/{})").format(index + 1, progress["total"]))
         progress["file"].set_text(filename)
         return GLib.SOURCE_REMOVE
 
@@ -1156,9 +1159,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         partial_ops = tally["partial_ops"]
         failed_ops = tally["failed_ops"]
 
-        downloaded_text = ngettext(
-            "Downloaded %d subtitle.", "Downloaded %d subtitles.", downloaded
-        ) % downloaded
+        downloaded_text = ngettext("Downloaded %d subtitle.", "Downloaded %d subtitles.", downloaded) % downloaded
 
         if cancelled:
             heading = _("Download Cancelled")
@@ -1170,7 +1171,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             show_manual = True
         elif partial_ops:
             heading = _("Partial Success")
-            missing_langs = sorted(set().union(*(item['missing'] for item in partial_ops)))
+            missing_langs = sorted(set().union(*(item["missing"] for item in partial_ops)))
             body = _("{downloaded}\n\nMissing languages: {languages}\nTry manual search?").format(
                 downloaded=downloaded_text, languages=", ".join(missing_langs)
             )
@@ -1204,7 +1205,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         def on_response(_dialog, response):
             if response == "manual":
                 if partial_ops:
-                    target = partial_ops[0]['op']
+                    target = partial_ops[0]["op"]
                 elif failed_ops:
                     target = failed_ops[0]
                 else:
@@ -1221,8 +1222,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         """Report a batch that stopped on an unexpected error."""
         self._close_batch_progress(progress)
         dialog = Adw.AlertDialog(
-            heading=_("Batch Error"),
-            body=_("An error occurred during batch download:\n{}").format(error_msg)
+            heading=_("Batch Error"), body=_("An error occurred during batch download:\n{}").format(error_msg)
         )
         dialog.add_response("ok", _("OK"))
         dialog.present(self)
@@ -1232,7 +1232,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         """
         Handle download subtitles request (single file).
         Redirects to batch handler for consistent UX.
-        
+
         Args:
             operation: RenameOperation instance
         """
@@ -1272,16 +1272,16 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
 
         dialog = SubtitleSearchDialog(
             video_path=operation.source,
-            initial_query=parsed['title'],
-            is_episode=parsed['is_episode'],
-            season=parsed['season'],
-            episode=parsed['episode'],
-            year=parsed['year'],
+            initial_query=parsed["title"],
+            is_episode=parsed["is_episode"],
+            season=parsed["season"],
+            episode=parsed["episode"],
+            year=parsed["year"],
             on_download=on_download,
         )
         dialog.connect("closed", on_closed)
         dialog.present(self)
-    
+
     def _on_manual_subtitle_downloaded(self, path):
         """Handle subtitle downloaded from manual search"""
         if path:
@@ -1300,7 +1300,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         from ...utils.helpers import is_video_file, normalize_spaces
 
         ref = detect_media_type(video_source)
-        ref_title = normalize_spaces(ref.title or '').lower()
+        ref_title = normalize_spaces(ref.title or "").lower()
         if not ref_title:
             return []
 
@@ -1314,7 +1314,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             mi = detect_media_type(src)
             if not mi.is_tvshow():
                 continue
-            if normalize_spaces(mi.title or '').lower() == ref_title:
+            if normalize_spaces(mi.title or "").lower() == ref_title:
                 siblings.append(src)
         return siblings
 
@@ -1326,8 +1326,8 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         parsed = parse_operation_for_search(operation)
         SearchDialog(
             image_manager=self.operations_handler.image_manager,
-            query=parsed['title'],
-            is_movie=not parsed['is_episode'],
+            query=parsed["title"],
+            is_movie=not parsed["is_episode"],
             on_select=lambda metadata: self._on_metadata_changed(operation, metadata),
         ).present(self)
 
@@ -1383,9 +1383,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         self.hide_loading()
         if not applied:
             # Typically a file without SxxExx in its name chosen as a series.
-            self._show_toast(
-                _("Could not apply \"{}\" to {}").format(metadata.title, video_source.name), timeout=4
-            )
+            self._show_toast(_('Could not apply "{}" to {}').format(metadata.title, video_source.name), timeout=4)
             return
 
         self.operations_handler.operations = operations

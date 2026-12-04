@@ -30,6 +30,7 @@ _TMDB_ERRORS = (TMDbException, requests.RequestException)
 @dataclass
 class Metadata:
     """Movie or TV show metadata"""
+
     title: str
     year: int | None = None
     tmdb_id: int | None = None
@@ -37,10 +38,10 @@ class Metadata:
     original_title: str | None = None
     overview: str | None = None
     # Image paths
-    poster_path: str | None = None      # Relative path (e.g., '/abc123.jpg')
-    backdrop_path: str | None = None    # Relative path (e.g., '/xyz789.jpg')
-    poster_url: str | None = None       # Full CDN URL
-    backdrop_url: str | None = None     # Full CDN URL
+    poster_path: str | None = None  # Relative path (e.g., '/abc123.jpg')
+    backdrop_path: str | None = None  # Relative path (e.g., '/xyz789.jpg')
+    poster_url: str | None = None  # Full CDN URL
+    backdrop_url: str | None = None  # Full CDN URL
     # "movie" or "tvshow" — set when source is unambiguous (manual user choice
     # or TMDB endpoint type). When None, callers fall back to filename detection.
     media_type: str | None = None
@@ -60,15 +61,15 @@ def _printable(text: str) -> str:
 def _metadata_from_result(result: Any, media_type: MediaType) -> Metadata:
     """Metadata of a TMDB search or details result."""
     fields = TMDB_FIELDS[media_type]
-    poster_path = getattr(result, 'poster_path', None)
-    backdrop_path = getattr(result, 'backdrop_path', None)
+    poster_path = getattr(result, "poster_path", None)
+    backdrop_path = getattr(result, "backdrop_path", None)
     return Metadata(
         title=getattr(result, fields.title),
         year=_year_of(getattr(result, fields.date, None)),
         tmdb_id=result.id,
-        imdb_id=getattr(result, 'imdb_id', None),
+        imdb_id=getattr(result, "imdb_id", None),
         original_title=getattr(result, fields.original_title, None),
-        overview=getattr(result, 'overview', None),
+        overview=getattr(result, "overview", None),
         poster_path=poster_path,
         backdrop_path=backdrop_path,
         poster_url=f"{IMAGE_BASE_URL}/w500{poster_path}" if poster_path else None,
@@ -117,6 +118,7 @@ class MetadataFetcher:
         if not text:
             return ""
         import unicodedata
+
         text = unicodedata.normalize("NFKD", text)
         text = "".join(c for c in text if not unicodedata.combining(c))
         text = text.lower()
@@ -143,6 +145,7 @@ class MetadataFetcher:
         if na == nb:
             return 1.0
         from difflib import SequenceMatcher
+
         char_ratio = SequenceMatcher(None, na, nb).ratio()
         wa, wb = set(na.split()), set(nb.split())
         token_ratio = len(wa & wb) / len(wa | wb) if (wa | wb) else 0.0
@@ -231,16 +234,16 @@ class MetadataFetcher:
                 continue
             checked += 1
             self._rate_limit()
-            alts = tmdb['movie'].alternative_titles(cand_id)
+            alts = tmdb["movie"].alternative_titles(cand_id)
             # AsObj/dict: a lista fica em 'titles'
             titles_obj = None
             if isinstance(alts, dict):
-                titles_obj = alts.get('titles')
+                titles_obj = alts.get("titles")
             else:
-                titles_obj = getattr(alts, 'titles', None) or alts
+                titles_obj = getattr(alts, "titles", None) or alts
             alt_titles = []
-            for item in (titles_obj or []):
-                t = item.get('title') if isinstance(item, dict) else getattr(item, 'title', None)
+            for item in titles_obj or []:
+                t = item.get("title") if isinstance(item, dict) else getattr(item, "title", None)
                 if t:
                     alt_titles.append(t)
 
@@ -251,10 +254,16 @@ class MetadataFetcher:
             alt_score = best_alt_sim * yf
             if alt_score >= threshold:
                 self.logger.info(
-                    _("✓ Matched by alternative title (%(score).2f): '%(query)s' (%(year)s) → "
-                      "'%(candidate)s' [id %(id)s]") % {
-                        'score': alt_score, 'query': query_title, 'year': query_year,
-                        'candidate': getattr(cand, 'title', '?'), 'id': cand_id,
+                    _(
+                        "✓ Matched by alternative title (%(score).2f): '%(query)s' (%(year)s) → "
+                        "'%(candidate)s' [id %(id)s]"
+                    )
+                    % {
+                        "score": alt_score,
+                        "query": query_title,
+                        "year": query_year,
+                        "candidate": getattr(cand, "title", "?"),
+                        "id": cand_id,
                     }
                 )
                 return cand, alt_score
@@ -276,18 +285,18 @@ class MetadataFetcher:
 
         # tmdbv3api's cached path calls requests.request() without keep-alive or
         # timeout, paying a TLS handshake per request; _id_cache replaces its cache.
-        session = get_session('tmdb-api', timeout=self.config.api_timeout)
+        session = get_session("tmdb-api", timeout=self.config.api_timeout)
 
         # tmdbv3api keeps the key in os.environ, shared by every client.
         tmdb = TMDb(obj_cached=False, session=session)
         tmdb.api_key = self.config.tmdb_api_key
-        tmdb.language = 'pt-BR'
+        tmdb.language = "pt-BR"
 
         self._tmdb = {
-            'client': tmdb,
-            'movie': Movie(obj_cached=False, session=session),
-            'tv': TV(obj_cached=False, session=session),
-            'search': Search(obj_cached=False, session=session)
+            "client": tmdb,
+            "movie": Movie(obj_cached=False, session=session),
+            "tv": TV(obj_cached=False, session=session),
+            "search": Search(obj_cached=False, session=session),
         }
         self._tmdb_key = self.config.tmdb_api_key
         return self._tmdb
@@ -314,7 +323,7 @@ class MetadataFetcher:
             result = tmdb[TMDB_FIELDS[media_type].path].details(tmdb_id)
             metadata = _metadata_from_result(result, media_type) if result else None
         except _TMDB_ERRORS as e:
-            self.logger.error(_("Could not fetch TMDB id %(id)s: %(error)s") % {'id': tmdb_id, 'error': e})
+            self.logger.error(_("Could not fetch TMDB id %(id)s: %(error)s") % {"id": tmdb_id, "error": e})
             return None
 
         self._id_cache[cache_key] = metadata
@@ -330,7 +339,7 @@ class MetadataFetcher:
         Returns:
             {numero_temporada: episode_count}; vazio se não for possível obter.
         """
-        cache_key = ('tv_seasons', tmdb_id)
+        cache_key = ("tv_seasons", tmdb_id)
         if cache_key in self._id_cache:
             return self._id_cache[cache_key]
 
@@ -341,12 +350,14 @@ class MetadataFetcher:
         counts: dict[int, int] = {}
         try:
             self._rate_limit()
-            show = tmdb['tv'].details(tmdb_id)
-            for season in getattr(show, 'seasons', None) or []:
-                number = season.get('season_number') if isinstance(season, dict) \
-                    else getattr(season, 'season_number', None)
-                count = season.get('episode_count') if isinstance(season, dict) \
-                    else getattr(season, 'episode_count', None)
+            show = tmdb["tv"].details(tmdb_id)
+            for season in getattr(show, "seasons", None) or []:
+                number = (
+                    season.get("season_number") if isinstance(season, dict) else getattr(season, "season_number", None)
+                )
+                count = (
+                    season.get("episode_count") if isinstance(season, dict) else getattr(season, "episode_count", None)
+                )
                 if number is not None and count:
                     counts[int(number)] = int(count)
         except _TMDB_ERRORS as e:
@@ -368,17 +379,20 @@ class MetadataFetcher:
         """
         words = title.split()
         for count in range(len(words), 0, -1):
-            query = ' '.join(words[:count])
+            query = " ".join(words[:count])
             self._rate_limit()
             results = search(query)
-            if results and getattr(results, 'total_results', 0) > 0:
+            if results and getattr(results, "total_results", 0) > 0:
                 dropped = len(words) - count
                 if dropped:
-                    self.logger.info(ngettext(
-                        "✓ Found using '%(query)s' (%(count)d word dropped)",
-                        "✓ Found using '%(query)s' (%(count)d words dropped)",
-                        dropped,
-                    ) % {'query': query, 'count': dropped})
+                    self.logger.info(
+                        ngettext(
+                            "✓ Found using '%(query)s' (%(count)d word dropped)",
+                            "✓ Found using '%(query)s' (%(count)d words dropped)",
+                            dropped,
+                        )
+                        % {"query": query, "count": dropped}
+                    )
                 return results
         return None
 
@@ -407,11 +421,11 @@ class MetadataFetcher:
 
         try:
             if media_type is MediaType.MOVIE:
-                movies = tmdb['search'].movies
+                movies = tmdb["search"].movies
                 results = self._search_with_fallback(lambda query: movies(query, year=year or None), clean_title)
             else:
                 # TV.search is deprecated and builds its own Search, outside the session and its timeout.
-                results = self._search_with_fallback(tmdb['search'].tv_shows, clean_title)
+                results = self._search_with_fallback(tmdb["search"].tv_shows, clean_title)
             if not results:
                 self.logger.debug(f"No TMDB result for '{clean_title}'")
                 self._failed_searches.add(cache_key)
@@ -421,9 +435,7 @@ class MetadataFetcher:
                 try:
                     result = choose_candidate(results, TMDB_FIELDS[media_type], clean_title, year)
                 except ChoiceUnavailable as e:
-                    self.logger.warning(
-                        _("Interactive choice unavailable (%s); keeping only a confident match") % e
-                    )
+                    self.logger.warning(_("Interactive choice unavailable (%s); keeping only a confident match") % e)
                     result = self._confident_candidate(tmdb, results, media_type, clean_title, year)
             else:
                 result = self._confident_candidate(tmdb, results, media_type, clean_title, year)
@@ -431,7 +443,7 @@ class MetadataFetcher:
             # Remembered for this plan only: every file of the title gets one answer and one timeout.
             self._failed_requests.add(cache_key)
             self.logger.warning(
-                _("TMDB search for '%(title)s' failed: %(error)s") % {'title': _printable(clean_title), 'error': e}
+                _("TMDB search for '%(title)s' failed: %(error)s") % {"title": _printable(clean_title), "error": e}
             )
             return None
         except UnicodeEncodeError:
@@ -463,14 +475,21 @@ class MetadataFetcher:
                 candidate, score = rescued, rescued_score
 
         fields = TMDB_FIELDS[media_type]
-        candidate_title = getattr(candidate, fields.title, '?')
-        candidate_id = getattr(candidate, 'id', '?')
+        candidate_title = getattr(candidate, fields.title, "?")
+        candidate_id = getattr(candidate, "id", "?")
         if score < threshold:
             self.logger.warning(
-                _("✗ Low confidence (%(score).2f < %(threshold).2f) for '%(query)s' (%(year)s): best candidate "
-                  "'%(candidate)s' [id %(id)s]. Skipped; review it by hand.") % {
-                    'score': score, 'threshold': threshold, 'query': query_title, 'year': year,
-                    'candidate': candidate_title, 'id': candidate_id,
+                _(
+                    "✗ Low confidence (%(score).2f < %(threshold).2f) for '%(query)s' (%(year)s): best candidate "
+                    "'%(candidate)s' [id %(id)s]. Skipped; review it by hand."
+                )
+                % {
+                    "score": score,
+                    "threshold": threshold,
+                    "query": query_title,
+                    "year": year,
+                    "candidate": candidate_title,
+                    "id": candidate_id,
                 }
             )
             record_low_confidence(query_title, year, candidate, score, fields)
@@ -499,11 +518,11 @@ class MetadataFetcher:
         original = title
 
         # Remove informações entre colchetes e parênteses (exceto ano)
-        title = re.sub(r'\[[^\]]*\]', '', title)
-        title = re.sub(r'\([^\)]*(?:1080|720|480|BluRay|WEB|HDTV|DVDRip)[^\)]*\)', '', title)
+        title = re.sub(r"\[[^\]]*\]", "", title)
+        title = re.sub(r"\([^\)]*(?:1080|720|480|BluRay|WEB|HDTV|DVDRip)[^\)]*\)", "", title)
 
         # Substitui separadores por espaços
-        title = title.replace('.', ' ').replace('_', ' ').replace('-', ' ')
+        title = title.replace(".", " ").replace("_", " ").replace("-", " ")
 
         # HEURÍSTICA 1: Se tem ano (1900-2099), pega apenas até o ano
         # Ex: "Movie Name 2020 1080p BluRay" -> "Movie Name 2020"
@@ -511,18 +530,18 @@ class MetadataFetcher:
         # com o ano no começo ("1989 Sexta 13 Parte VIII ...") truncariam para
         # só "1989" e casariam com qualquer filme daquele ano (bug real visto
         # com um filme chinês). Nesses casos, remove o ano inicial e segue.
-        year_iters = list(re.finditer(r'\b(19\d{2}|20\d{2})\b', title))
+        year_iters = list(re.finditer(r"\b(19\d{2}|20\d{2})\b", title))
         chosen_year = None
         for ym in year_iters:
-            if len(title[:ym.start()].strip()) >= 2:  # há texto real antes do ano
+            if len(title[: ym.start()].strip()) >= 2:  # há texto real antes do ano
                 chosen_year = ym
                 break
         if chosen_year:
             # Pega tudo até o final do ano
-            title = title[:chosen_year.end()].strip()
+            title = title[: chosen_year.end()].strip()
         elif year_iters:
             # Ano(s) só no início: remove os anos iniciais e limpa o resto abaixo
-            title = re.sub(r'^\s*(?:19\d{2}|20\d{2})\b\s*', '', title).strip()
+            title = re.sub(r"^\s*(?:19\d{2}|20\d{2})\b\s*", "", title).strip()
 
         if not chosen_year:
             # HEURÍSTICA 2: Se não tem ano, detecta onde começa a parte técnica
@@ -531,11 +550,11 @@ class MetadataFetcher:
 
             # Padrões que indicam início de metadados técnicos
             technical_patterns = [
-                r'\b(1080p|720p|480p|2160p|4K|8K)\b',  # Resoluções
-                r'\b(BluRay|BRRip|WEB-?DL|WEBRip|HDTV|DVDRip|BDRip)\b',  # Formatos
-                r'\b(x264|x265|H\.?264|H\.?265|HEVC|XviD)\b',  # Codecs
-                r'\b(AAC|AC3|DTS|DD|MP3|FLAC)\b',  # Áudio
-                r'\b(DUAL|Dual\.?Audio)\b',  # Dual audio
+                r"\b(1080p|720p|480p|2160p|4K|8K)\b",  # Resoluções
+                r"\b(BluRay|BRRip|WEB-?DL|WEBRip|HDTV|DVDRip|BDRip)\b",  # Formatos
+                r"\b(x264|x265|H\.?264|H\.?265|HEVC|XviD)\b",  # Codecs
+                r"\b(AAC|AC3|DTS|DD|MP3|FLAC)\b",  # Áudio
+                r"\b(DUAL|Dual\.?Audio)\b",  # Dual audio
             ]
 
             for pattern in technical_patterns:
@@ -549,24 +568,24 @@ class MetadataFetcher:
 
         # Remove parênteses/colchetes soltos que sobraram (ex.: "Frozen (2013"
         # ficava com um '(' órfão e poluía a busca no TMDB).
-        title = re.sub(r'[\(\)\[\]]', ' ', title)
+        title = re.sub(r"[\(\)\[\]]", " ", title)
 
         # Remove espaços múltiplos
-        title = re.sub(r'\s+', ' ', title).strip()
+        title = re.sub(r"\s+", " ", title).strip()
 
         # Se ficou muito curto (< 2 palavras), usa o original limpo
         if len(title.split()) < 2:
-            fallback = original.replace('.', ' ').replace('_', ' ')
-            fallback = re.sub(r'[\(\)\[\]]', ' ', fallback)
-            fallback = re.sub(r'\s+', ' ', fallback).strip()
+            fallback = original.replace(".", " ").replace("_", " ")
+            fallback = re.sub(r"[\(\)\[\]]", " ", fallback)
+            fallback = re.sub(r"\s+", " ", fallback).strip()
             if fallback:  # restaura mesmo se 1 palavra (ex.: "1917", "1984")
                 title = fallback
 
         # O ANO vai SEPARADO no parâmetro year= da API. Mantê-lo como texto na
         # string de busca distorce os resultados (ex.: "Frozen 2013" não retorna
         # o Frozen da Disney; "Frozen" retorna). Remove o ano do texto da busca.
-        title_no_year = re.sub(r'\b(?:19\d{2}|20\d{2})\b', ' ', title)
-        title_no_year = re.sub(r'\s+', ' ', title_no_year).strip()
+        title_no_year = re.sub(r"\b(?:19\d{2}|20\d{2})\b", " ", title)
+        title_no_year = re.sub(r"\s+", " ", title_no_year).strip()
         if title_no_year:  # não deixa vazio (caso o "título" fosse só o ano)
             title = title_no_year
 

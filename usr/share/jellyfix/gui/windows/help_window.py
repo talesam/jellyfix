@@ -8,8 +8,9 @@ Help window with comprehensive tutorials and documentation.
 """
 
 import gi
-gi.require_version('Gtk', '4.0')
-gi.require_version('Adw', '1')
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
 
 from gi.repository import Gtk, Adw
 
@@ -67,7 +68,7 @@ class HelpWindow(Adw.Dialog):
 
         # Description
         desc_label = Gtk.Label()
-        desc_label.set_markup(f'<b>{_("Intelligent Jellyfin Library Organizer")}</b>')
+        desc_label.set_markup(f"<b>{_('Intelligent Jellyfin Library Organizer')}</b>")
         desc_label.set_halign(Gtk.Align.CENTER)
         content_box.append(desc_label)
 
@@ -176,25 +177,16 @@ class HelpWindow(Adw.Dialog):
         links_box.set_halign(Gtk.Align.CENTER)
 
         links_title = Gtk.Label()
-        links_title.set_markup(f'<b>{_("Links")}</b>')
+        links_title.set_markup(f"<b>{_('Links')}</b>")
         links_box.append(links_title)
 
-        homepage_button = Gtk.LinkButton(
-            uri="https://github.com/talesam/jellyfix",
-            label=_("Homepage")
-        )
+        homepage_button = Gtk.LinkButton(uri="https://github.com/talesam/jellyfix", label=_("Homepage"))
         links_box.append(homepage_button)
 
-        issues_button = Gtk.LinkButton(
-            uri="https://github.com/talesam/jellyfix/issues",
-            label=_("Report Issues")
-        )
+        issues_button = Gtk.LinkButton(uri="https://github.com/talesam/jellyfix/issues", label=_("Report Issues"))
         links_box.append(issues_button)
 
-        tmdb_button = Gtk.LinkButton(
-            uri="https://www.themoviedb.org/settings/api",
-            label=_("Get TMDB API Key")
-        )
+        tmdb_button = Gtk.LinkButton(uri="https://www.themoviedb.org/settings/api", label=_("Get TMDB API Key"))
         links_box.append(tmdb_button)
 
         content_box.append(links_box)

@@ -7,4 +7,4 @@
 
 from .operations import OperationsHandler
 
-__all__ = ['OperationsHandler']
+__all__ = ["OperationsHandler"]

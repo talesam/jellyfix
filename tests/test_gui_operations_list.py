@@ -66,7 +66,9 @@ def test_search_ignores_case():
 
 
 def test_type_filter_counts_both():
-    items = _grouped([_op("a.mkv", "rename"), _op("b.mkv", "move"), _op("c.mkv", "move_rename"), _op("d.nfo", "delete")])
+    items = _grouped(
+        [_op("a.mkv", "rename"), _op("b.mkv", "move"), _op("c.mkv", "move_rename"), _op("d.nfo", "delete")]
+    )
 
     def shown(kind):
         filters = SimpleNamespace(search="", kinds=_FILTER_KINDS[kind])
@@ -81,7 +83,9 @@ def test_type_filter_counts_both():
 def test_moved_selection_keeps_preview():
     item = _grouped([_op("Heat.mkv")])[0]
     shown = []
-    widget = SimpleNamespace(_selected_item=None, on_operation_selected=lambda operation, position: shown.append(position))
+    widget = SimpleNamespace(
+        _selected_item=None, on_operation_selected=lambda operation, position: shown.append(position)
+    )
 
     # A search moves the selected row from position 6 to 0 and back.
     for position in (6, 0, 6):

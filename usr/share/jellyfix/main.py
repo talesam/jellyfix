@@ -145,7 +145,8 @@ def show_help():
     console.print("            Movie Name (2023) \\[tmdbid-12345] - 1080p.mkv")
     console.print()
     before_after(
-        _("TV Shows:"), "show.name.s01e05.720p.mkv",
+        _("TV Shows:"),
+        "show.name.s01e05.720p.mkv",
         "Show Name (2023) \\[tmdbid-67890]/Season 01/Show Name - S01E05.mkv",
     )
     console.print()
@@ -183,74 +184,72 @@ def show_help():
 def parse_args():
     """Parse command-line arguments"""
     # Check if --help or -h is requested
-    if '-h' in sys.argv or '--help' in sys.argv:
+    if "-h" in sys.argv or "--help" in sys.argv:
         show_help()
         sys.exit(0)
 
     parser = argparse.ArgumentParser(
-        prog='jellyfix',
-        description='Intelligent Jellyfin Library Organizer',
+        prog="jellyfix",
+        description="Intelligent Jellyfin Library Organizer",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        add_help=False  # We handle help ourselves
+        add_help=False,  # We handle help ourselves
     )
 
-    parser.add_argument('-v', '--version', action='version',
-                       version=f'jellyfix {APP_VERSION}')
+    parser.add_argument("-v", "--version", action="version", version=f"jellyfix {APP_VERSION}")
 
     # Working directory
-    parser.add_argument('-w', '--workdir', type=str, metavar='DIR',
-                       help='Working directory (default: current)')
+    parser.add_argument("-w", "--workdir", type=str, metavar="DIR", help="Working directory (default: current)")
 
     # Execution mode
     mode_group = parser.add_mutually_exclusive_group()
-    mode_group.add_argument('--dry-run', action='store_true', default=False,
-                           help='Simulate only, do not modify files')
-    mode_group.add_argument('--execute', action='store_true',
-                           help='Execute operations for real')
+    mode_group.add_argument("--dry-run", action="store_true", default=False, help="Simulate only, do not modify files")
+    mode_group.add_argument("--execute", action="store_true", help="Execute operations for real")
 
     # Confirmation
-    parser.add_argument('-y', '--yes', action='store_true',
-                       help='Confirm all operations automatically')
+    parser.add_argument("-y", "--yes", action="store_true", help="Confirm all operations automatically")
 
     # Interactive mode
-    parser.add_argument('--non-interactive', action='store_true',
-                       help='Non-interactive mode (for scripts)')
+    parser.add_argument("--non-interactive", action="store_true", help="Non-interactive mode (for scripts)")
 
     # Output verbosity
     verbosity_group = parser.add_mutually_exclusive_group()
-    verbosity_group.add_argument('--verbose', action='store_true',
-                                help='Verbose mode (more details)')
-    verbosity_group.add_argument('-q', '--quiet', action='store_true',
-                                help='Quiet mode (errors only)')
+    verbosity_group.add_argument("--verbose", action="store_true", help="Verbose mode (more details)")
+    verbosity_group.add_argument("-q", "--quiet", action="store_true", help="Quiet mode (errors only)")
 
     # Logging
-    parser.add_argument('--log', type=str, metavar='FILE',
-                       help='Save log to file')
+    parser.add_argument("--log", type=str, metavar="FILE", help="Save log to file")
 
     # Subtitle options
     # NOTA: default=None (em vez de False/5) é o que permite distinguir
     # "usuário passou a flag" de "usuário não disse nada". Sem isso não há como
     # respeitar a prioridade CLI > config.json.
-    parser.add_argument('--min-pt-words', type=int, default=None, metavar='N',
-                       help='Minimum Portuguese words to detect (default: 5)')
-    parser.add_argument('--no-rename-por2', action='store_true', default=None,
-                       help='Do not rename .por2.srt → .por.srt')
-    parser.add_argument('--no-add-lang', action='store_true', default=None,
-                       help='Do not add language code to subtitles')
-    parser.add_argument('--no-remove-foreign', action='store_true', default=None,
-                       help='Do not remove foreign subtitles')
+    parser.add_argument(
+        "--min-pt-words", type=int, default=None, metavar="N", help="Minimum Portuguese words to detect (default: 5)"
+    )
+    parser.add_argument(
+        "--no-rename-por2", action="store_true", default=None, help="Do not rename .por2.srt → .por.srt"
+    )
+    parser.add_argument(
+        "--no-add-lang", action="store_true", default=None, help="Do not add language code to subtitles"
+    )
+    parser.add_argument(
+        "--no-remove-foreign", action="store_true", default=None, help="Do not remove foreign subtitles"
+    )
 
     # File cleanup
-    parser.add_argument('--remove-non-media', action='store_true', default=None,
-                       help='Remove every file except videos and subtitles (images, NFO and hidden files included)')
+    parser.add_argument(
+        "--remove-non-media",
+        action="store_true",
+        default=None,
+        help="Remove every file except videos and subtitles (images, NFO and hidden files included)",
+    )
 
     # Metadata
-    parser.add_argument('--no-metadata', action='store_true', default=None,
-                       help='Disable metadata fetching from TMDB')
-    parser.add_argument('--no-quality-tag', action='store_true', default=None,
-                       help='Do not add quality tags to filenames')
-    parser.add_argument('--use-ffprobe', action='store_true', default=None,
-                       help='Use ffprobe for quality detection')
+    parser.add_argument("--no-metadata", action="store_true", default=None, help="Disable metadata fetching from TMDB")
+    parser.add_argument(
+        "--no-quality-tag", action="store_true", default=None, help="Do not add quality tags to filenames"
+    )
+    parser.add_argument("--use-ffprobe", action="store_true", default=None, help="Use ffprobe for quality detection")
 
     return parser.parse_args()
 
@@ -270,16 +269,16 @@ def main():
     # Antes, todas eram sempre passadas e depois sobrescritas pelo arquivo:
     # --no-remove-foreign, --no-metadata & cia. simplesmente não faziam efeito.
     negated_flags = {
-        'rename_por2': args.no_rename_por2,
-        'rename_no_lang': args.no_add_lang,
-        'remove_foreign_subs': args.no_remove_foreign,
-        'fetch_metadata': args.no_metadata,
-        'add_quality_tag': args.no_quality_tag,
+        "rename_por2": args.no_rename_por2,
+        "rename_no_lang": args.no_add_lang,
+        "remove_foreign_subs": args.no_remove_foreign,
+        "fetch_metadata": args.no_metadata,
+        "add_quality_tag": args.no_quality_tag,
     }
     direct_flags = {
-        'remove_non_media': args.remove_non_media,
-        'use_ffprobe': args.use_ffprobe,
-        'min_pt_words': args.min_pt_words,
+        "remove_non_media": args.remove_non_media,
+        "use_ffprobe": args.use_ffprobe,
+        "min_pt_words": args.min_pt_words,
     }
 
     overrides = {}
@@ -319,5 +318,5 @@ def main():
         return 1
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     sys.exit(main())

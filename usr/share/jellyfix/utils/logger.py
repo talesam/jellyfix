@@ -8,15 +8,17 @@ from pathlib import Path
 from datetime import UTC, datetime
 
 # Tema customizado
-custom_theme = Theme({
-    "info": "cyan",
-    "success": "bold green",
-    "warning": "bold yellow",
-    "error": "bold red",
-    "action": "bold magenta",
-    "debug": "dim",
-    "title": "bold blue",
-})
+custom_theme = Theme(
+    {
+        "info": "cyan",
+        "success": "bold green",
+        "warning": "bold yellow",
+        "error": "bold red",
+        "action": "bold magenta",
+        "debug": "dim",
+        "title": "bold blue",
+    }
+)
 
 # Console global
 console = Console(theme=custom_theme)

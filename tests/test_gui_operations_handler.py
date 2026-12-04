@@ -8,8 +8,10 @@ from jellyfix.gui.handlers.operations import OperationsHandler
 
 def test_fetcher_follows_fetch_metadata_setting():
     config = SimpleNamespace(fetch_metadata=False)
-    with patch("jellyfix.gui.handlers.operations.get_config", return_value=config), \
-            patch("jellyfix.gui.handlers.operations.MetadataFetcher") as fetcher_class:
+    with (
+        patch("jellyfix.gui.handlers.operations.get_config", return_value=config),
+        patch("jellyfix.gui.handlers.operations.MetadataFetcher") as fetcher_class,
+    ):
         handler = OperationsHandler(window=None)
         assert handler.metadata_fetcher is None
 
@@ -42,9 +44,11 @@ def test_older_plan_arriving_late_is_dropped():
     handler, renamer = _planning_handler([["old"], ["new"]])
     queued = []
     callback = Mock()
-    with patch("jellyfix.gui.handlers.operations.threading.Thread", _Inline), \
-            patch("jellyfix.gui.handlers.operations.Renamer", renamer), \
-            patch("jellyfix.gui.handlers.operations.GLib.idle_add", lambda *args: queued.append(args)):
+    with (
+        patch("jellyfix.gui.handlers.operations.threading.Thread", _Inline),
+        patch("jellyfix.gui.handlers.operations.Renamer", renamer),
+        patch("jellyfix.gui.handlers.operations.GLib.idle_add", lambda *args: queued.append(args)),
+    ):
         handler.generate_operations(complete_callback=callback)
         handler.generate_operations(complete_callback=callback)
 
@@ -74,9 +78,11 @@ def test_run_drops_plan_started_before_it():
     handler.operations = ["confirmed"]
     queued = []
     callback = Mock()
-    with patch("jellyfix.gui.handlers.operations.threading.Thread", _Inline), \
-            patch("jellyfix.gui.handlers.operations.Renamer", renamer), \
-            patch("jellyfix.gui.handlers.operations.GLib.idle_add", lambda *args: queued.append(args)):
+    with (
+        patch("jellyfix.gui.handlers.operations.threading.Thread", _Inline),
+        patch("jellyfix.gui.handlers.operations.Renamer", renamer),
+        patch("jellyfix.gui.handlers.operations.GLib.idle_add", lambda *args: queued.append(args)),
+    ):
         handler.generate_operations(complete_callback=callback)
         plan_result = queued.pop()
         handler.config = SimpleNamespace(dry_run=False, fetch_metadata=False)
@@ -95,9 +101,11 @@ def test_run_error_reaches_the_window():
     handler.window = Mock()
     handler.config = SimpleNamespace(dry_run=False, fetch_metadata=False)
     queued = []
-    with patch("jellyfix.gui.handlers.operations.threading.Thread", _Inline), \
-            patch("jellyfix.gui.handlers.operations.Renamer", renamer), \
-            patch("jellyfix.gui.handlers.operations.GLib.idle_add", lambda *args: queued.append(args)):
+    with (
+        patch("jellyfix.gui.handlers.operations.threading.Thread", _Inline),
+        patch("jellyfix.gui.handlers.operations.Renamer", renamer),
+        patch("jellyfix.gui.handlers.operations.GLib.idle_add", lambda *args: queued.append(args)),
+    ):
         handler.execute_operations(operations=["confirmed"], complete_callback=Mock())
 
     assert queued == [(handler.window.on_execution_failed, "disk full")]

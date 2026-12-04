@@ -37,15 +37,25 @@ class _Results(list):
 
 def _movie(tmdb_id, title, date):
     return SimpleNamespace(
-        id=tmdb_id, title=title, original_title=title, release_date=date,
-        overview="", poster_path=None, backdrop_path=None,
+        id=tmdb_id,
+        title=title,
+        original_title=title,
+        release_date=date,
+        overview="",
+        poster_path=None,
+        backdrop_path=None,
     )
 
 
 def _show(tmdb_id, name, date):
     return SimpleNamespace(
-        id=tmdb_id, name=name, original_name=name, first_air_date=date,
-        overview="", poster_path=None, backdrop_path=None,
+        id=tmdb_id,
+        name=name,
+        original_name=name,
+        first_air_date=date,
+        overview="",
+        poster_path=None,
+        backdrop_path=None,
     )
 
 
@@ -152,10 +162,12 @@ def test_interactive_choice_table(stub_fetcher, monkeypatch, index, expected_id)
     monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
     monkeypatch.setattr("questionary.select", _answer(index))
     config_module.get_config().ask_on_multiple_results = True
-    fetcher = stub_fetcher(movies=[
-        _movie(603, "The Matrix", "1999-03-31"),
-        _movie(604, "The Matrix Reloaded", "2003-05-15"),
-    ])
+    fetcher = stub_fetcher(
+        movies=[
+            _movie(603, "The Matrix", "1999-03-31"),
+            _movie(604, "The Matrix Reloaded", "2003-05-15"),
+        ]
+    )
 
     metadata = fetcher.search_movie("The Matrix", 1999, interactive=True)
 

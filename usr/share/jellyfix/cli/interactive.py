@@ -23,26 +23,34 @@ from ..utils.config_manager import ConfigManager
 from ..utils.config import APP_VERSION
 from ..utils.i18n import _
 from .display import (
-    console, show_banner, show_scan_results,
-    show_operation_preview, show_execution_results,
-    show_error, show_warning, show_success, show_info
+    console,
+    show_banner,
+    show_scan_results,
+    show_operation_preview,
+    show_execution_results,
+    show_error,
+    show_warning,
+    show_success,
+    show_info,
 )
 
 
 # Custom style for menus
-custom_style = Style([
-    ('qmark', 'fg:#673ab7 bold'),
-    ('question', 'bold'),
-    ('answer', 'fg:#4caf50 bold'),
-    ('pointer', 'fg:#673ab7 bold'),
-    ('highlighted', 'fg:#673ab7 bold'),
-    ('selected', 'fg:#4caf50'),
-    ('separator', 'fg:#cc5454'),
-    ('instruction', ''),
-    ('text', ''),
-    ('checkbox', 'fg:#4caf50'),
-    ('checkbox-selected', 'fg:#4caf50 bold'),
-])
+custom_style = Style(
+    [
+        ("qmark", "fg:#673ab7 bold"),
+        ("question", "bold"),
+        ("answer", "fg:#4caf50 bold"),
+        ("pointer", "fg:#673ab7 bold"),
+        ("highlighted", "fg:#673ab7 bold"),
+        ("selected", "fg:#4caf50"),
+        ("separator", "fg:#cc5454"),
+        ("instruction", ""),
+        ("text", ""),
+        ("checkbox", "fg:#4caf50"),
+        ("checkbox-selected", "fg:#4caf50 bold"),
+    ]
+)
 
 
 class InteractiveCLI:
@@ -109,10 +117,7 @@ class InteractiveCLI:
         scanner = LibraryScanner()
         result = scanner.scan(workdir)
 
-        self.logger.info(
-            _("Found: %d videos, %d subtitles") %
-            (len(result.video_files), len(result.subtitle_files))
-        )
+        self.logger.info(_("Found: %d videos, %d subtitles") % (len(result.video_files), len(result.subtitle_files)))
 
         # Plan operations
         self.logger.info(_("Planning operations..."))
@@ -133,11 +138,7 @@ class InteractiveCLI:
 
         # Ask for confirmation (unless --yes)
         if not self.config.auto_confirm:
-            confirm = questionary.confirm(
-                _("Execute these operations?"),
-                default=False,
-                style=custom_style
-            ).ask()
+            confirm = questionary.confirm(_("Execute these operations?"), default=False, style=custom_style).ask()
 
             if confirm is None:
                 return 1
@@ -152,7 +153,7 @@ class InteractiveCLI:
         # Show results
         show_execution_results(stats)
         self._follow_renamed_work_dir(workdir, renamer)
-        return 1 if stats['failed'] > 0 else 0
+        return 1 if stats["failed"] > 0 else 0
 
     def _follow_renamed_work_dir(self, chosen: Path, renamer: Renamer):
         """Point config.work_dir at the chosen folder's new name when the run renamed it."""
@@ -175,10 +176,10 @@ class InteractiveCLI:
                 questionary.Choice(_("🚀 Process files"), value="process"),
                 questionary.Choice(_("📥 Download subtitles"), value="subtitles"),
                 questionary.Choice(_("ℹ️  Help"), value="help"),
-                questionary.Choice(_("❌ Exit"), value="exit")
+                questionary.Choice(_("❌ Exit"), value="exit"),
             ],
             style=custom_style,
-            instruction=_("(Use arrow keys to navigate)")
+            instruction=_("(Use arrow keys to navigate)"),
         ).ask()
 
         return choice
@@ -186,7 +187,7 @@ class InteractiveCLI:
     def _download_subtitles_menu(self):
         """Download subtitles menu"""
         subtitle_manager = SubtitleManager()
-        
+
         if not subtitle_manager.is_available():
             show_error(_("Subliminal library not found!"))
             console.print("[yellow]" + _("Please install 'subliminal' to use this feature.") + "[/yellow]")
@@ -204,7 +205,7 @@ class InteractiveCLI:
         # Scan
         scanner = LibraryScanner()
         result = scanner.scan(workdir)
-        
+
         if not result.video_files:
             show_warning(_("No videos found!"))
             questionary.press_any_key_to_continue().ask()
@@ -216,11 +217,8 @@ class InteractiveCLI:
             # Check if it already has subtitles (simplistic check)
             has_sub = any(s.stem.startswith(video.stem) for s in result.subtitle_files)
             status = "✓" if has_sub else "✗"
-            
-            choices.append(questionary.Choice(
-                title=f"{status} {video.name}",
-                value=video
-            ))
+
+            choices.append(questionary.Choice(title=f"{status} {video.name}", value=video))
 
         if self.config.dry_run:
             console.print("[bold]" + _("Videos found (✓ has subtitles, ✗ has none):") + "[/bold]")
@@ -234,20 +232,16 @@ class InteractiveCLI:
             _("Select videos to download subtitles for:"),
             choices=choices,
             style=custom_style,
-            instruction=_("(SPACE to select, ENTER to confirm)")
+            instruction=_("(SPACE to select, ENTER to confirm)"),
         ).ask()
-        
+
         if not selected_videos:
             return
-            
+
         # Confirm
         console.print(f"\n[bold]{_('Selected:')} {len(selected_videos)} {_('videos')}[/bold]")
-        confirm = questionary.confirm(
-            _("Start download?"),
-            default=True,
-            style=custom_style
-        ).ask()
-        
+        confirm = questionary.confirm(_("Start download?"), default=True, style=custom_style).ask()
+
         if not confirm:
             return
 
@@ -265,9 +259,7 @@ class InteractiveCLI:
             title = media_info.title or video.stem
             metadata_map[video] = {
                 "title": title,
-                "titles": subtitle_manager.resolve_search_titles(
-                    video, title, is_episode=media_info.is_tvshow()
-                ),
+                "titles": subtitle_manager.resolve_search_titles(video, title, is_episode=media_info.is_tvshow()),
                 "year": media_info.year or extract_year(video.stem),
                 "is_episode": media_info.is_tvshow(),
                 "season": media_info.season,
@@ -380,7 +372,7 @@ class InteractiveCLI:
         # Execute
         self.logger.info(_("Executing operations..."))
         stats = renamer.execute_operations(dry_run=False)
-        if stats['failed'] > 0:
+        if stats["failed"] > 0:
             self.operations_failed = True
 
         # Show results
@@ -609,17 +601,15 @@ class InteractiveCLI:
         choices = []
         for code, name in sorted(self.config.all_languages.items(), key=lambda x: x[1]):
             display_name = f"{name} ({code})"
-            choices.append(questionary.Choice(
-                title=display_name,
-                value=code,
-                checked=(code in self.config.kept_languages)
-            ))
+            choices.append(
+                questionary.Choice(title=display_name, value=code, checked=(code in self.config.kept_languages))
+            )
 
         selected = questionary.checkbox(
             _("Select languages to KEEP:"),
             choices=choices,
             style=custom_style,
-            instruction=_("(SPACE = check/uncheck, ENTER = confirm)")
+            instruction=_("(SPACE = check/uncheck, ENTER = confirm)"),
         ).ask()
 
         if selected is not None:
@@ -627,7 +617,7 @@ class InteractiveCLI:
             console.print("\n[green]✓ " + _("Kept languages:") + f" {', '.join(selected)}[/green]")
 
             # Save to config file
-            self.config_manager.set('kept_languages', selected)
+            self.config_manager.set("kept_languages", selected)
             show_success(_("Saved to ~/.jellyfix/config.json"))
 
         questionary.press_any_key_to_continue().ask()
@@ -648,13 +638,18 @@ class InteractiveCLI:
                 tmdb_status = "[green]✓ " + _("Configured") + "[/green]"
 
             os_accounts = self.config.opensubtitles_accounts
-            os_users = ", ".join(account['username'] for account in os_accounts)
-            os_status = ("[green]✓ " + _("Configured") + f" ({escape(os_users)})[/green]"
-                         if os_accounts else "[red]✗ " + _("Not configured") + "[/red]")
+            os_users = ", ".join(account["username"] for account in os_accounts)
+            os_status = (
+                "[green]✓ " + _("Configured") + f" ({escape(os_users)})[/green]"
+                if os_accounts
+                else "[red]✗ " + _("Not configured") + "[/red]"
+            )
 
             console.print(f"[bold]TMDB API Key:[/bold] {tmdb_status}")
             console.print(f"[bold]OpenSubtitles:[/bold] {os_status}")
-            console.print("[bold]" + _("Config file:") + f"[/bold] [cyan]{self.config_manager.get_config_path()}[/cyan]\n")
+            console.print(
+                "[bold]" + _("Config file:") + f"[/bold] [cyan]{self.config_manager.get_config_path()}[/cyan]\n"
+            )
 
             choice = questionary.select(
                 _("What would you like to do?"),
@@ -670,7 +665,7 @@ class InteractiveCLI:
                     questionary.Choice("← " + _("Back"), value="back"),
                 ],
                 style=custom_style,
-                instruction=_("(Use ↑↓ and ENTER to select)")
+                instruction=_("(Use ↑↓ and ENTER to select)"),
             ).ask()
 
             if choice in (None, "back"):
@@ -684,16 +679,13 @@ class InteractiveCLI:
 
             elif choice == "opensubtitles_remove":
                 confirm = questionary.confirm(
-                    _("Remove all stored OpenSubtitles accounts?"),
-                    default=False,
-                    style=custom_style
+                    _("Remove all stored OpenSubtitles accounts?"), default=False, style=custom_style
                 ).ask()
                 if confirm:
                     self.config_manager.remove_opensubtitles_credentials()
                     self.config.load_opensubtitles_accounts(self.config_manager)
                     if self.config.opensubtitles_accounts:
-                        show_success(_("Saved accounts removed; the account from the "
-                                       "environment stays in use"))
+                        show_success(_("Saved accounts removed; the account from the environment stays in use"))
                     else:
                         show_success(_("OpenSubtitles accounts removed"))
                 else:
@@ -702,10 +694,7 @@ class InteractiveCLI:
 
             elif choice == "tmdb_set":
                 console.print("\n[cyan]" + _("Enter your TMDB API key:") + "[/cyan]")
-                api_key = questionary.text(
-                    "TMDB API Key:",
-                    style=custom_style
-                ).ask()
+                api_key = questionary.text("TMDB API Key:", style=custom_style).ask()
 
                 if api_key and api_key.strip():
                     self.config_manager.set_tmdb_api_key(api_key.strip())
@@ -729,7 +718,9 @@ class InteractiveCLI:
                     if self.config.tmdb_api_key_from_env:
                         console.print("\n[dim]" + _("Read from the TMDB_API_KEY environment variable") + "[/dim]")
                     else:
-                        console.print("\n[dim]" + _("File:") + f"[/dim] [cyan]{self.config_manager.get_config_path()}[/cyan]")
+                        console.print(
+                            "\n[dim]" + _("File:") + f"[/dim] [cyan]{self.config_manager.get_config_path()}[/cyan]"
+                        )
                 else:
                     show_warning(_("No key configured"))
 
@@ -737,9 +728,7 @@ class InteractiveCLI:
 
             elif choice == "tmdb_remove":
                 confirm = questionary.confirm(
-                    _("Are you sure you want to remove the TMDB key?"),
-                    default=False,
-                    style=custom_style
+                    _("Are you sure you want to remove the TMDB key?"), default=False, style=custom_style
                 ).ask()
 
                 if confirm:
@@ -797,17 +786,15 @@ class InteractiveCLI:
             return
 
         from ..core.subtitle_manager import SubtitleManager
+
         manager = SubtitleManager()
         for account in accounts:
-            ok, message = manager.test_opensubtitles_login(
-                account['username'], account['password']
-            )
+            ok, message = manager.test_opensubtitles_login(account["username"], account["password"])
             if ok:
                 show_success(message + f" ({account['username']})")
             else:
                 show_error(
-                    _("Account test failed: %(user)s: %(message)s")
-                    % {'user': account['username'], 'message': message}
+                    _("Account test failed: %(user)s: %(message)s") % {"user": account["username"], "message": message}
                 )
 
         questionary.press_any_key_to_continue().ask()
@@ -845,15 +832,19 @@ class InteractiveCLI:
 
             if response.status_code == 200:
                 data = response.json()
-                total_results = data.get('total_results', 0)
+                total_results = data.get("total_results", 0)
 
                 show_success(_("Connection successful!"))
                 console.print("[green]• " + _("Valid and working API key") + "[/green]")
                 console.print("[green]• " + _("Test search returned %d results") % total_results + "[/green]")
 
                 if total_results > 0:
-                    first_movie = data['results'][0]
-                    console.print("\n[dim]" + _("Example:") + f" {escape(str(first_movie.get('title')))} ({first_movie.get('release_date', 'N/A')[:4]})[/dim]")
+                    first_movie = data["results"][0]
+                    console.print(
+                        "\n[dim]"
+                        + _("Example:")
+                        + f" {escape(str(first_movie.get('title')))} ({first_movie.get('release_date', 'N/A')[:4]})[/dim]"
+                    )
 
             elif response.status_code == 401:
                 show_error(_("Invalid API key!"))
@@ -921,6 +912,7 @@ class InteractiveCLI:
 [green]✓ {_("Enough to organize thousands of files!")}[/green]
 """
         from rich.panel import Panel
+
         console.print(Panel(help_text, title=_("How to Get TMDB Key"), border_style="cyan", expand=False))
         questionary.press_any_key_to_continue().ask()
 
@@ -963,5 +955,6 @@ class InteractiveCLI:
 [dim]Settings → Configure APIs → Configure TMDB API Key[/dim]
 """
         from rich.panel import Panel
+
         console.print(Panel(help_text, border_style="cyan", expand=False))
         questionary.press_any_key_to_continue().ask()

@@ -11,4 +11,4 @@ This package provides both interactive and non-interactive CLI modes.
 
 from .app import run_cli
 
-__all__ = ['run_cli']
+__all__ = ["run_cli"]

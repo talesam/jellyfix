@@ -15,8 +15,9 @@ Connects GUI widgets to core business logic:
 """
 
 import gi
-gi.require_version('Gtk', '4.0')
-gi.require_version('Adw', '1')
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
 
 import re
 import threading
@@ -41,13 +42,14 @@ def _drop_stale_folder_rename(operations: list, work_dir: Path) -> None:
     The plan renames the chosen folder only when every video is organized in
     the folder itself, directly or in its season folders.
     """
+
     def in_folder_itself(destination):
         return destination.parent == work_dir or (
             destination.parent.parent == work_dir and re.fullmatch(r"Season \d+", destination.parent.name)
         )
 
     if any(
-        is_video_file(op.source) and op.operation_type != 'delete' and not in_folder_itself(op.destination)
+        is_video_file(op.source) and op.operation_type != "delete" and not in_folder_itself(op.destination)
         for op in operations
     ):
         operations[:] = [op for op in operations if op.source != work_dir]
@@ -102,13 +104,13 @@ class OperationsHandler:
         """
         from ...utils.config_manager import ConfigManager
         from gi.repository import Gio
-        
+
         config_manager = ConfigManager()
-        
+
         dialog = Gtk.FileDialog()
         dialog.set_title(_("Select Directory to Scan"))
         dialog.set_modal(True)
-        
+
         # Set initial folder to last opened directory
         last_dir = config_manager.get_last_directory()
         if last_dir and Path(last_dir).exists():
@@ -121,7 +123,7 @@ class OperationsHandler:
                 if folder:
                     self.current_directory = Path(folder.get_path())
                     self.logger.info(f"Selected directory: {self.current_directory}")
-                    
+
                     # Save as last directory
                     config_manager.set_last_directory(str(self.current_directory))
 
@@ -133,8 +135,7 @@ class OperationsHandler:
 
         dialog.select_folder(self.window, None, on_response)
 
-    def scan_directory(self, directory: Path | None = None,
-                      complete_callback: Callable | None = None):
+    def scan_directory(self, directory: Path | None = None, complete_callback: Callable | None = None):
         """
         Scan directory for media files.
 
@@ -164,6 +165,7 @@ class OperationsHandler:
             except Exception as e:  # noqa: BLE001 - worker thread: any failure must reach the UI
                 self.logger.error(f"Scan failed: {e}")
                 import traceback
+
                 traceback.print_exc()
                 GLib.idle_add(self._on_task_failed, _("Scan Failed"), str(e), generation)
 
@@ -183,7 +185,7 @@ class OperationsHandler:
         if generation != self._plan_generation:
             return False
         # Get total files from ScanResult
-        total_files = getattr(scan_result, 'total_files', 0)
+        total_files = getattr(scan_result, "total_files", 0)
         self.logger.success(f"Scan complete: {total_files} files found")
 
         if callback:
@@ -191,8 +193,7 @@ class OperationsHandler:
 
         return False  # Remove from GLib idle queue
 
-    def generate_operations(self, scan_result=None, corrections=None,
-                           complete_callback: Callable | None = None):
+    def generate_operations(self, scan_result=None, corrections=None, complete_callback: Callable | None = None):
         """
         Generate rename operations from scanned files.
 
@@ -226,6 +227,7 @@ class OperationsHandler:
             except Exception as e:  # noqa: BLE001 - worker thread: any failure must reach the UI
                 self.logger.error(f"Operation generation failed: {e}")
                 import traceback
+
                 traceback.print_exc()
                 GLib.idle_add(self._on_task_failed, _("Operation Generation Failed"), str(e), generation)
 
@@ -317,9 +319,7 @@ class OperationsHandler:
             Lista das novas operações (vazia se o vídeo não foi encontrado
             ou o re-planejamento falhou).
         """
-        video_index = next(
-            (i for i, op in enumerate(operations) if op.source == video_source), None
-        )
+        video_index = next((i for i, op in enumerate(operations) if op.source == video_source), None)
         if video_index is None:
             self.logger.warning(f"Video operation not found in list: {video_source.name}")
             return []
@@ -344,26 +344,20 @@ class OperationsHandler:
         folder = video_source.parent
         replaced = {video_source, *video_companions(video_source)}
         replaced.update(op.source for op in new_operations)
-        other_stems = [
-            path.stem for path in folder.iterdir()
-            if path != video_source and is_video_file(path)
-        ]
+        other_stems = [path.stem for path in folder.iterdir() if path != video_source and is_video_file(path)]
 
         def followed_old_video(op):
             return (
                 old_folder != folder
                 and op.source.parent == folder
-                and op.operation_type != 'delete'
+                and op.operation_type != "delete"
                 and (op.destination.parent == old_folder or old_folder in op.destination.parents)
                 and not is_video_file(op.source)
                 and not is_subtitle_file(op.source)
                 and not any(op.source.name.startswith(stem) for stem in other_stems)
             )
 
-        related_indices = [
-            i for i, op in enumerate(operations)
-            if op.source in replaced or followed_old_video(op)
-        ]
+        related_indices = [i for i, op in enumerate(operations) if op.source in replaced or followed_old_video(op)]
 
         # Remove old related operations (in reverse order to maintain indices)
         for i in sorted(related_indices, reverse=True):
@@ -377,10 +371,12 @@ class OperationsHandler:
         # Log what was updated
         self.logger.info(f"Replaced {len(related_indices)} old operations with {len(new_operations)} new operations")
         for new_op in new_operations:
-            if new_op.operation_type == 'delete':
+            if new_op.operation_type == "delete":
                 self.logger.info(f"  - DELETE: {new_op.source.name} ({new_op.reason})")
             else:
-                self.logger.info(f"  - {new_op.operation_type.upper()}: {new_op.source.name} → {new_op.destination.name}")
+                self.logger.info(
+                    f"  - {new_op.operation_type.upper()}: {new_op.source.name} → {new_op.destination.name}"
+                )
 
         return new_operations
 
@@ -394,8 +390,7 @@ class OperationsHandler:
         dialog.present(self.window)
         return GLib.SOURCE_REMOVE
 
-    def execute_operations(self, operations: list | None = None,
-                          complete_callback: Callable | None = None):
+    def execute_operations(self, operations: list | None = None, complete_callback: Callable | None = None):
         """
         Execute rename operations.
 
@@ -431,20 +426,14 @@ class OperationsHandler:
                 # working directory.
                 renamer = Renamer(metadata_fetcher=self.metadata_fetcher)
                 renamer.operations = list(ops)
-                renamer.work_dir = (
-                    Path(self.current_directory).resolve()
-                    if self.current_directory
-                    else None
-                )
+                renamer.work_dir = Path(self.current_directory).resolve() if self.current_directory else None
 
                 stats = renamer.execute_operations(dry_run=False)
 
-                if stats.get('failed'):
+                if stats.get("failed"):
                     self.logger.warning(f"{stats['failed']} operations failed")
-                if stats.get('skipped'):
-                    self.logger.warning(
-                        f"{stats['skipped']} operations skipped (destination already exists)"
-                    )
+                if stats.get("skipped"):
+                    self.logger.warning(f"{stats['skipped']} operations skipped (destination already exists)")
 
                 # Update UI on main thread
                 GLib.idle_add(self._on_execution_complete, ops, stats, renamer.work_dir, complete_callback)
@@ -452,6 +441,7 @@ class OperationsHandler:
             except Exception as e:  # noqa: BLE001 - worker thread: any failure must reach the UI
                 self.logger.error(f"Execution failed: {e}")
                 import traceback
+
                 traceback.print_exc()
                 GLib.idle_add(self.window.on_execution_failed, str(e))
 
@@ -459,8 +449,9 @@ class OperationsHandler:
         thread = threading.Thread(target=execute_task, daemon=True)
         thread.start()
 
-    def _on_execution_complete(self, operations: list, stats: dict, work_dir: Path | None,
-                               callback: Callable | None = None):
+    def _on_execution_complete(
+        self, operations: list, stats: dict, work_dir: Path | None, callback: Callable | None = None
+    ):
         """
         Handle execution completion.
 
