@@ -54,6 +54,7 @@ class Config:
 
     # APIs
     tmdb_api_key: str = ""
+    tmdb_api_key_from_env: bool = False  # TMDB_API_KEY overrides the saved key
 
     # Subtitle download (subliminal)
     # Primary providers, queried in parallel for every search.
@@ -161,9 +162,9 @@ class Config:
         explicit = set(explicit_keys or ())
 
         if not self.tmdb_api_key:
-            self.tmdb_api_key = (
-                os.getenv("TMDB_API_KEY") or config_mgr.get_tmdb_api_key() or ""
-            )
+            env_tmdb_key = os.getenv("TMDB_API_KEY", "")
+            self.tmdb_api_key = env_tmdb_key or config_mgr.get_tmdb_api_key() or ""
+            self.tmdb_api_key_from_env = bool(env_tmdb_key)
 
         # Carrega configurações do arquivo persistente
         saved_languages = config_mgr.get('kept_languages')

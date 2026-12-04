@@ -16,6 +16,7 @@ from gi.repository import Gtk, Adw
 
 from ...utils.logger import get_logger
 from ...utils.i18n import _
+from ...utils.config import get_config
 from ...utils.config_manager import ConfigManager
 
 
@@ -65,11 +66,9 @@ class APIConfigDialog(Adw.Window):
         )
 
         # Current status row
-        tmdb_key = self.config_manager.get_tmdb_api_key()
-        status_text = _("✓ Configured") if tmdb_key else _("✗ Not configured")
         self.status_row = Adw.ActionRow(
             title=_("TMDB API Key"),
-            subtitle=status_text
+            subtitle=self._tmdb_status()
         )
         tmdb_group.add(self.status_row)
 
@@ -240,6 +239,16 @@ class APIConfigDialog(Adw.Window):
         self.toast_overlay.add_toast(Adw.Toast(title=message))
 
     @staticmethod
+    def _tmdb_status():
+        """Describe the key the pipeline uses, which may come from the environment."""
+        config = get_config()
+        if not config.tmdb_api_key:
+            return _("✗ Not configured")
+        if config.tmdb_api_key_from_env:
+            return _("✓ Set by the TMDB_API_KEY environment variable")
+        return _("✓ Configured")
+
+    @staticmethod
     def _opensubtitles_status(accounts):
         """Build a compact account summary without exposing passwords."""
         if not accounts:
@@ -272,16 +281,14 @@ class APIConfigDialog(Adw.Window):
                     self.config_manager.set_tmdb_api_key(api_key)
                     self.logger.success("TMDB key saved")
 
-                    # IMPORTANT: Update the config singleton in memory
-                    from ...utils.config import get_config
                     config = get_config()
-                    config.tmdb_api_key = api_key
-
-                    # Update status
-                    self.status_row.set_subtitle(_("✓ Configured"))
-
-                    # Show toast
-                    self._toast(_("API key saved successfully"))
+                    if config.tmdb_api_key_from_env:
+                        self._toast(_("API key saved; TMDB_API_KEY from the "
+                                      "environment stays in use"))
+                    else:
+                        config.tmdb_api_key = api_key
+                        self._toast(_("API key saved successfully"))
+                    self.status_row.set_subtitle(self._tmdb_status())
 
         dialog.connect("response", on_response)
         dialog.present()
@@ -325,7 +332,6 @@ class APIConfigDialog(Adw.Window):
                     self.config_manager.set_opensubtitles_credentials(username, password)
 
                     # Update the in-memory config singleton
-                    from ...utils.config import get_config
                     config = get_config()
                     accounts = self.config_manager.get_opensubtitles_accounts()
                     config.opensubtitles_accounts = accounts
@@ -356,7 +362,6 @@ class APIConfigDialog(Adw.Window):
             if response == "remove":
                 self.config_manager.remove_opensubtitles_credentials()
 
-                from ...utils.config import get_config
                 config = get_config()
                 config.opensubtitles_accounts = []
                 config.opensubtitles_username = ""
@@ -401,16 +406,21 @@ class APIConfigDialog(Adw.Window):
 
     def _on_view_clicked(self, button):
         """Handle view button click"""
-        key = self.config_manager.get_tmdb_api_key()
+        config = get_config()
+        key = config.tmdb_api_key
 
         if key:
             # Mask key
             masked_key = f"{key[:4]}...{key[-4:]}" if len(key) > 8 else "***"
+            if config.tmdb_api_key_from_env:
+                source = _("Read from the TMDB_API_KEY environment variable")
+            else:
+                source = f"{_('Full key stored in')}: {self.config_manager.get_config_path()}"
 
             dialog = Adw.MessageDialog(
                 transient_for=self,
                 heading=_("Current TMDB API Key"),
-                body=f"{_('Masked key')}: {masked_key}\n\n{_('Full key stored in')}: {self.config_manager.get_config_path()}"
+                body=f"{_('Masked key')}: {masked_key}\n\n{source}"
             )
         else:
             dialog = Adw.MessageDialog(
@@ -426,8 +436,7 @@ class APIConfigDialog(Adw.Window):
         """Handle test button click"""
         from ...core.metadata import MetadataFetcher
 
-        key = self.config_manager.get_tmdb_api_key()
-        if not key:
+        if not get_config().tmdb_api_key:
             dialog = Adw.MessageDialog(
                 transient_for=self,
                 heading=_("No API Key"),
@@ -488,17 +497,16 @@ class APIConfigDialog(Adw.Window):
         def on_response(dialog, response):
             if response == "remove":
                 self.config_manager.remove_tmdb_api_key()
-
-                # IMPORTANT: Update the config singleton in memory
-                from ...utils.config import get_config
-                config = get_config()
-                config.tmdb_api_key = ""
-
-                self.status_row.set_subtitle(_("✗ Not configured"))
                 self.logger.info("TMDB key removed")
 
-                # Show toast
-                self._toast(_("API key removed"))
+                config = get_config()
+                if config.tmdb_api_key_from_env:
+                    self._toast(_("API key removed; TMDB_API_KEY from the "
+                                  "environment stays in use"))
+                else:
+                    config.tmdb_api_key = ""
+                    self._toast(_("API key removed"))
+                self.status_row.set_subtitle(self._tmdb_status())
 
         dialog.connect("response", on_response)
         dialog.present()

@@ -35,6 +35,7 @@ class MetadataFetcher:
         self.config = get_config()
         self.logger = get_logger()
         self._tmdb = None
+        self._tmdb_key = ""
         # Cache de escolhas interativas por (título, ano)
         # Evita perguntar múltiplas vezes para arquivos do mesmo filme
         self._interactive_choices_cache = {}
@@ -248,10 +249,13 @@ class MetadataFetcher:
             self.logger.debug(f"Falha ao registrar baixa confiança: {e}")
 
     def _init_tmdb(self):
-        """Inicializa cliente TMDB"""
-        if self._tmdb is not None:
+        """Return the TMDB client, rebuilt when the configured key changes."""
+        if self._tmdb is not None and self._tmdb_key == self.config.tmdb_api_key:
             return self._tmdb
 
+        # Searches that failed under the previous key may succeed now.
+        self._tmdb = None
+        self._failed_searches.clear()
         if not self.config.tmdb_api_key:
             self.logger.warning("TMDB API key não configurada. Use: export TMDB_API_KEY=sua_chave")
             return None
@@ -269,6 +273,7 @@ class MetadataFetcher:
             # e não por URL.
             session = get_session('tmdb-api', timeout=self.config.api_timeout)
 
+            # tmdbv3api keeps the key in os.environ, shared by every client.
             tmdb = TMDb(obj_cached=False, session=session)
             tmdb.api_key = self.config.tmdb_api_key
             tmdb.language = 'pt-BR'
@@ -279,6 +284,7 @@ class MetadataFetcher:
                 'tv': TV(obj_cached=False, session=session),
                 'search': Search(obj_cached=False, session=session)
             }
+            self._tmdb_key = self.config.tmdb_api_key
             return self._tmdb
 
         except ImportError:

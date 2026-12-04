@@ -250,6 +250,7 @@ class TestConfigPersistentSettings:
         config.load_persistent_settings()
 
         assert config.tmdb_api_key == "env-key"
+        assert config.tmdb_api_key_from_env
         assert config.opensubtitles_accounts == [
             {"username": "second", "password": "env"},
             {"username": "first", "password": "one"},
