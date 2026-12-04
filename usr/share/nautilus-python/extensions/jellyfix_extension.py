@@ -248,21 +248,26 @@ class JellyfixExtension(GObject.GObject, Nautilus.MenuProvider):
             )
             return
 
-        try:
-            cmd = [self.app_executable] + file_paths
-            print(f"Jellyfix Extension: Launching command: {cmd}")
+        cmd = [self.app_executable] + file_paths
+        print(f"Jellyfix Extension: Launching command: {cmd}")
 
-            # A private per-user log: a fixed /tmp name could be taken first by
-            # another account, and it would show everyone the selected paths.
-            state_home = os.environ.get("XDG_STATE_HOME", "")
-            if not os.path.isabs(state_home):
-                state_home = os.path.join(os.path.expanduser("~"), ".local", "state")
-            log_dir = Path(state_home) / "jellyfix"
+        # A private per-user log: a fixed /tmp name could be taken first by
+        # another account, and it would show everyone the selected paths.
+        state_home = os.environ.get("XDG_STATE_HOME", "")
+        if not os.path.isabs(state_home):
+            state_home = os.path.join(os.path.expanduser("~"), ".local", "state")
+        log_dir = Path(state_home) / "jellyfix"
+        try:
             log_dir.mkdir(parents=True, exist_ok=True)
             log_fd = os.open(log_dir / "nautilus.log", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(log_fd, "wb") as log_file:
-                subprocess.Popen(cmd, stdout=log_file, stderr=log_file, start_new_session=True)
+            output = os.fdopen(log_fd, "wb")
+        except OSError as e:
+            # The log only helps debugging; it must not keep Jellyfix from starting.
+            print(f"Jellyfix Extension: Could not open the launch log, output discarded: {e}")
+            output = subprocess.DEVNULL
 
+        try:
+            subprocess.Popen(cmd, stdout=output, stderr=output, start_new_session=True)
         except FileNotFoundError:
             print(f"Jellyfix Extension: Executable not found: {self.app_executable}")
             self._show_error_notification(
@@ -275,6 +280,9 @@ class JellyfixExtension(GObject.GObject, Nautilus.MenuProvider):
                 _("Application Launch Error"),
                 _("Failed to start Jellyfix: {0}").format(str(e))
             )
+        finally:
+            if output is not subprocess.DEVNULL:
+                output.close()
 
     def _show_error_notification(self, title: str, message: str):
         """

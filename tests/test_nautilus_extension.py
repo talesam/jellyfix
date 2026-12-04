@@ -98,3 +98,23 @@ def test_launch_logs_to_private_state_file(extension, tmp_path, monkeypatch):
     log = state / "jellyfix" / "nautilus.log"
     assert launched == [str(log)]
     assert log.stat().st_mode & 0o777 == 0o600
+
+
+def test_launch_without_writable_log_still_starts(extension, tmp_path, monkeypatch):
+    blocked = tmp_path / "state"
+    blocked.write_bytes(b"")
+    monkeypatch.setenv("XDG_STATE_HOME", str(blocked))
+    launched, errors = [], []
+    monkeypatch.setattr(
+        extension.subprocess, "Popen", lambda cmd, stdout, stderr, **kwargs: launched.append(stdout)
+    )
+    monkeypatch.setattr(
+        extension.JellyfixExtension, "_show_error_notification", lambda self, title, message: errors.append(title)
+    )
+    media = tmp_path / "Movies"
+    media.mkdir()
+
+    extension.JellyfixExtension()._launch_application(None, [_FileInfo(media.as_uri())])
+
+    assert launched == [extension.subprocess.DEVNULL]
+    assert errors == []
