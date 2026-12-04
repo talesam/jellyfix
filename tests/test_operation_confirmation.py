@@ -265,3 +265,26 @@ def test_new_plan_clears_the_preview():
     JellyfixMainWindow.on_operations_generated(window, [_operation("rename")])
 
     window.preview_panel.clear.assert_called_once_with()
+
+
+def test_renamed_library_keeps_the_linked_spelling(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    from jellyfix.utils.config_manager import ConfigManager
+
+    (tmp_path / "disk" / "Movie Name (2023)").mkdir(parents=True)
+    (tmp_path / "media").symlink_to(tmp_path / "disk")
+    chosen = tmp_path / "media" / "Movie.Name.2023"
+    ConfigManager().add_recent_library(str(chosen))
+    window = SimpleNamespace(
+        operations_handler=SimpleNamespace(current_directory=chosen),
+        selected_folders=[],
+        selected_files=[chosen / "movie.mkv"],
+        _manual_metadata={},
+    )
+
+    JellyfixMainWindow._follow_renamed_library(window, (tmp_path / "disk" / "Movie Name (2023)").resolve())
+
+    renamed = tmp_path / "media" / "Movie Name (2023)"
+    assert window.operations_handler.current_directory == renamed
+    assert window.selected_files == [renamed / "movie.mkv"]
+    assert [lib["path"] for lib in ConfigManager().get_recent_libraries()] == [str(renamed)]

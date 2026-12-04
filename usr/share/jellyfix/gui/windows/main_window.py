@@ -696,6 +696,10 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         current = Path(self.operations_handler.current_directory)
         if work_dir == current.resolve():
             return
+        # Keep the user's spelling of the path, through a link to a folder above the library.
+        spelled = current.parent / work_dir.name
+        if spelled.resolve() == work_dir:
+            work_dir = spelled
 
         def follow(path):
             return work_dir / path.relative_to(current) if path.is_relative_to(current) else path
