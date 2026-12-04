@@ -24,6 +24,12 @@ VERBOSE=false
 LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/jellyfix/logs"
 USE_FFPROBE=false
 
+# O jellyfix ao lado deste script, como nos outros lançadores; senão o do PATH
+JELLYFIX="$(dirname "$(readlink -f "$0")")/jellyfix"
+if [[ ! -x "$JELLYFIX" ]]; then
+    JELLYFIX=jellyfix
+fi
+
 # Função de ajuda
 show_help() {
     cat << EOF
@@ -199,7 +205,7 @@ process_dir() {
     local log_file="$LOG_DIR/${stamp}_${job}_${basename_dir}.log"
 
     # Construir comando jellyfix
-    local cmd=(jellyfix --workdir "$dir" --non-interactive --yes)
+    local cmd=("$JELLYFIX" --workdir "$dir" --non-interactive --yes)
 
     # Adicionar flags
     if [ "$DRY_RUN" = true ]; then
@@ -233,7 +239,7 @@ process_dir() {
 
 # Exportar função e variáveis para subshells
 export -f process_dir
-export DRY_RUN VERBOSE USE_FFPROBE LOG_DIR
+export DRY_RUN VERBOSE USE_FFPROBE LOG_DIR JELLYFIX
 export RED GREEN YELLOW BLUE MAGENTA CYAN BOLD NC
 
 # Hora de início

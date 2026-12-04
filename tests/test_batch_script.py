@@ -1,6 +1,7 @@
 """Regression tests for the jellyfix-batch wrapper."""
 
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -8,33 +9,38 @@ from pathlib import Path
 SCRIPT = Path(__file__).resolve().parent.parent / "usr" / "bin" / "jellyfix-batch"
 
 
-def test_batch_preserves_shell_metacharacters_in_workdir(tmp_path):
-    media_dir = tmp_path / "Law & Order's Unit"
-    media_dir.mkdir()
-
-    fake_bin = tmp_path / "bin"
-    fake_bin.mkdir()
-    args_file = tmp_path / "args.txt"
-
-    fake_jellyfix = fake_bin / "jellyfix"
-    fake_jellyfix.write_text(
-        "#!/bin/sh\n"
-        "printf '%s\\n' \"$@\" > \"$JELLYFIX_ARGS_FILE\"\n",
-        encoding="utf-8",
-    )
+def _install(tmp_path: Path, fake_body: str) -> Path:
+    """Copy jellyfix-batch into a bin folder next to a stand-in jellyfix."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    shutil.copy2(SCRIPT, bin_dir / "jellyfix-batch")
+    fake_jellyfix = bin_dir / "jellyfix"
+    fake_jellyfix.write_text("#!/bin/sh\n" + fake_body, encoding="utf-8")
     fake_jellyfix.chmod(0o755)
+    return bin_dir
 
-    env = os.environ.copy()
-    env["PATH"] = f"{fake_bin}:{env['PATH']}"
-    env["JELLYFIX_ARGS_FILE"] = str(args_file)
 
-    result = subprocess.run(
-        [str(SCRIPT), "-n", "-l", str(tmp_path / "logs"), str(media_dir)],
-        env=env,
+def _run_batch(bin_dir: Path, *args: str, env: dict | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [str(bin_dir / "jellyfix-batch"), *args],
+        env={**os.environ, **(env or {})},
         text=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
+        timeout=60,
         check=False,
+    )
+
+
+def test_batch_preserves_shell_metacharacters_in_workdir(tmp_path):
+    media_dir = tmp_path / "Law & Order's Unit"
+    media_dir.mkdir()
+    args_file = tmp_path / "args.txt"
+    bin_dir = _install(tmp_path, "printf '%s\\n' \"$@\" > \"$JELLYFIX_ARGS_FILE\"\n")
+
+    result = _run_batch(
+        bin_dir, "-n", "-l", str(tmp_path / "logs"), str(media_dir),
+        env={"JELLYFIX_ARGS_FILE": str(args_file)},
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
@@ -65,29 +71,9 @@ def test_batch_fails_when_a_folder_fails(tmp_path):
     bad_dir = tmp_path / "bad"
     good_dir.mkdir()
     bad_dir.mkdir()
+    bin_dir = _install(tmp_path, 'case "$2" in */bad) exit 3 ;; esac\n')
 
-    fake_bin = tmp_path / "bin"
-    fake_bin.mkdir()
-    fake_jellyfix = fake_bin / "jellyfix"
-    fake_jellyfix.write_text(
-        "#!/bin/sh\n"
-        'case "$2" in */bad) exit 3 ;; esac\n',
-        encoding="utf-8",
-    )
-    fake_jellyfix.chmod(0o755)
-
-    env = os.environ.copy()
-    env["PATH"] = f"{fake_bin}:{env['PATH']}"
-
-    result = subprocess.run(
-        [str(SCRIPT), "-n", "-l", str(tmp_path / "logs"), str(good_dir), str(bad_dir)],
-        env=env,
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        timeout=60,
-        check=False,
-    )
+    result = _run_batch(bin_dir, "-n", "-l", str(tmp_path / "logs"), str(good_dir), str(bad_dir))
 
     assert result.returncode == 1, result.stdout + result.stderr
 
@@ -95,31 +81,28 @@ def test_batch_fails_when_a_folder_fails(tmp_path):
 def test_batch_logs_default_to_state_dir(tmp_path):
     media_dir = tmp_path / "show"
     media_dir.mkdir()
-
-    fake_bin = tmp_path / "bin"
-    fake_bin.mkdir()
-    fake_jellyfix = fake_bin / "jellyfix"
-    fake_jellyfix.write_text(
-        "#!/bin/sh\n"
-        'for arg; do [ "$prev" = --log ] && : > "$arg"; prev=$arg; done\n',
-        encoding="utf-8",
-    )
-    fake_jellyfix.chmod(0o755)
-
+    bin_dir = _install(tmp_path, 'for arg; do [ "$prev" = --log ] && : > "$arg"; prev=$arg; done\n')
     state_dir = tmp_path / "state"
-    env = os.environ.copy()
-    env["PATH"] = f"{fake_bin}:{env['PATH']}"
-    env["XDG_STATE_HOME"] = str(state_dir)
 
-    result = subprocess.run(
-        [str(SCRIPT), "-n", str(media_dir)],
-        env=env,
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        timeout=60,
-        check=False,
-    )
+    result = _run_batch(bin_dir, "-n", str(media_dir), env={"XDG_STATE_HOME": str(state_dir)})
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert len(list((state_dir / "jellyfix" / "logs").glob("*_show.log"))) == 1
+
+
+def test_batch_runs_jellyfix_beside_it(tmp_path):
+    media_dir = tmp_path / "show"
+    media_dir.mkdir()
+    bin_dir = _install(tmp_path, "exit 0\n")
+    decoy_dir = tmp_path / "decoy"
+    decoy_dir.mkdir()
+    decoy = decoy_dir / "jellyfix"
+    decoy.write_text("#!/bin/sh\nexit 7\n", encoding="utf-8")
+    decoy.chmod(0o755)
+
+    result = _run_batch(
+        bin_dir, "-n", "-l", str(tmp_path / "logs"), str(media_dir),
+        env={"PATH": f"{decoy_dir}:{os.environ['PATH']}"},
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
