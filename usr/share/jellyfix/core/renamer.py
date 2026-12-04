@@ -1505,9 +1505,14 @@ class Renamer:
                 # Mantém na pasta original
                 final_target_path = target_path
 
-            if not target_path.exists():
+            # With rename_por2 off only a subtitle whose language was detected
+            # (number 0) may take the base name; numbered variants keep theirs.
+            promotable = [v for v in scored_variants if self.config.rename_por2 or v[1] == 0]
+
+            if not target_path.exists() and promotable:
                 # NÃO existe .lang.srt → renomeia a MELHOR variação
-                best_quality, best_num, best_path, best_size = scored_variants[0]
+                best_quality, best_num, best_path, best_size = promotable[0]
+                others = [v for v in scored_variants if v[2] != best_path]
 
                 # Verifica se a melhor tem qualidade > 0 (não é vazia/inválida)
                 if best_quality > 0:
@@ -1538,8 +1543,8 @@ class Renamer:
                         self.planned_destinations.add(final_target_path)
 
                     # Marca as outras para remoção (se configurado)
-                    if self.config.remove_language_variants and len(scored_variants) > 1:
-                        for quality, num, path, size in scored_variants[1:]:
+                    if self.config.remove_language_variants and others:
+                        for quality, num, path, size in others:
                             self.operations.append(RenameOperation(
                                 source=path,
                                 destination=path,
@@ -1547,27 +1552,26 @@ class Renamer:
                                 reason=f"Remover variação .{lang_code}{num}{suffix} ({size} bytes, inferior)"
                             ))
                     else:
-                        self._plan_variant_followers(scored_variants[1:], lang_code, flags, video_op)
+                        self._plan_variant_followers(others, lang_code, flags, video_op)
                 else:
                     # Todas as variações têm qualidade 0 (vazias/inválidas)
                     self.logger.warning(
                         f"Todas as variações .{lang_code}X{suffix} estão vazias ou inválidas - não renomeando"
                     )
                     self._plan_variant_followers(scored_variants, lang_code, flags, video_op)
+            elif target_path.exists() and self.config.remove_language_variants:
+                # JÁ existe .lang.<ext> → remove TODAS as variações
+                for quality, num, path, size in scored_variants:
+                    self.operations.append(RenameOperation(
+                        source=path,
+                        destination=path,
+                        operation_type='delete',
+                        reason=f"Remover variação .{lang_code}{num}{suffix} (já existe .{lang_code}{suffix})"
+                    ))
             else:
-                # JÁ existe .lang.<ext> → remove TODAS as variações (se configurado)
-                if self.config.remove_language_variants:
-                    for quality, num, path, size in scored_variants:
-                        self.operations.append(RenameOperation(
-                            source=path,
-                            destination=path,
-                            operation_type='delete',
-                            reason=f"Remover variação .{lang_code}{num}{suffix} (já existe .{lang_code}{suffix})"
-                        ))
-                else:
-                    # NÃO remover é o padrão — mas as variantes precisam
-                    # acompanhar o vídeo, senão ficam órfãs na pasta antiga.
-                    self._plan_variant_followers(scored_variants, lang_code, flags, video_op)
+                # NÃO remover é o padrão — mas as variantes precisam
+                # acompanhar o vídeo, senão ficam órfãs na pasta antiga.
+                self._plan_variant_followers(scored_variants, lang_code, flags, video_op)
 
     def _plan_extras_following_video(self, old_folder: Path, new_folder: Path, planned_sources: set):
         """Move os extras de uma pasta de mídia para o novo destino do vídeo.

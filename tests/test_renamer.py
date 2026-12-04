@@ -401,3 +401,20 @@ def test_variant_names_keep_flags(tmp_path, config, names, expected):
     assert {name: moves[name] for name in names} == {
         name: root / "Movie (2000)" / new_name for name, new_name in expected.items()
     }
+
+
+def test_rename_variants_off_keeps_names(tmp_path, config):
+    config.rename_por2 = False
+    root = tmp_path / "Filmes"
+    root.mkdir()
+    (root / "Movie.2000.mkv").write_bytes(b"x")
+    (root / "Movie.2000.eng2.srt").write_text(SRT * 3, encoding="utf-8")
+    (root / "Movie.2000.srt").write_text(SRT, encoding="utf-8")
+    (root / "Movie.2000.por2.srt").write_text(SRT.replace("Hello there, my friend", "Olá"), encoding="utf-8")
+
+    moves = {op.source.name: op.destination for op in _plan(root)}
+
+    folder = root / "Movie (2000)"
+    assert moves["Movie.2000.eng2.srt"] == folder / "Movie (2000).eng2.srt"
+    assert moves["Movie.2000.srt"] == folder / "Movie (2000).eng.srt"
+    assert moves["Movie.2000.por2.srt"] == folder / "Movie (2000).por2.srt"
