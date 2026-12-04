@@ -335,7 +335,8 @@ class Renamer:
                 self.planned_destinations.discard(op.destination)
                 op.destination = self.work_dir / destination.relative_to(inside)
                 self.planned_destinations.add(op.destination)
-                if op.destination == op.source:
+                # The source's own name is kept: a symbolic link moves as a link.
+                if op.destination == op.source.parent.resolve() / op.source.name:
                     continue
                 op.operation_type = _operation_type(op.source, op.destination)
             operations.append(op)

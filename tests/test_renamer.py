@@ -466,6 +466,22 @@ def test_fixed_work_dir_keeps_name(tmp_path, config, monkeypatch, blocked):
     assert (root / "Avatar (2009)" / "Avatar (2009) - 1080p.mkv").is_file()
 
 
+def test_linked_named_video_stays(tmp_path, config):
+    real = tmp_path / "downloads" / "Avatar (2009)"
+    real.mkdir(parents=True)
+    (real / "Avatar (2009).mkv").write_bytes(b"x")
+    chosen = tmp_path / "Avatar (2009)"
+    chosen.symlink_to(real)
+    video = chosen / "Avatar (2009).mkv"
+    renamer = Renamer()
+    renamer.work_dir = real
+    renamer.operations = [RenameOperation(video, real / "Avatar (2009)" / video.name, "move", "test")]
+
+    renamer._flatten_into_work_dir(real / "Avatar (2009)")
+
+    assert renamer.operations == []
+
+
 @pytest.mark.parametrize(
     ("folder", "planned", "renamed", "flattened"),
     [
