@@ -194,12 +194,11 @@ def video_companions(video_path: Path) -> List[Path]:
 
 def _case_only_rename(source: Path, destination: Path) -> bool:
     """Whether destination is source itself under other letter case, as a case-insensitive filesystem finds it."""
-    return (
-        source.name != destination.name
-        and source.name.casefold() == destination.name.casefold()
-        and not destination.is_symlink()
-        and os.path.samefile(source, destination)
-    )
+    if source.name == destination.name or not os.path.lexists(destination):
+        return False
+    # lstat, not samefile: a link beside its target under other case is another entry.
+    source_stat, destination_stat = os.lstat(source), os.lstat(destination)
+    return (source_stat.st_dev, source_stat.st_ino) == (destination_stat.st_dev, destination_stat.st_ino)
 
 
 @dataclass

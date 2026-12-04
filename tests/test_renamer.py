@@ -490,16 +490,46 @@ def test_case_only_folder_rename(tmp_path, config, monkeypatch):
     titled = tmp_path / "Avatar (2009)"
     # A case-insensitive filesystem finds the chosen folder under the title's spelling.
     titled.mkdir()
-    real_samefile = os.path.samefile
-    monkeypatch.setattr(
-        os.path, "samefile", lambda a, b: {Path(a), Path(b)} == {root, titled} or real_samefile(a, b)
-    )
+    real_lstat = os.lstat
+    monkeypatch.setattr(os, "lstat", lambda path, **kw: real_lstat(root if Path(path) == titled else path, **kw))
 
     ops = _plan(root)
 
     assert ops[-1].source == root and ops[-1].destination == titled
     assert not ops[-1].will_overwrite
     assert _destination(ops, root / "Avatar.2009.mkv") == root / "Avatar (2009).mkv"
+
+
+def test_case_only_folder_rename_runs(tmp_path, config):
+    root = tmp_path / "avatar (2009)"
+    root.mkdir()
+    (root / "Avatar.2009.mkv").write_bytes(b"x")
+    renamer = Renamer()
+    renamer.plan_operations(root, scan_library(root))
+
+    stats = renamer.execute_operations(dry_run=False)
+
+    assert stats["failed"] == 0
+    assert [p.name for p in tmp_path.iterdir()] == ["Avatar (2009)"]
+    assert (tmp_path / "Avatar (2009)" / "Avatar (2009).mkv").is_file()
+
+
+def test_case_only_file_rename_runs(tmp_path):
+    source = tmp_path / "avatar (2009).mkv"
+    source.write_bytes(b"x")
+
+    renamer_module._move_file(source, tmp_path / "Avatar (2009).mkv")
+
+    assert [p.name for p in tmp_path.iterdir()] == ["Avatar (2009).mkv"]
+
+
+def test_link_under_other_case_skipped(tmp_path):
+    real = tmp_path / "Avatar.mkv"
+    real.write_bytes(b"video")
+    link = tmp_path / "avatar.mkv"
+    link.symlink_to(real.name)
+
+    assert RenameOperation(link, real, "rename", "case").will_overwrite
 
 
 _CASEFOLD_RUN = """
