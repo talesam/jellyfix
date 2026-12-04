@@ -256,6 +256,8 @@ START_TIME=$(date +%s)
 echo -e "${BOLD}🚀 Iniciando processamento...${NC}"
 echo ""
 
+FAIL_LABEL=""
+
 # Verificar se GNU Parallel está disponível
 if command -v parallel &> /dev/null; then
     # Usar GNU Parallel; o status de saída é o número de jobs que falharam

@@ -189,3 +189,17 @@ def test_batch_reports_parallel_status(tmp_path, status, reported):
 
     assert result.returncode == 1, result.stdout + result.stderr
     assert reported in re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
+
+
+def test_batch_summary_ignores_environment_label(tmp_path):
+    bad_dir = tmp_path / "bad"
+    bad_dir.mkdir()
+    bin_dir = _install(tmp_path, "exit 3\n")
+
+    result = _run_batch(
+        bin_dir, _bash_jobs_path(tmp_path), "-n", "-l", str(tmp_path / "logs"), str(bad_dir),
+        env={"FAIL_LABEL": "boom"},
+    )
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "Pastas com erro: 1" in re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
