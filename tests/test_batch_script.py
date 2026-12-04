@@ -100,7 +100,7 @@ def test_batch_fails_when_a_folder_fails(tmp_path, runner_path):
 def test_batch_logs_default_to_state_dir(tmp_path, runner_path):
     media_dir = tmp_path / "show"
     media_dir.mkdir()
-    bin_dir = _install(tmp_path, 'for arg; do [ "$prev" = --log ] && : > "$arg"; prev=$arg; done\n')
+    bin_dir = _install(tmp_path, "echo preview\n")
     state_dir = tmp_path / "state"
 
     result = _run_batch(bin_dir, runner_path, "-n", str(media_dir), env={"XDG_STATE_HOME": str(state_dir)})
@@ -122,3 +122,18 @@ def test_batch_runs_jellyfix_beside_it(tmp_path, runner_path):
     result = _run_batch(bin_dir, f"{decoy_dir}:{runner_path}", "-n", "-l", str(tmp_path / "logs"), str(media_dir))
 
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_batch_log_holds_jellyfix_output(tmp_path, runner_path):
+    media_dir = tmp_path / "show"
+    media_dir.mkdir()
+    bin_dir = _install(tmp_path, "echo 'planned: rename'\necho 'Traceback: boom' >&2\nexit 1\n")
+    log_dir = tmp_path / "logs"
+
+    result = _run_batch(bin_dir, runner_path, "-n", "-l", str(log_dir), str(media_dir))
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    (log,) = log_dir.glob("*_show.log")
+    text = log.read_text(encoding="utf-8")
+    assert "planned: rename" in text
+    assert "Traceback: boom" in text

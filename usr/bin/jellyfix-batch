@@ -222,12 +222,11 @@ process_dir() {
         cmd+=(--use-ffprobe)
     fi
 
-    cmd+=(--log "$log_file")
-
     # Executar
     echo -e "${BLUE}▶${NC}  Iniciando: ${BOLD}$basename_dir${NC}"
 
-    if "${cmd[@]}" > /dev/null 2>&1; then
+    # O log guarda tudo o que o jellyfix mostraria: prévia, avisos e erros
+    if "${cmd[@]}" >> "$log_file" 2>&1; then
         echo -e "${GREEN}✅${NC} Concluído: ${BOLD}$basename_dir${NC} → Log: $log_file"
         return 0
     else
