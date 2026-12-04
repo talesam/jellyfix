@@ -213,7 +213,7 @@ class Renamer:
 
                 # Extras do Jellyfin (trailer.mp4, behind the scenes/, ...)
                 # não são mídia principal e não podem ser reorganizados.
-                if is_extras_path(file_path):
+                if is_extras_path(file_path, directory):
                     continue
 
                 # Processa vídeos
@@ -1601,7 +1601,7 @@ class Renamer:
         # Pasta dedicada = contém no máximo UM vídeo principal (fora extras).
         main_videos = [
             p for p in candidates
-            if is_video_file(p) and not is_extras_path(p)
+            if is_video_file(p) and not is_extras_path(p, old_folder)
         ]
         if len(main_videos) > 1:
             self.logger.debug(
@@ -1619,7 +1619,7 @@ class Renamer:
 
             if extra_path.name.startswith('.'):
                 continue
-            if not is_extras_path(extra_path):
+            if not is_extras_path(extra_path, old_folder):
                 continue
             if extra_path in planned_sources:
                 continue
@@ -1807,7 +1807,7 @@ class Renamer:
                 or any(
                     p.stem not in moving_stems
                     for p in entries
-                    if is_video_file(p) and not is_extras_path(p)
+                    if is_video_file(p) and not is_extras_path(p, old_folder)
                 )
             )
             for file_path in entries:
@@ -1823,7 +1823,7 @@ class Renamer:
                     continue
 
                 # Extras pertencem à pasta da mídia e não são realocados aqui
-                if is_extras_path(file_path):
+                if is_extras_path(file_path, old_folder):
                     continue
 
                 # Ignora vídeos e legendas (já foram processados)

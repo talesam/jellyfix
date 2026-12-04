@@ -47,6 +47,17 @@ class TestScanVideoFiles:
         result = scanner.scan(tmp_path)
         assert len(result.video_files) == 1
 
+    def test_extras_named_ancestor_ignored(self, scanner, tmp_path):
+        library = tmp_path / "other" / "Movies"
+        (library / "trailers").mkdir(parents=True)
+        (library / "Matrix.1999.1080p.mkv").write_bytes(b"\x00" * 100)
+        (library / "trailers" / "Matrix.mkv").write_bytes(b"\x00" * 100)
+
+        result = scanner.scan(library)
+
+        assert result.video_files == [library / "Matrix.1999.1080p.mkv"]
+        assert result.extras_files == [library / "trailers" / "Matrix.mkv"]
+
     def test_empty_directory(self, scanner, tmp_path):
         result = scanner.scan(tmp_path)
         assert result.total_files == 0

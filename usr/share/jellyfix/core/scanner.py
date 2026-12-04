@@ -86,7 +86,7 @@ class LibraryScanner:
 
             # Extras do Jellyfin ficam de fora de QUALQUER operação: não são
             # filmes, não são lixo e não podem sair da pasta da mídia.
-            if is_extras_path(file_path):
+            if is_extras_path(file_path, directory):
                 result.extras_files.append(file_path)
                 continue
 

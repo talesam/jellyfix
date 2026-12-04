@@ -75,11 +75,14 @@ def is_extras_folder(name: str) -> bool:
     return name.strip().lower() in EXTRAS_FOLDER_NAMES
 
 
-def is_extras_path(file_path: Path) -> bool:
-    """O arquivo é um extra (por pasta, nome ou sufixo)?"""
-    for parent in file_path.parents:
-        if is_extras_folder(parent.name):
-            return True
+def is_extras_path(file_path: Path, root: Path) -> bool:
+    """O arquivo é um extra (por pasta, nome ou sufixo)?
+
+    Only folders below ``root`` count: a library kept under a folder named
+    like an extras folder (/mnt/other/Movies) is not made of extras.
+    """
+    if any(is_extras_folder(part) for part in file_path.relative_to(root).parent.parts):
+        return True
 
     stem = file_path.stem.strip().lower()
     if stem in EXTRAS_FILE_STEMS:

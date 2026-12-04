@@ -310,12 +310,12 @@ def test_legenda_com_flag_nao_e_apagada_como_estrangeira(tmp_path, _config):
     "Awesome TV Show (2024)/theme-music/Series Opening.wav",
 ])
 def test_extras_sao_reconhecidos(relative):
-    assert is_extras_path(Path(relative)) is True
+    assert is_extras_path(Path(relative), Path()) is True
 
 
 def test_midia_principal_nao_e_extra():
-    assert is_extras_path(Path("Best_Movie_Ever (2019)/Best_Movie_Ever (2019).mp4")) is False
-    assert is_extras_path(Path("Series/Season 1/Series S01E01.mkv")) is False
+    assert is_extras_path(Path("Best_Movie_Ever (2019)/Best_Movie_Ever (2019).mp4"), Path()) is False
+    assert is_extras_path(Path("Series/Season 1/Series S01E01.mkv"), Path()) is False
 
 
 def test_extras_nao_viram_filmes(tmp_path, _config):

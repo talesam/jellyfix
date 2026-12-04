@@ -437,3 +437,14 @@ def test_competing_sdh_names_follow_video(tmp_path, config, names):
 
     assert moves["Movie.2000.eng.sdh.srt"] == "Movie (2000).eng.sdh.srt"
     assert moves["Movie.2000.eng.cc.srt"] == "Movie (2000).eng.cc.srt"
+
+
+def test_extras_named_ancestor_ignored(tmp_path, config):
+    root = tmp_path / "other" / "Movies"
+    root.mkdir(parents=True)
+    video = root / "Matrix.1999.mkv"
+    video.write_bytes(b"x")
+
+    ops = Renamer().plan_operations(root)
+
+    assert _destination(ops, video) == root / "Matrix (1999)" / "Matrix (1999).mkv"
