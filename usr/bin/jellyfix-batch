@@ -263,8 +263,19 @@ if command -v parallel &> /dev/null; then
     # Usar GNU Parallel; o status de saída é o número de jobs que falharam
     echo -e "${CYAN}ℹ${NC}  Usando GNU Parallel"
 
-    if printf '%s\0' "${VALID_DIRS[@]}" | \
-        parallel -0 -j "$MAX_JOBS" --line-buffer process_dir '{}' '{#}'; then
+    # Em segundo plano, para que o wait abaixo atenda Ctrl+C e SIGTERM. Pelo
+    # manual, no término anormal o GNU Parallel encerra os jobs via --termseq.
+    printf '%s\0' "${VALID_DIRS[@]}" | \
+        parallel -0 -j "$MAX_JOBS" --line-buffer process_dir '{}' '{#}' &
+    PARALLEL_PID=$!
+    stop_parallel() {
+        kill -TERM "$PARALLEL_PID" 2>/dev/null || true
+        echo -e "\n${RED}Operação cancelada${NC}" >&2
+        exit 130
+    }
+    trap stop_parallel INT TERM
+
+    if wait "$PARALLEL_PID"; then
         FAIL_COUNT=0
     else
         FAIL_COUNT=$?

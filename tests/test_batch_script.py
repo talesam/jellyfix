@@ -203,3 +203,40 @@ def test_batch_summary_ignores_environment_label(tmp_path):
 
     assert result.returncode == 1, result.stdout + result.stderr
     assert "Pastas com erro: 1" in re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
+
+
+@pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGINT], ids=["TERM", "INT"])
+def test_batch_interrupt_terminates_parallel(tmp_path, sig):
+    media_dir = tmp_path / "show"
+    media_dir.mkdir()
+    marks = tmp_path / "marks"
+    bin_dir = _install(tmp_path, "exit 0\n")
+    path = _bash_jobs_path(tmp_path)
+    fake_parallel = Path(path) / "parallel"
+    fake_parallel.write_text(
+        "#!/bin/sh\n"
+        'trap \'echo term >> "$MARKS"; exit 143\' TERM\n'
+        'echo started >> "$MARKS"\n'
+        "sleep 5 &\n"
+        "wait $!\n"
+        'echo finished >> "$MARKS"\n',
+        encoding="utf-8",
+    )
+    fake_parallel.chmod(0o755)
+
+    batch = subprocess.Popen(
+        [str(bin_dir / "jellyfix-batch"), "-n", "-l", str(tmp_path / "logs"), str(media_dir)],
+        env={**os.environ, "PATH": path, "MARKS": str(marks)},
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    deadline = time.monotonic() + 10
+    while not marks.exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    batch.send_signal(sig)
+
+    assert batch.wait(timeout=10) == 130
+    deadline = time.monotonic() + 5
+    while marks.read_text(encoding="utf-8") == "started\n" and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert marks.read_text(encoding="utf-8") == "started\nterm\n"
