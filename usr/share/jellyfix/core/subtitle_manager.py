@@ -779,6 +779,9 @@ class SubtitleManager:
         for candidate in candidates:
             if not candidate.is_file() or candidate.suffix.lower() not in SUBTITLE_EXTENSIONS:
                 continue
+            # A download cut off before writeback leaves an empty file; fetching it again repairs it.
+            if candidate.stat().st_size == 0:
+                continue
             parsed = parse_subtitle_name(candidate.stem)
             language = parsed['language']
             if parsed['forced'] or parsed['base_name'].casefold() != video_stem:

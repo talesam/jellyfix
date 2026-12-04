@@ -169,12 +169,13 @@ def test_existing_subtitles_ignore_other_video_sidecars(monkeypatch, tmp_path):
     assert manager._existing_subtitle_languages(video) == {}
 
 
-def test_forced_sidecar_leaves_language_missing(monkeypatch, tmp_path):
+@pytest.mark.parametrize(("sidecar", "content"), [("Movie.eng.forced.srt", "Forced"), ("Movie.por.srt", "")])
+def test_sidecar_leaves_language_missing(monkeypatch, tmp_path, sidecar, content):
     monkeypatch.setattr("jellyfix.core.subtitle_manager.get_config", lambda: DummyConfig())
     manager = SubtitleManager()
     video = tmp_path / "Movie.mkv"
     video.write_bytes(b"video")
-    (tmp_path / "Movie.eng.forced.srt").write_text("Forced", encoding="utf-8")
+    (tmp_path / sidecar).write_text(content, encoding="utf-8")
 
     assert manager._existing_subtitle_languages(video) == {}
 
