@@ -811,8 +811,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         pelo nome do arquivo — usa diretamente metadata.poster_path/tmdb_id.
         """
         expected_operation = self.preview_panel.current_operation
-        if not self.operations_handler.image_manager:
-            return
+        image_manager = self.operations_handler.image_manager
         if not getattr(metadata, 'poster_path', None) or not getattr(metadata, 'tmdb_id', None):
             GLib.idle_add(
                 self._hide_poster_if_current,
@@ -824,9 +823,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             try:
                 if self._destroyed:
                     return
-                poster_path = self.operations_handler.image_manager.download_poster(
-                    metadata, size='medium'
-                )
+                poster_path = image_manager.download_poster(metadata, size='medium')
                 if poster_path and not self._destroyed:
                     GLib.idle_add(
                         self._load_poster_if_current,
@@ -888,7 +885,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         # Posters are cached by media type and TMDB id, both known here, so a
         # cached poster shows without a TMDB request.
         image_manager = self.operations_handler.image_manager
-        if tmdb_id and image_manager:
+        if tmdb_id:
             cached_poster = image_manager.get_cached_images(
                 media_info.media_type.value, tmdb_id
             ).get('poster')
@@ -896,8 +893,8 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
                 self.preview_panel.load_poster(Path(cached_poster))
                 return
 
-        # Check if metadata fetcher is available
-        if not self.operations_handler.metadata_fetcher:
+        fetcher = self.operations_handler.metadata_fetcher
+        if not fetcher:
             self.logger.debug("No metadata fetcher available")
             return
 
@@ -919,48 +916,42 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
                     if is_movie:
                         self.logger.info(f"Fetching movie by TMDB ID: {tmdb_id}")
                         try:
-                            metadata = self.operations_handler.metadata_fetcher.get_movie_by_id(tmdb_id)
+                            metadata = fetcher.get_movie_by_id(tmdb_id)
                         except Exception as e:
                             self.logger.debug(f"get_movie_by_id failed: {e}")
                             # Fallback to search
-                            metadata = self.operations_handler.metadata_fetcher.search_movie(title, year)
+                            metadata = fetcher.search_movie(title, year)
                     else:
                         self.logger.info(f"Fetching TV show by TMDB ID: {tmdb_id}")
                         try:
-                            metadata = self.operations_handler.metadata_fetcher.get_tvshow_by_id(tmdb_id)
+                            metadata = fetcher.get_tvshow_by_id(tmdb_id)
                         except Exception as e:
                             self.logger.debug(f"get_tvshow_by_id failed: {e}")
                             # Fallback to search
-                            metadata = self.operations_handler.metadata_fetcher.search_tvshow(title, year)
+                            metadata = fetcher.search_tvshow(title, year)
                 else:
                     if is_movie:
                         self.logger.info(f"Searching movie: {title} ({year})")
-                        metadata = self.operations_handler.metadata_fetcher.search_movie(title, year)
+                        metadata = fetcher.search_movie(title, year)
                     else:
                         self.logger.info(f"Searching TV show: {title}")
-                        metadata = self.operations_handler.metadata_fetcher.search_tvshow(title, year)
+                        metadata = fetcher.search_tvshow(title, year)
 
                 if self._destroyed or generation != self._poster_generation:
                     return
 
                 if metadata:
                     self.logger.debug(f"Got metadata: {metadata}")
-                    if self.operations_handler.image_manager:
-                        self.logger.debug("Downloading poster...")
-                        poster_path = self.operations_handler.image_manager.download_poster(
-                            metadata, size='medium'
+                    poster_path = image_manager.download_poster(metadata, size='medium')
+                    if poster_path and not self._destroyed:
+                        self.logger.info(f"Poster downloaded: {poster_path}")
+                        GLib.idle_add(
+                            self._load_poster_if_current,
+                            poster_path,
+                            operation,
                         )
-                        if poster_path and not self._destroyed:
-                            self.logger.info(f"Poster downloaded: {poster_path}")
-                            GLib.idle_add(
-                                self._load_poster_if_current,
-                                poster_path,
-                                operation,
-                            )
-                        elif not poster_path:
-                            self.logger.warning("Poster download returned None")
-                    else:
-                        self.logger.warning("No image manager available")
+                    elif not poster_path:
+                        self.logger.warning("Poster download returned None")
                 else:
                     self.logger.warning("No metadata found for movie")
 

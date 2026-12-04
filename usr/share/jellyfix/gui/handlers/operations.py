@@ -19,8 +19,10 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Gtk, Adw, GLib
+import threading
 from pathlib import Path
+
+from gi.repository import Gtk, Adw, GLib
 from typing import Optional, List, Callable
 
 from ...core.scanner import scan_library
@@ -45,15 +47,30 @@ class OperationsHandler:
         self.window = window
         self.logger = get_logger()
         self.config = get_config()
-        self.metadata_fetcher = None
-        self.image_manager = None
+        self._metadata_fetcher: Optional[MetadataFetcher] = None
+        self._image_manager: Optional[ImageManager] = None
+        # Scan, planning and poster threads reach both properties.
+        self._services_lock = threading.Lock()
         self.current_directory: Optional[Path] = None
         self.operations: List = []
 
-        # Initialize metadata fetcher if enabled
-        if self.config.fetch_metadata:
-            self.metadata_fetcher = MetadataFetcher()
-            self.image_manager = ImageManager()
+    @property
+    def metadata_fetcher(self) -> Optional[MetadataFetcher]:
+        """The shared fetcher while Fetch Metadata is on, built when first needed."""
+        if not self.config.fetch_metadata:
+            return None
+        with self._services_lock:
+            if self._metadata_fetcher is None:
+                self._metadata_fetcher = MetadataFetcher()
+            return self._metadata_fetcher
+
+    @property
+    def image_manager(self) -> ImageManager:
+        """The one owner of the poster cache, built when first needed."""
+        with self._services_lock:
+            if self._image_manager is None:
+                self._image_manager = ImageManager()
+            return self._image_manager
 
     def select_directory(self, callback: Optional[Callable] = None):
         """
@@ -128,7 +145,6 @@ class OperationsHandler:
                 GLib.idle_add(self._on_scan_error, str(e))
 
         # Run scan in background thread
-        import threading
         thread = threading.Thread(target=scan_task, daemon=True)
         thread.start()
 
@@ -204,7 +220,6 @@ class OperationsHandler:
                 GLib.idle_add(self._on_operations_error, str(e))
 
         # Run in background thread
-        import threading
         thread = threading.Thread(target=generate_task, daemon=True)
         thread.start()
 
@@ -303,7 +318,6 @@ class OperationsHandler:
                 GLib.idle_add(self._on_execution_error, str(e))
 
         # Run in background thread
-        import threading
         thread = threading.Thread(target=execute_task, daemon=True)
         thread.start()
 
