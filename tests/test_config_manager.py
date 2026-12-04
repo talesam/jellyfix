@@ -51,10 +51,6 @@ class TestApiKeys:
         config_manager.remove_tmdb_api_key()
         assert config_manager.get_tmdb_api_key() is None
 
-    def test_tvdb_api_key_roundtrip(self, config_manager):
-        config_manager.set_tvdb_api_key("xyz")
-        assert config_manager.get_tvdb_api_key() == "xyz"
-
     def test_opensubtitles_accounts_append_and_update(self, config_manager):
         config_manager.set_opensubtitles_credentials("first", "one")
         config_manager.set_opensubtitles_credentials("second", "two")

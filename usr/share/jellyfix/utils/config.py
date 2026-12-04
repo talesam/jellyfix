@@ -15,7 +15,6 @@ class Config:
 
     # Diretórios
     work_dir: Path = field(default_factory=Path.cwd)
-    backup_dir: Optional[Path] = None
     log_file: Optional[Path] = None
 
     # Operações
@@ -23,7 +22,6 @@ class Config:
     rename_no_lang: bool = True
     remove_foreign_subs: bool = True
     remove_language_variants: bool = False  # Remove eng2, por3, etc. quando já existe eng, por
-    remove_unwanted: bool = True
     organize_folders: bool = True
     fetch_metadata: bool = True
     add_quality_tag: bool = True  # Adiciona tag de qualidade (1080p, 720p, etc)
@@ -39,7 +37,6 @@ class Config:
     # Network / API tunables
     image_download_timeout: int = 10  # seconds for poster/backdrop HTTP requests
     api_timeout: int = 15  # seconds for TMDB API requests (requests has no default)
-    max_search_results: int = 10  # max TMDB/subtitle results shown in pickers
     title_similarity_threshold: float = 0.5  # min ratio for fuzzy title matching
     # Confiança mínima (similaridade de título PT/original x proximidade de ano)
     # para aceitar um match do TMDB no modo não-interativo. Abaixo disso o
@@ -57,7 +54,6 @@ class Config:
 
     # APIs
     tmdb_api_key: str = ""
-    tvdb_api_key: str = ""
 
     # Subtitle download (subliminal)
     # Primary providers, queried in parallel for every search.
@@ -143,8 +139,6 @@ class Config:
         """Converte strings para Path objects (sem I/O de disco)"""
         if isinstance(self.work_dir, str):
             self.work_dir = Path(self.work_dir)
-        if self.backup_dir and isinstance(self.backup_dir, str):
-            self.backup_dir = Path(self.backup_dir)
         if self.log_file and isinstance(self.log_file, str):
             self.log_file = Path(self.log_file)
 
@@ -170,9 +164,6 @@ class Config:
         if not self.tmdb_api_key:
             self.tmdb_api_key = config_mgr.get_tmdb_api_key() or os.getenv("TMDB_API_KEY", "")
 
-        if not self.tvdb_api_key:
-            self.tvdb_api_key = config_mgr.get_tvdb_api_key() or os.getenv("TVDB_API_KEY", "")
-
         # Carrega configurações do arquivo persistente
         saved_languages = config_mgr.get('kept_languages')
         if saved_languages and 'kept_languages' not in explicit:
@@ -197,7 +188,7 @@ class Config:
         # Carrega valores numéricos ajustáveis
         for key in ['min_pt_words', 'match_confidence_threshold',
                     'title_similarity_threshold', 'min_subtitle_bytes',
-                    'image_download_timeout', 'api_timeout', 'max_search_results']:
+                    'image_download_timeout', 'api_timeout']:
             if key in explicit:
                 continue
             saved_value = config_mgr.get(key)

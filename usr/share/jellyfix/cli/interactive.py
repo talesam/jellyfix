@@ -550,9 +550,9 @@ class InteractiveCLI:
             choice = questionary.select(
                 _("Metadata settings:"),
                 choices=[
-                    self._toggle_choice("fetch_metadata", _("Fetch metadata (TMDB/TVDB)")),
+                    self._toggle_choice("fetch_metadata", _("Fetch metadata (TMDB)")),
                     self._toggle_choice("ask_on_multiple_results", _("Ask when multiple TMDB results")),
-                    questionary.Choice("🔑 " + _("Configure APIs (TMDB/TVDB)"), value="apis"),
+                    questionary.Choice("🔑 " + _("Configure APIs (TMDB, OpenSubtitles)"), value="apis"),
                     questionary.Choice("← " + _("Back"), value="back"),
                 ],
                 style=custom_style,
@@ -930,7 +930,7 @@ class InteractiveCLI:
   - {_("Moves episodes to correct folders")}
 
 • [green]{_("Fetches metadata")}[/green]
-  - {_("Searches year and IDs via TMDB/TVDB")}
+  - {_("Searches year and IDs via TMDB")}
   - {escape(_("Adds IDs to folders [tmdbid-12345]"))}
 
 • [green]{_("Quality detection")}[/green]

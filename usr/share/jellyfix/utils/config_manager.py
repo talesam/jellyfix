@@ -111,18 +111,6 @@ class ConfigManager:
         """Remove chave da API TMDB"""
         self.remove('tmdb_api_key')
 
-    def get_tvdb_api_key(self) -> Optional[str]:
-        """Obtém chave da API TVDB"""
-        return self.get('tvdb_api_key')
-
-    def set_tvdb_api_key(self, key: str):
-        """Define chave da API TVDB"""
-        self.set('tvdb_api_key', key)
-
-    def remove_tvdb_api_key(self):
-        """Remove chave da API TVDB"""
-        self.remove('tvdb_api_key')
-
     def get_opensubtitles_credentials(self) -> tuple:
         """Return the first configured opensubtitles.com account."""
         accounts = self.get_opensubtitles_accounts()

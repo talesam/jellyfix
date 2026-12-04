@@ -658,8 +658,6 @@ class Renamer:
         folder_suffix = ""
         if metadata.tmdb_id:
             folder_suffix = f" [tmdbid-{metadata.tmdb_id}]"
-        elif metadata.tvdb_id:
-            folder_suffix = f" [tvdbid-{metadata.tvdb_id}]"
         elif metadata.imdb_id:
             folder_suffix = f" [imdbid-{metadata.imdb_id}]"
 
@@ -923,8 +921,6 @@ class Renamer:
                 # Adiciona ID do provedor
                 if metadata.tmdb_id:
                     folder_suffix = f" [tmdbid-{metadata.tmdb_id}]"
-                elif metadata.tvdb_id:
-                    folder_suffix = f" [tvdbid-{metadata.tvdb_id}]"
                 elif metadata.imdb_id:
                     folder_suffix = f" [imdbid-{metadata.imdb_id}]"
                 self.logger.info(_("✓ Found: %(title)s (%(year)s) [ID: %(id)s]") % {

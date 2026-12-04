@@ -40,7 +40,7 @@ class _Menu:
         ("_subtitle_settings_menu", "Add language code to subtitles", "rename_no_lang"),
         ("_subtitle_settings_menu", "Remove foreign subtitles", "remove_foreign_subs"),
         ("_subtitle_settings_menu", "Fix Mirabel files (.pt-BR.hi → .por)", "fix_mirabel_files"),
-        ("_metadata_settings_menu", "Fetch metadata (TMDB/TVDB)", "fetch_metadata"),
+        ("_metadata_settings_menu", "Fetch metadata (TMDB)", "fetch_metadata"),
         ("_metadata_settings_menu", "Ask when multiple TMDB results", "ask_on_multiple_results"),
         ("_file_org_settings_menu", "Organize in folders (Season XX)", "organize_folders"),
         ("_file_org_settings_menu", "Add quality tags (1080p, 720p, etc)", "add_quality_tag"),

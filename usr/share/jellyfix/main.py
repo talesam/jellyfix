@@ -54,7 +54,7 @@ def show_help():
     console.print("    • Renames files to Jellyfin standard")
     console.print("    • Organizes episodes into Season folders")
     console.print("    • Manages subtitles (renames, removes foreign, adds language codes)")
-    console.print("    • Fetches metadata from TMDB/TVDB")
+    console.print("    • Fetches metadata from TMDB")
     console.print("    • Detects and adds quality tags (1080p, 720p, etc)")
     console.print()
 
@@ -96,7 +96,7 @@ def show_help():
 
     # Metadata Options
     console.print("[bold cyan]METADATA OPTIONS[/bold cyan]")
-    console.print("  [green]--no-metadata[/green]           Disable metadata fetching from TMDB/TVDB")
+    console.print("  [green]--no-metadata[/green]           Disable metadata fetching from TMDB")
     console.print("  [green]--no-quality-tag[/green]        Do NOT add quality tags to filenames")
     console.print("  [green]--use-ffprobe[/green]           Use ffprobe for accurate quality detection")
     console.print()
@@ -154,7 +154,7 @@ def show_help():
     console.print("    • [bold]NEVER[/bold] removes .forced.srt files")
     console.print()
     console.print("  [bold green]Metadata:[/bold green]")
-    console.print("    • Fetches from TMDB/TVDB")
+    console.print("    • Fetches from TMDB")
     console.print("    • Adds IDs to folders: \\[tmdbid-12345]")
     console.print()
 

@@ -99,7 +99,6 @@ class _FakeTvMetadata:
     original_title = "Dark"
     year = 2017
     tmdb_id = 70523
-    tvdb_id = None
     imdb_id = None
     media_type = "tvshow"
 

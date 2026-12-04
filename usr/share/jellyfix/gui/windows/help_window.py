@@ -90,7 +90,7 @@ class HelpWindow(Adw.Window):
                 "• <b>Renames files</b> to Jellyfin standard format\n"
                 "• <b>Organizes episodes</b> into Season folders\n"
                 "• <b>Manages subtitles</b>: renames, removes foreign languages, adds language codes\n"
-                "• <b>Fetches metadata</b> from TMDB/TVDB\n"
+                "• <b>Fetches metadata</b> from TMDB\n"
                 "• <b>Detects and adds quality tags</b> (1080p, 720p, etc)\n"
                 "• <b>Adds provider IDs</b> to folder names ([tmdbid-12345])"
             ),

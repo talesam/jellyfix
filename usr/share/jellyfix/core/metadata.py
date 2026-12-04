@@ -1,4 +1,4 @@
-"""Busca de metadados via TMDB e TVDB"""
+"""Busca de metadados via TMDB"""
 
 import time
 from typing import Dict, Optional, List
@@ -15,7 +15,6 @@ class Metadata:
     title: str
     year: Optional[int] = None
     tmdb_id: Optional[int] = None
-    tvdb_id: Optional[int] = None
     imdb_id: Optional[str] = None
     original_title: Optional[str] = None
     overview: Optional[str] = None
@@ -30,13 +29,12 @@ class Metadata:
 
 
 class MetadataFetcher:
-    """Busca metadados via TMDB e TVDB"""
+    """Busca metadados via TMDB"""
 
     def __init__(self):
         self.config = get_config()
         self.logger = get_logger()
         self._tmdb = None
-        self._tvdb = None
         # Cache de escolhas interativas por (título, ano)
         # Evita perguntar múltiplas vezes para arquivos do mesmo filme
         self._interactive_choices_cache = {}
@@ -894,8 +892,6 @@ class MetadataFetcher:
                 folder_name += f" [tmdbid-{metadata.tmdb_id}]"
             elif metadata.imdb_id:
                 folder_name += f" [imdbid-{metadata.imdb_id}]"
-            elif metadata.tvdb_id:
-                folder_name += f" [tvdbid-{metadata.tvdb_id}]"
 
         return folder_name
 
