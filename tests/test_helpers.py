@@ -27,6 +27,7 @@ from jellyfix.utils.helpers import (
     parse_subtitle_filename,
     get_base_name,
     format_season_folder,
+    read_subtitle_text,
 )
 
 
@@ -389,6 +390,24 @@ class TestIsPortugueseSubtitle:
         f = tmp_path / "test.txt"
         f.write_text("Você não pode fazer isso")
         assert is_portuguese_subtitle(f) is False
+
+
+# ─── read_subtitle_text ──────────────────────────────────────────────
+
+@pytest.mark.parametrize(
+    ("data", "max_bytes", "expected"),
+    [
+        ("não está".encode(), 64, "não está"),
+        ("ããã".encode(), 5, "ãã"),
+        ("não".encode("latin-1"), 64, "não"),
+    ],
+    ids=["utf8", "utf8-cut-at-limit", "latin1"],
+)
+def test_read_subtitle_text_encodings(tmp_path, data, max_bytes, expected):
+    path = tmp_path / "movie.srt"
+    path.write_bytes(data)
+
+    assert read_subtitle_text(path, max_bytes=max_bytes) == expected
 
 
 # ─── content-based subtitle language detection ──────────────────

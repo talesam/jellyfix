@@ -1,5 +1,6 @@
 """Funções auxiliares e utilitários"""
 
+import codecs
 import logging
 import re
 from functools import lru_cache
@@ -305,7 +306,8 @@ def read_subtitle_text(file_path: Path, max_bytes: int = 512 * 1024) -> str:
     if raw.startswith((b'\xff\xfe', b'\xfe\xff')):
         return raw.decode('utf-16', errors='replace')
     try:
-        return raw.decode('utf-8')
+        # Not final when the read stopped at the limit: a character cut there is dropped.
+        return codecs.getincrementaldecoder('utf-8')().decode(raw, final=len(raw) < max_bytes)
     except UnicodeDecodeError:
         return raw.decode('latin-1', errors='replace')
 
