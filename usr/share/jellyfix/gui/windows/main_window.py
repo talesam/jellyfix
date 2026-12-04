@@ -762,7 +762,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         import re
 
         from ...core.detector import MediaType, detect_media_type
-        from ...utils.helpers import clean_filename, extract_year
+        from ...utils.helpers import clean_filename, extract_year, parse_destination_for_search
 
         # Cada clique invalida as buscas anteriores que ainda estejam na fila:
         # sem isso, clicar rápido em vários itens empilhava threads que se
@@ -786,14 +786,18 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         if media_info.media_type not in (MediaType.MOVIE, MediaType.TVSHOW):
             self.logger.debug("Not a movie or episode, skipping poster fetch")
             return
+        # The plan, which a manual correction may have changed, decides the kind:
+        # the TMDB id in the destination belongs to it.
+        if parse_destination_for_search(operation.destination)['is_episode']:
+            media_type = MediaType.TVSHOW
+        else:
+            media_type = MediaType.MOVIE
 
         # Posters are cached by media type and TMDB id, both known here, so a
         # cached poster shows without a TMDB request.
         image_manager = self.operations_handler.image_manager
         if tmdb_id:
-            cached_poster = image_manager.get_cached_images(
-                media_info.media_type.value, tmdb_id
-            ).get('poster')
+            cached_poster = image_manager.get_cached_images(media_type.value, tmdb_id).get('poster')
             if cached_poster:
                 self.preview_panel.load_poster(Path(cached_poster))
                 return
@@ -814,7 +818,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
                 if self._destroyed or generation != self._poster_generation:
                     return
                 metadata = None
-                is_movie = media_info.media_type == MediaType.MOVIE
+                is_movie = media_type == MediaType.MOVIE
 
                 # Try by ID first
                 if tmdb_id:

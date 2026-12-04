@@ -149,3 +149,19 @@ def test_execution_problems_name_each_count():
 
     assert counts == [1, 3, 2]
     assert execution_problems({"failed": 0, "skipped": 0, "reverted": 0}) == []
+
+
+def test_poster_kind_follows_plan(tmp_path):
+    source = tmp_path / "Dark.2017.1080p.mkv"
+    destination = tmp_path / "Dark (2017) [tmdbid-70523]" / "Season 01" / "Dark - S01E01.mkv"
+    images = SimpleNamespace(get_cached_images=Mock(return_value={"poster": "/cache/dark.jpg"}))
+    window = SimpleNamespace(
+        _poster_generation=0,
+        logger=Mock(),
+        operations_handler=SimpleNamespace(image_manager=images),
+        preview_panel=SimpleNamespace(load_poster=Mock()),
+    )
+
+    JellyfixMainWindow._try_fetch_poster(window, RenameOperation(source, destination, "move", ""))
+
+    images.get_cached_images.assert_called_once_with("tvshow", 70523)
