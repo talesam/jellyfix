@@ -103,7 +103,7 @@ class HelpWindow(Adw.Window):
             _(
                 "<b>Movies:</b>\n"
                 "  Before: movie.name.2023.1080p.bluray.mkv\n"
-                "  After:  Movie Name (2023) [tmdbid-12345]/Movie Name (2023) - 1080p.mkv\n"
+                "  After:  Movie Name (2023) [tmdbid-12345]/Movie Name (2023) [tmdbid-12345] - 1080p.mkv\n"
                 "\n"
                 "<b>TV Shows:</b>\n"
                 "  Before: show.name.s01e05.720p.mkv\n"

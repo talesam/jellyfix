@@ -1497,7 +1497,7 @@ class Renamer:
 
                     # Marca as outras para remoção (se configurado)
                     if self.config.remove_language_variants and others:
-                        for quality, num, path, size in others:
+                        for _quality, _num, path, size in others:
                             self.operations.append(RenameOperation(
                                 source=path,
                                 destination=path,
@@ -1516,7 +1516,7 @@ class Renamer:
                     self._plan_variant_followers(scored_variants, lang_code, flags, video_op)
             elif target_path.exists() and self.config.remove_language_variants:
                 # JÁ existe .lang.<ext> → remove TODAS as variações
-                for quality, num, path, size in scored_variants:
+                for _quality, _num, path, _size in scored_variants:
                     self.operations.append(RenameOperation(
                         source=path,
                         destination=path,
@@ -2071,7 +2071,7 @@ class Renamer:
                             folder.rmdir()
                             self.logger.action(_("Removed empty folder: %s") % folder)
                             stats['cleaned'] += 1
-                except Exception as e:
+                except OSError as e:
                     self.logger.debug(f"Não foi possível remover pasta {folder}: {e}")
 
         return stats
@@ -2099,7 +2099,7 @@ class Renamer:
                         'source': op.destination, 'target': op.source,
                     })
                     reverted += 1
-            except Exception as e:
+            except OSError as e:
                 self.logger.error(_("Failed to revert %(path)s: %(error)s") % {
                     'path': op.destination, 'error': e,
                 })

@@ -140,7 +140,8 @@ def show_help():
     console.print()
     console.print("  [bold green]Movies:[/bold green]")
     console.print("    [dim]Before:[/dim] movie.name.2023.1080p.bluray.mkv")
-    console.print("    [dim]After:[/dim]  Movie Name (2023) \\[tmdbid-12345]/Movie Name (2023) - 1080p.mkv")
+    console.print("    [dim]After:[/dim]  Movie Name (2023) \\[tmdbid-12345]/")
+    console.print("            Movie Name (2023) \\[tmdbid-12345] - 1080p.mkv")
     console.print()
     console.print("  [bold green]TV Shows:[/bold green]")
     console.print("    [dim]Before:[/dim] show.name.s01e05.720p.mkv")
@@ -155,7 +156,6 @@ def show_help():
     console.print("  [bold green]Metadata:[/bold green]")
     console.print("    • Fetches from TMDB/TVDB")
     console.print("    • Adds IDs to folders: \\[tmdbid-12345]")
-    console.print("    • Downloads posters and metadata")
     console.print()
 
     # Important notes
