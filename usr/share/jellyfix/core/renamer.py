@@ -1421,7 +1421,7 @@ class Renamer:
         # Organiza legendas por diretório e base name
         from collections import defaultdict
 
-        # Agrupa: {(dir, base_name, lang_code, suffix): [(num, path), ...]}
+        # Agrupa: {(dir, base_name, lang_code, suffix, sdh, default): [(num, path), ...]}
         grouped = defaultdict(list)
 
         for file_path in subtitle_files:
@@ -1435,8 +1435,9 @@ class Renamer:
             # Variações .lang2 / .lang3 — de QUALQUER idioma e QUALQUER
             # extensão de legenda (antes só .srt era tratado, então variantes
             # .ass/.vtt eram detectadas pelo scanner e nunca processadas).
+            flags = (info['hearing_impaired'], info['default'])
             if info['variant'] is not None and info['language']:
-                key = (file_path.parent, info['base_name'], info['language'], file_path.suffix)
+                key = (file_path.parent, info['base_name'], info['language'], file_path.suffix, *flags)
                 grouped[key].append((info['variant'], file_path))
                 continue
 
@@ -1452,6 +1453,7 @@ class Renamer:
                     info['base_name'],
                     detected_language,
                     file_path.suffix,
+                    *flags,
                 )
                 # Usa 0 como número para ter prioridade sobre variantes
                 grouped[key].append((0, file_path))
@@ -1461,7 +1463,8 @@ class Renamer:
             self._plan_subtitle_other_operations(file_path)
 
         # Processa cada grupo de variações
-        for (parent_dir, base_name, lang_code, suffix), variants in grouped.items():
+        for (parent_dir, base_name, lang_code, suffix, hearing_impaired, default), variants in grouped.items():
+            flags = (hearing_impaired, default)
             # Calcula qualidade de cada variação
             scored_variants = []
             for num, path in variants:
@@ -1474,7 +1477,7 @@ class Renamer:
 
                 # Log de debug (apenas em modo verbose)
                 self.logger.debug(
-                    f"Legenda .{lang_code}{num}{suffix}: "
+                    f"Legenda {path.name}: "
                     f"qualidade={quality:.1f}, tamanho={file_size} bytes"
                 )
 
@@ -1482,7 +1485,9 @@ class Renamer:
             scored_variants.sort(key=lambda x: (-x[0], x[1]))
 
             # Verifica se existe .lang.<ext> (sem número)
-            target_name = build_subtitle_name(base_name, lang_code, suffix)
+            target_name = build_subtitle_name(
+                base_name, lang_code, suffix, hearing_impaired=hearing_impaired, default=default
+            )
             target_path = parent_dir / target_name
 
             # Verifica se há operação de vídeo correspondente (para usar a pasta de destino)
@@ -1492,7 +1497,9 @@ class Renamer:
             if video_op:
                 # Usa a pasta de destino do vídeo
                 new_video_stem = video_op.destination.stem
-                final_target_name = build_subtitle_name(new_video_stem, lang_code, suffix)
+                final_target_name = build_subtitle_name(
+                    new_video_stem, lang_code, suffix, hearing_impaired=hearing_impaired, default=default
+                )
                 final_target_path = video_op.destination.parent / final_target_name
             else:
                 # Mantém na pasta original
@@ -1540,15 +1547,13 @@ class Renamer:
                                 reason=f"Remover variação .{lang_code}{num}{suffix} ({size} bytes, inferior)"
                             ))
                     else:
-                        self._plan_variant_followers(
-                            scored_variants[1:], lang_code, suffix, video_op
-                        )
+                        self._plan_variant_followers(scored_variants[1:], lang_code, flags, video_op)
                 else:
                     # Todas as variações têm qualidade 0 (vazias/inválidas)
                     self.logger.warning(
                         f"Todas as variações .{lang_code}X{suffix} estão vazias ou inválidas - não renomeando"
                     )
-                    self._plan_variant_followers(scored_variants, lang_code, suffix, video_op)
+                    self._plan_variant_followers(scored_variants, lang_code, flags, video_op)
             else:
                 # JÁ existe .lang.<ext> → remove TODAS as variações (se configurado)
                 if self.config.remove_language_variants:
@@ -1562,7 +1567,7 @@ class Renamer:
                 else:
                     # NÃO remover é o padrão — mas as variantes precisam
                     # acompanhar o vídeo, senão ficam órfãs na pasta antiga.
-                    self._plan_variant_followers(scored_variants, lang_code, suffix, video_op)
+                    self._plan_variant_followers(scored_variants, lang_code, flags, video_op)
 
     def _plan_extras_following_video(self, old_folder: Path, new_folder: Path, planned_sources: set):
         """Move os extras de uma pasta de mídia para o novo destino do vídeo.
@@ -1623,22 +1628,29 @@ class Renamer:
             ))
             planned_sources.add(extra_path)
 
-    def _plan_variant_followers(self, scored_variants, lang_code: str, suffix: str, video_op):
+    def _plan_variant_followers(self, scored_variants, lang_code: str, flags, video_op):
         """Faz variantes que NÃO serão promovidas nem removidas seguirem o vídeo.
 
         Sem isso, com ``remove_language_variants=False`` (o padrão) uma
         ``.por2.srt`` simplesmente não recebia operação nenhuma: o vídeo mudava
         de pasta e ela ficava órfã na pasta antiga — que por consequência nem
         era removida por estar "não vazia".
+
+        ``flags`` is the group's (hearing_impaired, default). Number 0 marks a
+        subtitle whose language was only detected: it keeps its untagged name.
         """
         if not video_op:
             return  # vídeo não muda de lugar: variante pode ficar onde está
 
         new_video_stem = video_op.destination.stem
         target_dir = video_op.destination.parent
+        hearing_impaired, default = flags
 
         for _quality, num, path, _size in scored_variants:
-            new_name = f"{new_video_stem}.{lang_code}{num}{suffix}"
+            token = f"{language_code_for_filename(lang_code)}{num}" if num else None
+            new_name = build_subtitle_name(
+                new_video_stem, token, path.suffix, hearing_impaired=hearing_impaired, default=default
+            )
             new_path = target_dir / new_name
 
             if new_path == path or new_path in self.planned_destinations:

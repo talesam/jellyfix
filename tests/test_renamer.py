@@ -368,3 +368,36 @@ def test_manual_movie_takes_flagged_subtitles(tmp_path, config):
     folder = root / "Matrix (1999) [tmdbid-603]"
     assert _destination(ops, root / "Matrix.1999.eng.sdh.srt") == folder / f"{folder.name}.eng.sdh.srt"
     assert _destination(ops, root / "Matrix.1999.pt-BR.srt") == folder / f"{folder.name}.por.srt"
+
+
+SRT = "1\n00:00:01,000 --> 00:00:02,000\nHello there, my friend.\n\n" * 5
+
+
+@pytest.mark.parametrize(
+    ("names", "expected"),
+    [
+        (["Movie.2000.eng2.sdh.srt"], {"Movie.2000.eng2.sdh.srt": "Movie (2000).eng.sdh.srt"}),
+        (
+            ["Movie.2000.eng.srt", "Movie.2000.eng2.sdh.srt"],
+            {"Movie.2000.eng.srt": "Movie (2000).eng.srt", "Movie.2000.eng2.sdh.srt": "Movie (2000).eng.sdh.srt"},
+        ),
+        (
+            ["Movie.2000.pt-PT.srt", "Movie.2000.pt-PT2.srt"],
+            {"Movie.2000.pt-PT.srt": "Movie (2000).pt-PT.srt", "Movie.2000.pt-PT2.srt": "Movie (2000).pt-PT2.srt"},
+        ),
+    ],
+    ids=["promoted-sdh", "sdh-own-group", "pt-pt-follower"],
+)
+def test_variant_names_keep_flags(tmp_path, config, names, expected):
+    config.kept_languages = ["por", "eng", "por-pt"]
+    root = tmp_path / "Filmes"
+    root.mkdir()
+    (root / "Movie.2000.mkv").write_bytes(b"x")
+    for name in names:
+        (root / name).write_text(SRT, encoding="utf-8")
+
+    moves = {op.source.name: op.destination for op in _plan(root)}
+
+    assert {name: moves[name] for name in names} == {
+        name: root / "Movie (2000)" / new_name for name, new_name in expected.items()
+    }
