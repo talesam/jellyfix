@@ -327,3 +327,25 @@ class TestConfigPersistentSettings:
 
         assert config.tmdb_api_key == "saved-key"
         assert not config.tmdb_api_key_from_env
+
+
+class TestOpenSubtitlesAccounts:
+    def test_add_reads_file_once(self, config_manager, monkeypatch):
+        """Guards: data loss: a second, failing read must not drop saved accounts."""
+        config_manager.set_opensubtitles_credentials("first", "one")
+        real_load = ConfigManager.load
+        calls = []
+
+        def load_failing_after_first(self):
+            calls.append(None)
+            if len(calls) > 1:
+                raise OSError(5, "Input/output error")
+            return real_load(self)
+
+        monkeypatch.setattr(ConfigManager, "load", load_failing_after_first)
+        config_manager.set_opensubtitles_credentials("second", "two")
+        monkeypatch.setattr(ConfigManager, "load", real_load)
+
+        assert [account["username"] for account in config_manager.get_opensubtitles_accounts()] == [
+            "first", "second",
+        ]

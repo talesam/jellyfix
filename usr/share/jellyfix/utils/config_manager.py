@@ -167,7 +167,10 @@ class ConfigManager:
 
     def get_opensubtitles_accounts(self) -> list:
         """Return normalized accounts, migrating the legacy single login."""
-        config = self._load_or_empty()
+        return self._normalize_accounts(self._load_or_empty())
+
+    @staticmethod
+    def _normalize_accounts(config: Dict[str, Any]) -> list:
         accounts = []
         seen = set()
         for account in config.get('opensubtitles_accounts') or []:
@@ -197,7 +200,7 @@ class ConfigManager:
         """Add or update an opensubtitles.com account."""
         username = username.strip()
         config = self.load()
-        accounts = self.get_opensubtitles_accounts()
+        accounts = self._normalize_accounts(config)
         replacement = {'username': username, 'password': password}
         for index, account in enumerate(accounts):
             if account['username'].casefold() == username.casefold():
