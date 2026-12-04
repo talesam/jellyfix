@@ -17,6 +17,18 @@ from ..utils.logger import get_logger
 from .detector import detect_media_type
 from .metadata import MetadataFetcher
 
+_RE_PROVIDER_ID_TAG = re.compile(r"\[(?:tmdb|tvdb|imdb)id-[^\]]*\]", re.IGNORECASE)
+# What may follow a title in a media folder name: year, season, resolution or a tag.
+_RE_RELEASE_INFO_START = re.compile(
+    r"(?:-\s)?(?:(?:\(?(?:19|20)\d{2}\)?|s\d{1,2}(?:e\d+)?|season \d+|temporada \d+|\d{3,4}[pi]|[48]k)(?:\s|$)|[\[(])"
+)
+
+
+def _title_key(name: str) -> str:
+    """Comparable form of a title or folder name: no provider tags, separators as spaces."""
+    name = _RE_PROVIDER_ID_TAG.sub(" ", name).replace(".", " ").replace("_", " ")
+    return clean_filename(name).lower()
+
 
 def map_to_tmdb_episode(season: int, ep_start: int, ep_end: int,
                         season_counts: Dict[int, int]) -> Optional[tuple]:
@@ -118,16 +130,29 @@ class Renamer:
         return True
 
     def _is_workdir_media_folder(self, *titles: str) -> bool:
-        """Check if work_dir name matches any of the given titles (not a generic container).
+        """Check if work_dir is the folder of one of the given titles, not a container.
 
-        Compares using case-insensitive substring match.  Accepts both the
-        original filename-derived title and the TMDB title so that translated
-        names don't cause false negatives.
+        The folder name must be the title itself, optionally followed by
+        release information ("The.Crown.S03.1080p", "Avatar (2009)"): a title
+        merely contained in the name ("Her" in "Others") is a container.
+        Accepts both the filename-derived and the TMDB titles so that
+        translated names don't cause false negatives.
         """
-        # normalize dots/underscores → spaces so "The.Crown.S03..." matches "The Crown"
-        folder_name = normalize_spaces(self.work_dir.name).lower()
+        folder_key = _title_key(self.work_dir.name)
         for t in titles:
-            if t and t.lower() in folder_name:
+            if not t:
+                continue
+            title_key = _title_key(t)
+            if not title_key:
+                continue
+            if folder_key == title_key:
+                return True
+            rest = folder_key[len(title_key):]
+            if (
+                folder_key.startswith(title_key)
+                and rest.startswith(" ")
+                and _RE_RELEASE_INFO_START.match(rest.lstrip())
+            ):
                 return True
         return False
 

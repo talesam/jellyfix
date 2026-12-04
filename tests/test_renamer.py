@@ -3,7 +3,11 @@
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from jellyfix.core.renamer import RenameOperation, Renamer
+from jellyfix.core.scanner import scan_library
+from jellyfix.utils.config import Config, set_config
 
 
 def _renamer(tmp_path: Path) -> Renamer:
@@ -214,3 +218,53 @@ def test_episodios_distintos_nao_conflitam(tmp_path):
     assert len(set(destinos)) == 13
     assert destinos[0].name == "Serial Experiments Lain - S01E01.mkv"
     assert destinos[0].parent.name == "Season 01"
+
+
+@pytest.fixture
+def config(tmp_path):
+    cfg = Config(work_dir=tmp_path, fetch_metadata=False, dry_run=True)
+    set_config(cfg)
+    return cfg
+
+
+def _plan(root: Path):
+    return Renamer().plan_operations(root, scan_library(root))
+
+
+def _destination(ops, source: Path) -> Path:
+    return next(op.destination for op in ops if op.source == source)
+
+
+@pytest.mark.parametrize(
+    ("container", "filename", "folder"),
+    [("Others", "Her.2013.mkv", "Her (2013)"), ("Music", "Us.2019.mkv", "Us (2019)")],
+)
+def test_title_in_container_name_stays(tmp_path, config, container, filename, folder):
+    root = tmp_path / container
+    root.mkdir()
+    video = root / filename
+    video.write_bytes(b"x")
+
+    destination = _destination(_plan(root), video)
+
+    assert destination == root / folder / f"{folder}.mkv"
+
+
+@pytest.mark.parametrize(
+    ("work_name", "filename", "expected"),
+    [
+        ("Avatar.2009.1080p.BluRay", "Avatar.2009.1080p.mkv", "Avatar (2009)/Avatar (2009) - 1080p.mkv"),
+        ("The.Crown.S03.1080p", "The.Crown.S03E01.mkv", "The Crown/Season 03/The Crown - S03E01.mkv"),
+        ("Breaking Bad [tvdbid-81189]", "Breaking.Bad.S01E01.mkv", "Breaking Bad/Season 01/Breaking Bad - S01E01.mkv"),
+        ("Dark (2017)", "Dark.S01E02.mkv", "Dark/Season 01/Dark - S01E02.mkv"),
+    ],
+)
+def test_media_work_dir_renamed_beside(tmp_path, config, work_name, filename, expected):
+    root = tmp_path / work_name
+    root.mkdir()
+    video = root / filename
+    video.write_bytes(b"x")
+
+    destination = _destination(_plan(root), video)
+
+    assert destination == tmp_path / expected
