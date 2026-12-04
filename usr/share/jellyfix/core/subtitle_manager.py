@@ -1794,7 +1794,9 @@ class SubtitleManager:
                 subtitle_path = self._write_subtitle(sub, video_path, lang_alpha3)
                 self.logger.info(f"Saved subtitle: {subtitle_path.name}")
                 result.setdefault(lang_alpha3, []).append(subtitle_path)
-                
+                # por and por-BR results share one file; the later, worse one must not replace it.
+                existing_languages.setdefault(lang_alpha3, []).append(subtitle_path)
+
             except Exception as e:
                 self.logger.error(f"Failed to save subtitle: {e}")
                 import traceback

@@ -354,3 +354,29 @@ def test_existing_sidecar_not_overwritten(monkeypatch, tmp_path, path):
     assert downloads == []
     assert saved in (sidecar, None)
 
+
+
+def test_one_download_per_language_in_a_batch(monkeypatch, tmp_path):
+    monkeypatch.setattr("jellyfix.core.subtitle_manager.get_config", lambda: DummyConfig())
+    downloads = []
+
+    def fake_download(subtitles, provider_configs):
+        for sub in subtitles:
+            downloads.append(sub)
+            sub.content = SRT_HEADER + sub.release_info.encode() + b"\n"
+
+    monkeypatch.setattr("subliminal.download_subtitles", fake_download)
+    manager = SubtitleManager()
+    video = tmp_path / "Movie.mkv"
+    video.write_bytes(b"video")
+    # A hash search for por and por-BR answers one subtitle each, best first.
+    best = DownloadedSubtitle(Language("por"), None)
+    best.release_info = "best"
+    other = DownloadedSubtitle(Language("por", "BR"), None)
+    other.release_info = "other"
+
+    saved = manager._save_subtitles(None, video, [best, other])
+
+    assert downloads == [best]
+    assert saved == {"por": [tmp_path / "Movie.por.srt"]}
+    assert (tmp_path / "Movie.por.srt").read_bytes().endswith(b"best\n")
