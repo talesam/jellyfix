@@ -1201,13 +1201,18 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         # que existe justamente para corrigir o erro, vinha pré-preenchida com
         # ele e continuava procurando a série errada.
         parsed = parse_operation_for_search(operation)
+        # A download can end after the dialog closed; whichever comes last rescans.
         downloaded = []
+        closed = []
 
         def on_download(path):
             downloaded.append(path)
             self._on_manual_subtitle_downloaded(path)
+            if closed and not self._destroyed:
+                self._rescan()
 
         def on_closed(_dialog):
+            closed.append(True)
             if (rescan or downloaded) and not self._destroyed:
                 self._rescan()
 

@@ -61,3 +61,18 @@ def test_manual_download_rescans_on_close(downloads, rescans):
     on_closed(dialog.return_value)
 
     assert window._rescan.call_count == rescans
+
+
+def test_manual_download_after_close_rescans():
+    window = SimpleNamespace(_rescan=Mock(), _destroyed=False, _on_manual_subtitle_downloaded=Mock())
+
+    with patch("jellyfix.gui.windows.subtitle_search_dialog.SubtitleSearchDialog") as dialog:
+        JellyfixMainWindow._open_manual_subtitle_search(window, VIDEO)
+    on_download = dialog.call_args.kwargs["on_download"]
+    (_signal, on_closed), _ = dialog.return_value.connect.call_args
+    on_closed(dialog.return_value)
+    window._rescan.assert_not_called()
+
+    on_download(Path("/m/Alien.por.srt"))
+
+    window._rescan.assert_called_once_with()
