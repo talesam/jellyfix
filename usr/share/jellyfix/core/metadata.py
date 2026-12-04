@@ -400,7 +400,8 @@ class MetadataFetcher:
             movies = tmdb['search'].movies
             results = self._search_with_fallback(lambda query: movies(query, year=year or None), clean_title)
         else:
-            results = self._search_with_fallback(tmdb['tv'].search, clean_title)
+            # TV.search is deprecated and builds its own Search, outside the session and its timeout.
+            results = self._search_with_fallback(tmdb['search'].tv_shows, clean_title)
         if not results:
             self.logger.debug(f"No TMDB result for '{clean_title}'")
             self._failed_searches.add(cache_key)

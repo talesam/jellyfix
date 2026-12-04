@@ -2,6 +2,7 @@
 
 import sys
 from types import SimpleNamespace
+from urllib.parse import quote
 
 import pytest
 
@@ -48,17 +49,29 @@ def _show(tmdb_id, name, date):
 
 
 class _TmdbStub:
-    """Answers every movie and TV search with fixed results."""
+    """tmdbv3api's Search and Movie endpoints answering from fixed tables.
+
+    A table is a list of results for every query, or a dict mapping a query to
+    its results or to the exception its request raises.
+    """
 
     def __init__(self, movies=(), shows=()):
-        self.movies_found = list(movies)
-        self.shows_found = list(shows)
+        self.movie_answers = movies
+        self.show_answers = shows
+
+    @staticmethod
+    def _answer(answers, term):
+        quote(term)  # tmdbv3api quotes the term into the request URL
+        answer = answers.get(term, []) if isinstance(answers, dict) else answers
+        if isinstance(answer, Exception):
+            raise answer
+        return _Results(answer)
 
     def movies(self, term, year=None):
-        return _Results(self.movies_found)
+        return self._answer(self.movie_answers, term)
 
-    def search(self, term):
-        return _Results(self.shows_found)
+    def tv_shows(self, term):
+        return self._answer(self.show_answers, term)
 
     def alternative_titles(self, tmdb_id):
         return {"titles": []}
@@ -73,7 +86,8 @@ def stub_fetcher(monkeypatch, tmp_path):
     def build(movies=(), shows=()):
         stub = _TmdbStub(movies, shows)
         fetcher = MetadataFetcher()
-        fetcher._tmdb = {"client": None, "search": stub, "tv": stub, "movie": stub}
+        # No "tv" entry: TV.search is deprecated and bypasses the session and its timeout.
+        fetcher._tmdb = {"client": None, "search": stub, "movie": stub}
         fetcher._tmdb_key = "key"
         fetcher._min_request_interval = 0
         return fetcher
