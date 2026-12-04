@@ -315,11 +315,13 @@ class Renamer:
 
     def _flatten_into_work_dir(self, inside: Path) -> None:
         """Plan into work_dir itself what was planned into its subfolder ``inside``."""
+        inside = inside.resolve()
         operations = []
         for op in self.operations:
-            if op.destination.is_relative_to(inside):
+            destination = op.destination.resolve()
+            if destination.is_relative_to(inside):
                 self.planned_destinations.discard(op.destination)
-                op.destination = self.work_dir / op.destination.relative_to(inside)
+                op.destination = self.work_dir / destination.relative_to(inside)
                 self.planned_destinations.add(op.destination)
                 if op.destination == op.source:
                     continue
@@ -2113,11 +2115,13 @@ class Renamer:
         # SEMPRE limitado ao diretório de trabalho: sem essa âncora a subida na
         # hierarquia podia chegar a pastas do sistema (ex.: /mnt/media) e
         # removê-las caso ficassem vazias.
-        renamed_folders = {op.source: op.destination for op in folder_renames if op in completed_ops}
+        renamed_folders = {
+            op.source.resolve(): op.destination.resolve() for op in folder_renames if op in completed_ops
+        }
         work_dir = getattr(self, 'work_dir', None)
-        if work_dir in renamed_folders:
+        if work_dir and Path(work_dir).resolve() in renamed_folders:
             # Callers read the chosen folder's path from work_dir after a run.
-            self.work_dir = work_dir = renamed_folders[work_dir]
+            self.work_dir = work_dir = renamed_folders[Path(work_dir).resolve()]
         if not dry_run and source_folders and work_dir:
             work_dir = Path(work_dir).resolve()
             folders_to_check = set()

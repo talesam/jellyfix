@@ -428,29 +428,29 @@ def test_work_dir_role_from_titles(tmp_path, config, work_name, expected, select
 
 
 @pytest.mark.parametrize(
-    ("folder", "renamed"),
-    [("Avatar (2009)", True), ("..", False), ("Avatar (2009)/../..", False)],
-    ids=["title-folder", "parent", "escape"],
+    ("folder", "planned", "renamed", "flattened"),
+    [
+        ("Avatar (2009)", "Avatar (2009)/Avatar (2009).mkv", True, "Avatar (2009).mkv"),
+        ("Avatar (2009)", "Avatar (2009)/../../Avatar (2009).mkv", True, None),
+        ("..", "../Avatar (2009).mkv", False, None),
+        ("Avatar (2009)/../..", "Avatar (2009)/../../Avatar (2009).mkv", False, None),
+    ],
+    ids=["title-folder", "outside-destination", "parent", "escape"],
 )
-def test_only_title_name_renames_work_dir(tmp_path, config, folder, renamed):
+def test_only_title_name_renames_work_dir(tmp_path, config, folder, planned, renamed, flattened):
     root = tmp_path / "Avatar"
     root.mkdir()
     video = root / "Avatar.2009.mkv"
     video.write_bytes(b"x")
-    destination = root / folder / "Avatar (2009).mkv"
     renamer = Renamer()
     renamer.work_dir = root
-    renamer.operations = [RenameOperation(video, destination, "move_rename", "test")]
+    renamer.operations = [RenameOperation(video, root / planned, "move_rename", "test")]
     renamer._planned_titles = [(video, folder, False, 2009, ("Avatar",))]
 
     work_dir_rename = renamer._settle_work_dir_role()
 
-    if renamed:
-        assert work_dir_rename.destination == tmp_path / "Avatar (2009)"
-        assert renamer.operations[0].destination == root / "Avatar (2009).mkv"
-    else:
-        assert work_dir_rename is None
-        assert renamer.operations[0].destination == destination
+    assert (work_dir_rename.destination if work_dir_rename else None) == (tmp_path / folder if renamed else None)
+    assert renamer.operations[0].destination == root / (flattened or planned)
 
 
 def test_organize_off_keeps_current_folders(tmp_path, config):
@@ -978,8 +978,12 @@ def test_interrupt_reverts_applied_moves(tmp_path, config, monkeypatch, interrup
     assert not (tmp_path / "A").exists()
 
 
-@pytest.mark.parametrize("interrupted", [False, True], ids=["applied", "interrupted"])
-def test_work_dir_rename_runs_last(tmp_path, config, monkeypatch, interrupted):
+@pytest.mark.parametrize(
+    ("interrupted", "spelled"),
+    [(False, ""), (False, "Avatar.2009/.."), (True, "")],
+    ids=["applied", "dotdot-source", "interrupted"],
+)
+def test_work_dir_rename_runs_last(tmp_path, config, monkeypatch, interrupted, spelled):
     root = tmp_path / "Avatar.2009"
     video = root / "Avatar.2009.1080p" / "Avatar.2009.mkv"
     video.parent.mkdir(parents=True)
@@ -988,7 +992,7 @@ def test_work_dir_rename_runs_last(tmp_path, config, monkeypatch, interrupted):
     renamer = Renamer()
     renamer.work_dir = root
     renamer.operations = [
-        RenameOperation(root, titled, "rename", "test"),
+        RenameOperation(tmp_path / spelled / root.name, titled, "rename", "test"),
         RenameOperation(video, root / "Avatar (2009).mkv", "move_rename", "test"),
     ]
     if interrupted:
