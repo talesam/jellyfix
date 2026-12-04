@@ -981,19 +981,18 @@ class SubtitleManager:
 
         from subliminal import AsyncProviderPool
 
+        missing_langs = {vpath: self._build_languages(list(missing_by_video[vpath])) for vpath in scanned}
         listed: Dict[Path, List[Any]] = {}
         try:
             with AsyncProviderPool(providers=use_providers,
                                    provider_configs=self._get_provider_configs()) as pool:
                 for vpath, video_obj in scanned.items():
-                    listed[vpath] = pool.list_subtitles(
-                        video_obj, self._build_languages(list(missing_by_video[vpath]))
-                    )
+                    listed[vpath] = pool.list_subtitles(video_obj, missing_langs[vpath])
         except Exception as e:
             self.logger.warning(f"Batch hash search failed: {e}")
 
         for vpath, subs in listed.items():
-            saved = self._download_best_per_language(scanned[vpath], vpath, subs, min_score)
+            saved = self._download_best_per_language(scanned[vpath], vpath, subs, missing_langs[vpath], min_score)
             if saved:
                 all_results.setdefault(vpath, {}).update(saved)
                 self.logger.info(_("Level 1 (hash) found: %s for %s") % (", ".join(saved.keys()), vpath.name))
@@ -1160,7 +1159,7 @@ class SubtitleManager:
             with AsyncProviderPool(providers=providers or self._get_providers(),
                                    provider_configs=self._get_provider_configs()) as pool:
                 subtitles = pool.list_subtitles(video, langs)
-            return self._download_best_per_language(video, video_path, subtitles, min_score)
+            return self._download_best_per_language(video, video_path, subtitles, langs, min_score)
 
         except Exception as e:
             self.logger.info(f"Hash search failed for {video_path.name}: {e}")
@@ -1261,7 +1260,7 @@ class SubtitleManager:
             
             self.logger.info(_("Found %d validated subtitles by title for: %s") %
                            (len(validated_subs), video_path.name))
-            return self._download_best_per_language(video, video_path, validated_subs)
+            return self._download_best_per_language(video, video_path, validated_subs, langs)
 
         except Exception as e:
             self.logger.error(f"Title search failed: {e}")
@@ -1289,12 +1288,20 @@ class SubtitleManager:
                     break
         return None
 
-    def _download_best_per_language(self, video: Any, video_path: Path, subtitles: List[Any],
+    def _download_best_per_language(self, video: Any, video_path: Path, subtitles: List[Any], langs: Set,
                                     min_score: int = 0) -> Dict[str, List[Path]]:
-        """Download the best subtitle per sidecar code, trying the next ones only when a download fails."""
+        """Download the best subtitle per requested sidecar code, trying the next ones only when a download fails."""
+        # A por request also matches releases tagged as pt-PT, which would land as an unrequested sidecar.
+        wanted = {
+            'por-pt' if _language_code(lang) == 'por' and self._language_country_code(lang) == 'PT'
+            else _language_code(lang)
+            for lang in langs
+        }
         by_lang: Dict[str, List[Any]] = {}
         for sub in self._rank_subtitles(subtitles, video, min_score):
-            by_lang.setdefault(self._subtitle_language_code(sub), []).append(sub)
+            code = self._subtitle_language_code(sub)
+            if code in wanted:
+                by_lang.setdefault(code, []).append(sub)
 
         result: Dict[str, List[Path]] = {}
         for lang, candidates in by_lang.items():

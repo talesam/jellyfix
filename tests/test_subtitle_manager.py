@@ -197,7 +197,7 @@ class FakePool:
 
     def list_subtitles(self, video, languages):
         self.listed.append((video, set(languages)))
-        return list(self.answers.get(video, []))
+        return list(self.answers.get(getattr(video, "name", video), []))
 
 
 def test_batch_lists_only_missing_languages(monkeypatch, tmp_path):
@@ -372,7 +372,7 @@ def test_existing_sidecar_kept(monkeypatch, tmp_path, path):
 
 
 
-@pytest.mark.parametrize("search", ["single", "batch"])
+@pytest.mark.parametrize("search", ["hash", "batch", "title"])
 def test_one_download_per_language(monkeypatch, tmp_path, search):
     monkeypatch.setattr("jellyfix.core.subtitle_manager.get_config", lambda: DummyConfig())
     downloads = []
@@ -386,16 +386,19 @@ def test_one_download_per_language(monkeypatch, tmp_path, search):
     manager = SubtitleManager()
     video = tmp_path / "Movie.mkv"
     video.write_bytes(b"video")
-    # A hash search for por and por-BR answers one subtitle each, best first.
+    # A search for por and por-BR answers one subtitle each, best first, and a pt-PT one nobody asked for.
     best = DownloadedSubtitle(Language("por"), None, release_info="best")
     other = DownloadedSubtitle(Language("por", "BR"), None, release_info="other")
+    portugal = DownloadedSubtitle(Language("por"), None, release_info="Movie [PT]")
     monkeypatch.setattr("jellyfix.core.subtitle_manager.scan_video", lambda path: path.name)
     monkeypatch.setattr(
-        "subliminal.AsyncProviderPool", FakePool({"Movie.mkv": [best, other]}, [])
+        "subliminal.AsyncProviderPool", FakePool({"Movie.mkv": [best, other, portugal]}, [])
     )
 
-    if search == "single":
+    if search == "hash":
         saved = manager._search_by_hash(video, manager._build_languages(["por"]))
+    elif search == "title":
+        saved = manager._search_by_title(video, "Movie", None, manager._build_languages(["por"]))
     else:
         saved = manager.download_subtitles_batch([video], languages=["por"])[video]
 
