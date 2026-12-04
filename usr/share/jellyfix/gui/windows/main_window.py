@@ -194,6 +194,8 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         self.loading_detail.set_visible(bool(detail))
         self.loading_overlay.set_visible(True)
         self.loading_spinner.start()
+        # The overlay stops the pointer; an insensitive view also stops the keyboard.
+        self.split_view.set_sensitive(False)
 
     def hide_loading(self):
         """Hide the modal loading state."""
@@ -205,6 +207,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         self.success_mark.set_visible(False)
         self.loading_card.remove_css_class("success-state")
         self.loading_overlay.set_visible(False)
+        self.split_view.set_sensitive(True)
 
     def show_success(self, operation_count):
         """Show a centered transient success state after execution."""
@@ -374,6 +377,12 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         Args:
             paths: List of file/folder paths to process
         """
+        if not self.split_view.get_sensitive():
+            self._report_open_failure(
+                _("Jellyfix Is Busy"),
+                _("Open the items again when the current task ends."),
+            )
+            return
         path_objects = [Path(p) for p in paths]
         missing = [p for p in path_objects if not p.exists()]
         present = [p for p in path_objects if p.exists()]
@@ -583,7 +592,8 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         if self.operations_handler.config.dry_run:
             self.logger.info("Simulating operations (dry-run)")
             self.operations_handler.execute_operations(
-                complete_callback=self.on_execution_complete
+                operations=operations,
+                complete_callback=self.on_execution_complete,
             )
             return
 
@@ -598,15 +608,16 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             on_confirm=self._execute_operations_with_loading,
         ).present(self)
 
-    def _execute_operations_with_loading(self):
-        """Execute planned operations under the blocking loading state."""
+    def _execute_operations_with_loading(self, operations):
+        """Execute the confirmed operations under the blocking loading state."""
         self.logger.info("Executing operations")
         self.show_loading(
             _("Applying changes…"),
             _("Organizing files safely…"),
         )
         self.operations_handler.execute_operations(
-            complete_callback=self.on_execution_complete
+            operations=operations,
+            complete_callback=self.on_execution_complete,
         )
 
     def on_execution_complete(self, operations, dry_run=False, stats=None, work_dir=None):

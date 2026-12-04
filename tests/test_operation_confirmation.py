@@ -194,3 +194,43 @@ def test_poster_kind_follows_plan(tmp_path):
     JellyfixMainWindow._try_fetch_poster(window, RenameOperation(source, destination, "move", ""))
 
     images.get_cached_images.assert_called_once_with("tvshow", 70523)
+
+
+def test_confirmation_applies_the_list_it_showed():
+    from jellyfix.gui.windows.operation_confirmation_window import OperationConfirmationWindow
+
+    shown = [_operation("rename")]
+    dialog = SimpleNamespace(operations=shown, on_confirm=Mock(), close=Mock())
+
+    OperationConfirmationWindow._on_apply_clicked(dialog, None)
+
+    dialog.on_confirm.assert_called_once_with(shown)
+
+
+def test_confirmed_list_is_executed_not_the_current_plan():
+    confirmed = [_operation("rename")]
+    window = SimpleNamespace(
+        logger=SimpleNamespace(info=Mock()),
+        show_loading=Mock(),
+        on_execution_complete=Mock(),
+        operations_handler=SimpleNamespace(operations=[_operation("delete")], execute_operations=Mock()),
+    )
+
+    JellyfixMainWindow._execute_operations_with_loading(window, confirmed)
+
+    window.operations_handler.execute_operations.assert_called_once_with(
+        operations=confirmed, complete_callback=window.on_execution_complete
+    )
+
+
+def test_open_is_refused_while_busy(tmp_path):
+    window = SimpleNamespace(
+        split_view=SimpleNamespace(get_sensitive=lambda: False),
+        _report_open_failure=Mock(),
+        _start_scan=Mock(),
+    )
+
+    JellyfixMainWindow.load_paths(window, [str(tmp_path)])
+
+    window._start_scan.assert_not_called()
+    window._report_open_failure.assert_called_once()

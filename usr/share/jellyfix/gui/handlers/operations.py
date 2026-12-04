@@ -53,6 +53,8 @@ class OperationsHandler:
         self._services_lock = threading.Lock()
         self.current_directory: Optional[Path] = None
         self.operations: List = []
+        # Bumped by every scan and plan, so a late result of an older one is dropped.
+        self._plan_generation = 0
 
     @property
     def metadata_fetcher(self) -> Optional[MetadataFetcher]:
@@ -128,6 +130,8 @@ class OperationsHandler:
             return
 
         self.logger.info(f"Scanning directory: {scan_dir}")
+        self._plan_generation += 1
+        generation = self._plan_generation
 
         def scan_task():
             """Background scan task"""
@@ -136,26 +140,29 @@ class OperationsHandler:
                 scan_result = scan_library(scan_dir)
 
                 # Update UI on main thread
-                GLib.idle_add(self._on_scan_complete, scan_result, complete_callback)
+                GLib.idle_add(self._on_scan_complete, scan_result, generation, complete_callback)
 
             except Exception as e:
                 self.logger.error(f"Scan failed: {e}")
                 import traceback
                 traceback.print_exc()
-                GLib.idle_add(self._on_task_failed, _("Scan Failed"), str(e))
+                GLib.idle_add(self._on_task_failed, _("Scan Failed"), str(e), generation)
 
         # Run scan in background thread
         thread = threading.Thread(target=scan_task, daemon=True)
         thread.start()
 
-    def _on_scan_complete(self, scan_result, callback: Optional[Callable] = None):
+    def _on_scan_complete(self, scan_result, generation: int, callback: Optional[Callable] = None):
         """
         Handle scan completion.
 
         Args:
             scan_result: ScanResult object from scan
+            generation: The scan's _plan_generation
             callback: Optional callback to run
         """
+        if generation != self._plan_generation:
+            return False
         # Get total files from ScanResult
         total_files = getattr(scan_result, 'total_files', 0)
         self.logger.success(f"Scan complete: {total_files} files found")
@@ -179,6 +186,9 @@ class OperationsHandler:
             return
 
         self.logger.info(f"Generating operations for directory: {self.current_directory}")
+        self._plan_generation += 1
+        generation = self._plan_generation
+        directory = self.current_directory
 
         def generate_task():
             """Background operation generation task"""
@@ -186,30 +196,33 @@ class OperationsHandler:
                 # Create renamer and plan operations
                 # Passa o metadata_fetcher para o Renamer para compartilhar o cache de escolhas
                 renamer = Renamer(metadata_fetcher=self.metadata_fetcher)
-                operations = renamer.plan_operations(self.current_directory, scan_result=scan_result)
-                self.operations = operations
+                operations = renamer.plan_operations(directory, scan_result=scan_result)
 
                 # Update UI on main thread
-                GLib.idle_add(self._on_operations_complete, operations, complete_callback)
+                GLib.idle_add(self._on_operations_complete, operations, generation, complete_callback)
 
             except Exception as e:
                 self.logger.error(f"Operation generation failed: {e}")
                 import traceback
                 traceback.print_exc()
-                GLib.idle_add(self._on_task_failed, _("Operation Generation Failed"), str(e))
+                GLib.idle_add(self._on_task_failed, _("Operation Generation Failed"), str(e), generation)
 
         # Run in background thread
         thread = threading.Thread(target=generate_task, daemon=True)
         thread.start()
 
-    def _on_operations_complete(self, operations: List, callback: Optional[Callable] = None):
+    def _on_operations_complete(self, operations: List, generation: int, callback: Optional[Callable] = None):
         """
         Handle operations generation completion.
 
         Args:
             operations: List of generated operations
+            generation: The plan's _plan_generation
             callback: Optional callback to run
         """
+        if generation != self._plan_generation:
+            return False
+        self.operations = operations
         self.logger.success(f"Generated {len(operations)} operations")
 
         if callback:
@@ -217,8 +230,10 @@ class OperationsHandler:
 
         return False  # Remove from GLib idle queue
 
-    def _on_task_failed(self, heading: str, error: str):
+    def _on_task_failed(self, heading: str, error: str, generation: int):
         """Report a scan or planning failure; the window leaves its loading state."""
+        if generation != self._plan_generation:
+            return GLib.SOURCE_REMOVE
         self.window.hide_loading()
         dialog = Adw.AlertDialog(heading=heading, body=error)
         dialog.add_response("ok", _("OK"))
@@ -234,7 +249,7 @@ class OperationsHandler:
             operations: Operations to execute (uses self.operations if None)
             complete_callback: Called when all operations complete
         """
-        ops = operations or self.operations
+        ops = self.operations if operations is None else operations
 
         if not ops:
             self.logger.error("No operations to execute")

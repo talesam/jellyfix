@@ -187,4 +187,4 @@ class OperationConfirmationWindow(Adw.Dialog):
         callback = self.on_confirm
         self.close()
         if callback:
-            callback()
+            callback(self.operations)

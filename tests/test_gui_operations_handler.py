@@ -1,7 +1,7 @@
 """Tests for the GUI operations handler."""
 
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from jellyfix.gui.handlers.operations import OperationsHandler
 
@@ -17,3 +17,52 @@ def test_fetcher_follows_fetch_metadata_setting():
         assert handler.metadata_fetcher is fetcher_class.return_value
         assert handler.metadata_fetcher is fetcher_class.return_value
         fetcher_class.assert_called_once_with()
+
+
+class _Inline:
+    """A threading.Thread stand-in that runs its target at start()."""
+
+    def __init__(self, target, daemon=None):
+        self.target = target
+
+    def start(self):
+        self.target()
+
+
+def _planning_handler(plans):
+    """A handler whose Renamer returns the next of ``plans``; idle callbacks are queued, not run."""
+    handler = OperationsHandler(window=None)
+    handler.current_directory = "/library"
+    renamer = Mock()
+    renamer.return_value.plan_operations.side_effect = plans
+    return handler, renamer
+
+
+def test_late_plan_of_an_older_scan_is_dropped():
+    handler, renamer = _planning_handler([["old"], ["new"]])
+    queued = []
+    callback = Mock()
+    with patch("jellyfix.gui.handlers.operations.threading.Thread", _Inline), \
+            patch("jellyfix.gui.handlers.operations.Renamer", renamer), \
+            patch("jellyfix.gui.handlers.operations.GLib.idle_add", lambda *args: queued.append(args)):
+        handler.generate_operations(complete_callback=callback)
+        handler.generate_operations(complete_callback=callback)
+
+    assert handler.operations == []
+    for function, *args in reversed(queued):
+        function(*args)
+
+    callback.assert_called_once_with(["new"])
+    assert handler.operations == ["new"]
+
+
+def test_execute_runs_the_given_list_even_when_empty():
+    handler = OperationsHandler(window=None)
+    handler.operations = ["stale"]
+    handler.config = SimpleNamespace(dry_run=True)
+    callback = Mock()
+
+    handler.execute_operations(operations=["confirmed"], complete_callback=callback)
+    handler.execute_operations(operations=[], complete_callback=callback)
+
+    callback.assert_called_once_with(["confirmed"], dry_run=True)
