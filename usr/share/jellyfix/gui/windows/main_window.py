@@ -978,13 +978,12 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         self.logger.info(f"Batch subtitle download requested for {len(operations)} videos")
         
         if not self.subtitle_manager.is_available():
-            dialog = Adw.MessageDialog(
-                transient_for=self,
+            dialog = Adw.AlertDialog(
                 heading=_("Feature Unavailable"),
                 body=_("The 'subliminal' library is not installed.\nPlease install it to use this feature.")
             )
             dialog.add_response("ok", _("OK"))
-            dialog.present()
+            dialog.present(self)
             return
 
         # Show progress dialog
@@ -1274,8 +1273,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
                 show_manual = False
             
             # Show summary dialog
-            dialog = Adw.MessageDialog(
-                transient_for=self,
+            dialog = Adw.AlertDialog(
                 heading=heading,
                 body=body
             )
@@ -1304,7 +1302,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
                         self._start_scan(self.operations_handler.current_directory)
             
             dialog.connect("response", on_response)
-            dialog.present()
+            dialog.present(self)
 
     def _on_batch_error(self, error_msg):
         """Handle batch error"""
@@ -1324,13 +1322,12 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             except AttributeError:
                 pass
             
-        dialog = Adw.MessageDialog(
-            transient_for=self,
+        dialog = Adw.AlertDialog(
             heading=_("Batch Error"),
             body=_("An error occurred during batch download:\n{}").format(error_msg)
         )
         dialog.add_response("ok", _("OK"))
-        dialog.present()
+        dialog.present(self)
 
     def on_download_subtitles(self, operation):
         """

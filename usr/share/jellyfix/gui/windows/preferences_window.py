@@ -25,18 +25,17 @@ from ...utils.i18n import _
 from ...utils.config import get_config
 
 
-class PreferencesWindow(Adw.PreferencesWindow):
-    """Preferences window"""
+class PreferencesDialog(Adw.PreferencesDialog):
+    """Preferences dialog"""
 
-    def __init__(self, parent, image_cache):
+    def __init__(self, image_cache):
         """
-        Initialize preferences window.
+        Initialize preferences dialog.
 
         Args:
-            parent: Parent window
             image_cache: CacheManager of the downloaded posters
         """
-        super().__init__(transient_for=parent, modal=True)
+        super().__init__()
 
         self.logger = get_logger()
         self.config = get_config()
@@ -47,7 +46,9 @@ class PreferencesWindow(Adw.PreferencesWindow):
 
         # Window properties
         self.set_title(_("Preferences"))
-        self.set_default_size(650, 730)
+        self.set_content_width(650)
+        self.set_content_height(730)
+        self.set_search_enabled(True)
 
         # Build UI
         self._build_ui()

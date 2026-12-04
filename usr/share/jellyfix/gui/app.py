@@ -21,7 +21,7 @@ from ..utils.config import APP_VERSION
 from ..utils.logger import get_logger
 from ..utils.i18n import _
 from .windows.main_window import JellyfixMainWindow
-from .windows.preferences_window import PreferencesWindow
+from .windows.preferences_window import PreferencesDialog
 
 
 class JellyfixApplication(Adw.Application):
@@ -137,8 +137,7 @@ class JellyfixApplication(Adw.Application):
     
     def _on_about(self, action, param):
         """Show about dialog"""
-        about = Adw.AboutWindow(
-            transient_for=self.window,
+        about = Adw.AboutDialog(
             application_name=_("Jellyfix"),
             application_icon="jellyfix",
             developer_name="talesam",
@@ -150,14 +149,12 @@ class JellyfixApplication(Adw.Application):
             developers=["talesam"],
             translator_credits=_("translator-credits")
         )
-        about.present()
+        about.present(self.window)
     
     def _on_preferences(self, action, param):
-        """Show preferences window"""
-        preferences = PreferencesWindow(
-            self.window, self.window.operations_handler.image_manager.cache
-        )
-        preferences.present()
+        """Show preferences dialog"""
+        preferences = PreferencesDialog(self.window.operations_handler.image_manager.cache)
+        preferences.present(self.window)
 
     def _on_configure_api(self, action, param):
         """Show API configuration dialog"""

@@ -12,7 +12,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Gtk, Adw
+from gi.repository import Adw, GLib, Gtk
 
 from ...utils.logger import get_logger
 from ...utils.i18n import _
@@ -257,8 +257,7 @@ class APIConfigDialog(Adw.Window):
 
     def _on_configure_clicked(self, button):
         """Handle configure button click"""
-        dialog = Adw.MessageDialog(
-            transient_for=self,
+        dialog = Adw.AlertDialog(
             heading=_("Configure TMDB API Key"),
             body=_("Enter your TMDB API key below")
         )
@@ -290,12 +289,11 @@ class APIConfigDialog(Adw.Window):
                     self.status_row.set_subtitle(self._tmdb_status())
 
         dialog.connect("response", on_response)
-        dialog.present()
+        dialog.present(self)
 
     def _on_configure_opensubtitles(self, button):
         """Handle OpenSubtitles login configuration"""
-        dialog = Adw.MessageDialog(
-            transient_for=self,
+        dialog = Adw.AlertDialog(
             heading=_("Add OpenSubtitles Account"),
             body=_("Enter an opensubtitles.com username and password.\n"
                    "⚠ Use your USERNAME, not your e-mail address.")
@@ -338,12 +336,11 @@ class APIConfigDialog(Adw.Window):
                     self._toast(_("Username and password are both required"))
 
         dialog.connect("response", on_response)
-        dialog.present()
+        dialog.present(self)
 
     def _on_remove_opensubtitles(self, button):
         """Handle OpenSubtitles login removal"""
-        dialog = Adw.MessageDialog(
-            transient_for=self,
+        dialog = Adw.AlertDialog(
             heading=_("Remove All OpenSubtitles Accounts?"),
             body=_("This will delete all stored credentials. You will not be "
                    "able to download from opensubtitles.com until you configure it again.")
@@ -366,11 +363,19 @@ class APIConfigDialog(Adw.Window):
                     self._toast(_("OpenSubtitles accounts removed"))
 
         dialog.connect("response", on_response)
-        dialog.present()
+        dialog.present(self)
 
     def _on_opensubtitles_signup(self, button):
         """Open the opensubtitles.com signup page in the browser"""
-        Gtk.show_uri(self, "https://www.opensubtitles.com/newuser", 0)
+        def on_launched(launcher, result):
+            try:
+                launcher.launch_finish(result)
+            except GLib.Error as error:
+                self._toast(_("Could not open the page: %s") % error.message)
+
+        Gtk.UriLauncher.new("https://www.opensubtitles.com/newuser").launch(
+            self.get_root(), None, on_launched
+        )
 
     def _on_test_opensubtitles(self, button):
         """Log in to every opensubtitles.com account to verify it."""
@@ -412,33 +417,30 @@ class APIConfigDialog(Adw.Window):
             else:
                 source = f"{_('Full key stored in')}: {self.config_manager.get_config_path()}"
 
-            dialog = Adw.MessageDialog(
-                transient_for=self,
+            dialog = Adw.AlertDialog(
                 heading=_("Current TMDB API Key"),
                 body=f"{_('Masked key')}: {masked_key}\n\n{source}"
             )
         else:
-            dialog = Adw.MessageDialog(
-                transient_for=self,
+            dialog = Adw.AlertDialog(
                 heading=_("No API Key"),
                 body=_("No TMDB API key configured yet")
             )
 
         dialog.add_response("ok", _("OK"))
-        dialog.present()
+        dialog.present(self)
 
     def _on_test_clicked(self, button):
         """Handle test button click"""
         from ...core.metadata import MetadataFetcher
 
         if not get_config().tmdb_api_key:
-            dialog = Adw.MessageDialog(
-                transient_for=self,
+            dialog = Adw.AlertDialog(
                 heading=_("No API Key"),
                 body=_("Please configure TMDB API key first")
             )
             dialog.add_response("ok", _("OK"))
-            dialog.present()
+            dialog.present(self)
             return
 
         # Test connection
@@ -447,8 +449,7 @@ class APIConfigDialog(Adw.Window):
             result = fetcher.search_movie("The Matrix", 1999)
 
             if result:
-                dialog = Adw.MessageDialog(
-                    transient_for=self,
+                dialog = Adw.AlertDialog(
                     heading=_("✓ Connection Successful"),
                     # O placeholder fica FORA da string traduzível: o fluxo de
                     # tradução automática descartava o "{}" no msgstr e o
@@ -463,25 +464,22 @@ class APIConfigDialog(Adw.Window):
                     ),
                 )
             else:
-                dialog = Adw.MessageDialog(
-                    transient_for=self,
+                dialog = Adw.AlertDialog(
                     heading=_("⚠ Connection Failed"),
                     body=_("Could not fetch data from TMDB. Please check your API key.")
                 )
         except Exception as e:
-            dialog = Adw.MessageDialog(
-                transient_for=self,
+            dialog = Adw.AlertDialog(
                 heading=_("✗ Connection Error"),
                 body=_("Error testing connection: {}").format(str(e))
             )
 
         dialog.add_response("ok", _("OK"))
-        dialog.present()
+        dialog.present(self)
 
     def _on_remove_clicked(self, button):
         """Handle remove button click"""
-        dialog = Adw.MessageDialog(
-            transient_for=self,
+        dialog = Adw.AlertDialog(
             heading=_("Remove API Key?"),
             body=_("This will delete your stored TMDB API key. You will need to configure it again.")
         )
@@ -504,7 +502,7 @@ class APIConfigDialog(Adw.Window):
                 self.status_row.set_subtitle(self._tmdb_status())
 
         dialog.connect("response", on_response)
-        dialog.present()
+        dialog.present(self)
 
     def _on_help_clicked(self, button):
         """Handle help button click"""
@@ -524,10 +522,9 @@ The API key is free and allows you to:
 • Get accurate titles and release dates
 • Organize your library with TMDB IDs""")
 
-        dialog = Adw.MessageDialog(
-            transient_for=self,
+        dialog = Adw.AlertDialog(
             heading=_("How to Get TMDB API Key"),
             body=help_text
         )
         dialog.add_response("ok", _("OK"))
-        dialog.present()
+        dialog.present(self)

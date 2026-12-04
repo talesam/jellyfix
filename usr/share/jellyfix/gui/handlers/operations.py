@@ -176,13 +176,12 @@ class OperationsHandler:
             self.window.hide_loading()
 
         # Show error dialog
-        dialog = Adw.MessageDialog(
-            transient_for=self.window,
+        dialog = Adw.AlertDialog(
             heading=_("Scan Failed"),
             body=error
         )
         dialog.add_response("ok", _("OK"))
-        dialog.present()
+        dialog.present(self.window)
 
         return False  # Remove from GLib idle queue
 
@@ -248,13 +247,12 @@ class OperationsHandler:
         if hasattr(self.window, "hide_loading"):
             self.window.hide_loading()
 
-        dialog = Adw.MessageDialog(
-            transient_for=self.window,
+        dialog = Adw.AlertDialog(
             heading=_("Operation Generation Failed"),
             body=error
         )
         dialog.add_response("ok", _("OK"))
-        dialog.present()
+        dialog.present(self.window)
 
         return False  # Remove from GLib idle queue
 
@@ -346,12 +344,11 @@ class OperationsHandler:
         if hasattr(self.window, "hide_loading"):
             self.window.hide_loading()
 
-        dialog = Adw.MessageDialog(
-            transient_for=self.window,
+        dialog = Adw.AlertDialog(
             heading=_("Execution Failed"),
             body=error
         )
         dialog.add_response("ok", _("OK"))
-        dialog.present()
+        dialog.present(self.window)
 
         return False  # Remove from GLib idle queue
