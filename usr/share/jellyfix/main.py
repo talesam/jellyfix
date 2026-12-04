@@ -293,7 +293,7 @@ def main():
 
     # Create configuration
     config = Config(
-        work_dir=Path(args.workdir).resolve() if args.workdir else Path.cwd(),
+        work_dir=Path(args.workdir).absolute() if args.workdir else Path.cwd(),
         dry_run=dry_run,
         auto_confirm=args.yes,
         interactive=not args.non_interactive,

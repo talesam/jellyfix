@@ -98,7 +98,7 @@ class InteractiveCLI:
 
     def run_direct(self):
         """Run direct processing on the configured workdir (when --workdir is provided)"""
-        workdir = Path(self.config.work_dir).resolve()
+        workdir = Path(self.config.work_dir).absolute()
 
         if not workdir.exists() or not workdir.is_dir():
             show_error(_("Error: Directory does not exist: %s") % workdir)
@@ -448,7 +448,7 @@ class InteractiveCLI:
                     path_str = questionary.text(_("Path:"), default=str(current_dir), style=custom_style).ask()
 
                     if path_str:
-                        new_path = Path(path_str).expanduser().resolve()
+                        new_path = Path(path_str).expanduser().absolute()
                         if new_path.exists() and new_path.is_dir():
                             return new_path
                         else:

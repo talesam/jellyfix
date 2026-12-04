@@ -84,3 +84,19 @@ def test_sigterm_cancels_like_ctrl_c(tmp_path, library):
 
     assert result.returncode == 1, result.stdout + result.stderr
     assert "cancelled" in result.stdout
+
+
+@pytest.mark.parametrize("mode", [["--yes"], ["--non-interactive"]], ids=["interactive", "non-interactive"])
+def test_linked_workdir_keeps_link(tmp_path, mode):
+    real = tmp_path / "downloads" / "Avatar.2009"
+    real.mkdir(parents=True)
+    (real / "Avatar.2009.mkv").write_bytes(b"")
+    link = tmp_path / "library" / "Avatar.2009"
+    link.parent.mkdir()
+    link.symlink_to(real)
+
+    result = _run_cli(tmp_path, link, "--execute", *mode)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert link.is_dir()
+    assert [p.name for p in real.iterdir()] == ["Avatar (2009)"]
