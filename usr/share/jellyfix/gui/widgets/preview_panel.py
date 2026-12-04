@@ -359,9 +359,3 @@ class PreviewPanel(Gtk.Box):
         """Set callback for download subtitles button"""
         self.on_download_subs_clicked_callback = callback
 
-    # Legacy methods for compatibility
-    def set_metadata(self, title: str, year: int = None,
-                     original_title: str = None, overview: str = None,
-                     quality: str = None):
-        """Legacy method - kept for compatibility"""
-        pass

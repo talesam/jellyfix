@@ -12,7 +12,6 @@ in the terminal using the Rich library for beautiful output.
 """
 
 from pathlib import Path
-from typing import List
 from rich.console import Console
 from rich.table import Table
 from rich.panel import Panel
@@ -21,7 +20,7 @@ from rich.markup import escape
 from rich import box
 
 from ..core.scanner import ScanResult
-from ..core.renamer import Renamer, RenameOperation
+from ..core.renamer import Renamer
 from ..utils.i18n import _
 
 
@@ -29,13 +28,8 @@ from ..utils.i18n import _
 console = Console()
 
 
-def show_banner(version: str = "1.0.0"):
-    """
-    Display application banner.
-    
-    Args:
-        version: Application version
-    """
+def show_banner():
+    """Display application banner."""
     console.clear()
     banner = Text()
     banner.append("\n╔══════════════════════════════════════════════════════════╗\n", style="bold blue")
@@ -322,39 +316,6 @@ def op_op_path(path: Path) -> str:
     if len(path_str) > 100:
         return f"...{path_str[-97:]}"
     return path_str
-
-
-def _show_operation_summary(operations: List[RenameOperation]):
-    """
-    Show summary of operations by type.
-    
-    Args:
-        operations: List of RenameOperation objects
-    """
-    # Count by type
-    counts = {}
-    for op in operations:
-        op_type = op.operation_type
-        counts[op_type] = counts.get(op_type, 0) + 1
-    
-    # Create summary
-    summary = Table(title=_("Summary"), box=box.ROUNDED, show_header=False)
-    summary.add_column("Type", style="cyan")
-    summary.add_column("Count", justify="right", style="yellow")
-    
-    type_names = {
-        'move_rename': '📦✏️  ' + _('Move + Rename'),
-        'move': '📦 ' + _('Move'),
-        'rename': '✏️  ' + _('Rename'),
-        'delete': '🗑️  ' + _('Delete')
-    }
-    
-    for op_type, count in sorted(counts.items()):
-        name = type_names.get(op_type, op_type)
-        summary.add_row(name, str(count))
-    
-    console.print("\n")
-    console.print(summary)
 
 
 def show_execution_results(stats: dict):

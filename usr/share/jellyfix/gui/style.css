@@ -159,17 +159,6 @@ statuspage {
     font-weight: bold;
 }
 
-/* Subtitle language heading */
-.subtitle-lang-heading {
-    font-weight: 600;
-    font-size: 1em;
-}
-
-/* Subtitle result row */
-.subtitle-result-row:selected {
-    background-color: alpha(@accent_bg_color, 0.15);
-}
-
 /* Caption text */
 .caption {
     font-size: 0.85em;

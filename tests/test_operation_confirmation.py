@@ -46,7 +46,6 @@ def test_reset_clears_operations_and_preview():
         operations_list=SimpleNamespace(clear=Mock()),
         operations_handler=SimpleNamespace(
             operations=[object()],
-            scanned_files=[Path("movie.mp4")],
         ),
         preview_panel=SimpleNamespace(clear=Mock()),
         selected_folders=[Path("folder")],
@@ -61,7 +60,6 @@ def test_reset_clears_operations_and_preview():
     window.operations_list.clear.assert_called_once_with()
     window.preview_panel.clear.assert_called_once_with()
     assert window.operations_handler.operations == []
-    assert window.operations_handler.scanned_files == []
     window.content_stack.set_visible_child_name.assert_called_once_with("welcome")
 
 

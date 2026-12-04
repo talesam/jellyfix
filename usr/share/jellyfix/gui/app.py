@@ -169,13 +169,3 @@ class JellyfixApplication(Adw.Application):
         help_window = HelpWindow(self.window)
         help_window.present()
 
-
-def run_gui():
-    """
-    Run the GUI application.
-    
-    Returns:
-        Exit code
-    """
-    app = JellyfixApplication()
-    return app.run(None)

@@ -727,7 +727,6 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             self.logger.debug(f"Could not clear operations list: {e}")
 
         self.operations_handler.operations = []
-        self.operations_handler.scanned_files = []
 
         if hasattr(self, "preview_panel"):
             try:

@@ -12,7 +12,6 @@ Connects GUI widgets to core business logic:
   - File scanning
   - Operation generation
   - Metadata fetching
-  - Poster downloading
   - Operation execution
 """
 
@@ -49,7 +48,6 @@ class OperationsHandler:
         self.metadata_fetcher = None
         self.image_manager = None
         self.current_directory: Optional[Path] = None
-        self.scanned_files: List[Path] = []
         self.operations: List = []
 
         # Initialize metadata fetcher if enabled
@@ -98,14 +96,12 @@ class OperationsHandler:
         dialog.select_folder(self.window, None, on_response)
 
     def scan_directory(self, directory: Optional[Path] = None,
-                      progress_callback: Optional[Callable] = None,
                       complete_callback: Optional[Callable] = None):
         """
         Scan directory for media files.
 
         Args:
             directory: Directory to scan (uses current_directory if None)
-            progress_callback: Called during scan with progress info
             complete_callback: Called when scan completes with ScanResult
         """
         scan_dir = directory or self.current_directory
@@ -121,14 +117,6 @@ class OperationsHandler:
             try:
                 # Scan directory
                 scan_result = scan_library(scan_dir)
-
-                # Extract all files from scan result
-                all_files = (
-                    scan_result.video_files +
-                    scan_result.subtitle_files +
-                    scan_result.image_files
-                )
-                self.scanned_files = all_files
 
                 # Update UI on main thread
                 GLib.idle_add(self._on_scan_complete, scan_result, complete_callback)
@@ -182,14 +170,12 @@ class OperationsHandler:
 
         return False  # Remove from GLib idle queue
 
-    def generate_operations(self, files: Optional[List[Path]] = None,
-                           scan_result=None,
+    def generate_operations(self, scan_result=None,
                            complete_callback: Optional[Callable] = None):
         """
         Generate rename operations from scanned files.
 
         Args:
-            files: Deprecated, use scan_result instead
             scan_result: ScanResult from scan (if provided, uses filtered files)
             complete_callback: Called when complete with operations list
         """
@@ -198,8 +184,6 @@ class OperationsHandler:
             return
 
         self.logger.info(f"Generating operations for directory: {self.current_directory}")
-        if scan_result:
-            print(f"DEBUG: generate_operations received scan_result with {len(scan_result.video_files)} videos")
 
         def generate_task():
             """Background operation generation task"""
@@ -259,64 +243,13 @@ class OperationsHandler:
 
         return False  # Remove from GLib idle queue
 
-    def download_poster(self, metadata, callback: Optional[Callable] = None):
-        """
-        Download poster for metadata.
-
-        Args:
-            metadata: Metadata object with poster info
-            callback: Called when download completes with poster path
-        """
-        if not self.image_manager or not metadata:
-            if callback:
-                callback(None)
-            return
-
-        def download_task():
-            """Background download task"""
-            try:
-                poster_path = self.image_manager.download_poster(metadata, size='medium')
-
-                # Update UI on main thread
-                GLib.idle_add(self._on_poster_downloaded, poster_path, callback)
-
-            except Exception as e:
-                self.logger.error(f"Poster download failed: {e}")
-                GLib.idle_add(self._on_poster_downloaded, None, callback)
-
-        # Run in background thread
-        import threading
-        thread = threading.Thread(target=download_task, daemon=True)
-        thread.start()
-
-    def _on_poster_downloaded(self, poster_path: Optional[Path],
-                             callback: Optional[Callable] = None):
-        """
-        Handle poster download completion.
-
-        Args:
-            poster_path: Path to downloaded poster (or None if failed)
-            callback: Optional callback to run
-        """
-        if poster_path:
-            self.logger.debug(f"Poster downloaded: {poster_path}")
-        else:
-            self.logger.debug("No poster available")
-
-        if callback:
-            callback(poster_path)
-
-        return False  # Remove from GLib idle queue
-
     def execute_operations(self, operations: Optional[List] = None,
-                          progress_callback: Optional[Callable] = None,
                           complete_callback: Optional[Callable] = None):
         """
         Execute rename operations.
 
         Args:
             operations: Operations to execute (uses self.operations if None)
-            progress_callback: Called for each operation with progress
             complete_callback: Called when all operations complete
         """
         ops = operations or self.operations
@@ -351,9 +284,6 @@ class OperationsHandler:
                     else None
                 )
 
-                if progress_callback:
-                    GLib.idle_add(progress_callback, 0, len(ops))
-
                 stats = renamer.execute_operations(dry_run=False)
 
                 results = [
@@ -366,9 +296,6 @@ class OperationsHandler:
                     self.logger.warning(
                         f"{stats['skipped']} operations skipped (destination already exists)"
                     )
-
-                if progress_callback:
-                    GLib.idle_add(progress_callback, len(ops), len(ops))
 
                 # Update UI on main thread
                 GLib.idle_add(self._on_execution_complete, results, complete_callback)
