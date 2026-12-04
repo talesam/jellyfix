@@ -35,7 +35,7 @@ def test_subtitles_follow_their_video():
     ]
 
 
-def test_a_subtitle_goes_to_the_first_video_it_names():
+def test_subtitle_joins_first_video():
     operations = [_op("Movie.mkv"), _op("Movie 2.mkv"), _op("Movie 2.por.srt")]
 
     order = [item.operation.source.name for item in _grouped(operations)]
@@ -47,7 +47,7 @@ def test_no_operations_make_no_rows():
     assert _grouped([]) == []
 
 
-def test_search_matches_source_or_destination_ignoring_case():
+def test_search_ignores_case():
     (item,) = _grouped([_op("heat.1995.mkv", destination="Heat (1995).mkv")])
 
     assert _matches(item, SimpleNamespace(search="heat (", kinds=()))
@@ -55,7 +55,7 @@ def test_search_matches_source_or_destination_ignoring_case():
     assert not _matches(item, SimpleNamespace(search="alien", kinds=()))
 
 
-def test_type_buttons_include_the_operations_that_do_both():
+def test_type_filter_counts_both():
     items = _grouped([_op("a.mkv", "rename"), _op("b.mkv", "move"), _op("c.mkv", "move_rename"), _op("d.nfo", "delete")])
 
     def shown(kind):
