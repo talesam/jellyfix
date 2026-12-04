@@ -1,5 +1,6 @@
 """Tests for utils/config_manager.py — persistent JSON config."""
 
+import errno
 import stat
 import sys
 from pathlib import Path
@@ -251,6 +252,19 @@ class TestCorruptedFile:
 
 
 class TestPrivateFiles:
+    def test_read_only_home_still_loads(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path))
+        config_dir = tmp_path / ".jellyfix"
+        config_dir.mkdir()
+        config_dir.chmod(0o755)
+        (config_dir / "config.json").write_text('{"tmdb_api_key": "saved"}')
+
+        def read_only_chmod(path, mode):
+            raise OSError(errno.EROFS, "Read-only file system")
+
+        monkeypatch.setattr(Path, "chmod", read_only_chmod)
+        assert ConfigManager().get("tmdb_api_key") == "saved"
+
     def test_saved_files_owner_only(self, monkeypatch, tmp_path):
         """Guards: security: config.json holds API keys and passwords."""
         monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path))

@@ -29,7 +29,7 @@ class ConfigManager:
         if stat.S_IMODE(self.config_dir.stat().st_mode) & 0o077:
             try:
                 self.config_dir.chmod(0o700)
-            except PermissionError as e:
+            except OSError as e:
                 get_logger().warning(f"Config directory stays readable by others: {e}")
 
     def load(self) -> dict[str, Any]:
