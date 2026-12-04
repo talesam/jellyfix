@@ -5,7 +5,7 @@ from pathlib import Path
 import os
 
 # Application version
-APP_VERSION = "2.11.4"
+APP_VERSION = "2.12.0"
 
 
 @dataclass
