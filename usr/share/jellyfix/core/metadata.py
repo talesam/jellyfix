@@ -560,7 +560,7 @@ class MetadataFetcher:
 
             # Cria chave de cache para evitar perguntar múltiplas vezes
             # quando há vários arquivos do mesmo filme (ex: vídeo + legendas)
-            cache_key = (clean_title.lower(), year)
+            cache_key = ('movie', clean_title.lower(), year)
 
             # Verifica se já temos uma escolha em cache
             if cache_key in self._interactive_choices_cache:
@@ -686,7 +686,7 @@ class MetadataFetcher:
             clean_title = self._clean_search_title(title)
 
             # Cria chave de cache para evitar perguntar múltiplas vezes
-            cache_key = (clean_title.lower(), year)
+            cache_key = ('tvshow', clean_title.lower(), year)
 
             # Verifica se já temos uma escolha em cache
             if cache_key in self._interactive_choices_cache:
