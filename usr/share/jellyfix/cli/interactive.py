@@ -348,7 +348,6 @@ class InteractiveCLI:
         confirm = questionary.confirm(_("Execute these operations?"), default=False, style=custom_style).ask()
 
         if not confirm:
-            show_info(_("Operation cancelled"))
             return
 
         # Execute
