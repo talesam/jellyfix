@@ -8,6 +8,7 @@ from ..utils.helpers import (
     in_hidden_folder, is_extras_path, is_jellyfin_image, parse_subtitle_name
 )
 from ..utils.config import get_config
+from ..utils.i18n import _
 from ..utils.logger import get_logger
 from .detector import detect_media_type
 
@@ -147,7 +148,7 @@ class LibraryScanner:
         try:
             entries = directory.rglob('*')
         except OSError as e:
-            self.logger.warning(f"Não foi possível ler {directory}: {e}")
+            self.logger.warning(_("Could not read %(path)s: %(error)s") % {'path': directory, 'error': e})
             return
 
         while True:

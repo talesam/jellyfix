@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import Optional, List, Dict
 from dataclasses import dataclass
+from gettext import ngettext
 import errno
 import re
 import shutil
@@ -14,6 +15,7 @@ from ..utils.helpers import (
     extract_season_episode, is_video_file, is_subtitle_file, calculate_subtitle_quality, extract_quality_tag, detect_video_resolution
 )
 from ..utils.config import get_config
+from ..utils.i18n import _
 from ..utils.logger import get_logger
 from .detector import detect_media_type
 from .metadata import MetadataFetcher
@@ -140,8 +142,8 @@ class Renamer:
         """
         if new_path in self.planned_destinations:
             self.logger.warning(
-                f"Conflito de destino: {file_path.name} → {new_path.name} "
-                "(destino já reservado por outro vídeo; mantendo arquivo como está)"
+                _("Destination conflict: %(source)s → %(target)s (already taken by another video; "
+                  "keeping the file as it is)") % {'source': file_path.name, 'target': new_path.name}
             )
             return False
 
@@ -388,7 +390,9 @@ class Renamer:
                         source=nfo_path,
                         destination=new_nfo_path,
                         operation_type=op_type,
-                        reason=f"Acompanhar vídeo: {nfo_path.name} → {new_nfo_name}"
+                        reason=_("Follow the video: %(source)s → %(target)s") % {
+                            'source': nfo_path.name, 'target': new_nfo_name,
+                        }
                     ))
 
         # Planeja arquivos de imagem (com mesmo stem do vídeo)
@@ -403,7 +407,7 @@ class Renamer:
                         source=img_path,
                         destination=new_img_path,
                         operation_type='move',
-                        reason="Acompanhar vídeo"
+                        reason=_("Follow the video")
                     ))
 
         # Handle extras (backdrop.jpg, folder.jpg, logo.png, movie.nfo, etc.)
@@ -429,7 +433,7 @@ class Renamer:
                             source=extra_path,
                             destination=extra_path,
                             operation_type="delete",
-                            reason=f"Remover arquivo não-mídia: {extra_path.suffix}",
+                            reason=_("Delete non-media file: %s") % extra_path.suffix,
                         )
                     )
                 else:
@@ -441,7 +445,7 @@ class Renamer:
                             source=extra_path,
                             destination=new_extra_path,
                             operation_type="move",
-                            reason=f"Mover arquivo extra junto com vídeo: {extra_path.name}",
+                            reason=_("Move extra file with the video: %s") % extra_path.name,
                         )
                     )
 
@@ -533,7 +537,9 @@ class Renamer:
                 source=file_path,
                 destination=new_path,
                 operation_type=op_type,
-                reason=f"Atualização manual: {metadata.title} ({metadata.year})"
+                reason=_("Manual correction: %(title)s (%(year)s)") % {
+                    'title': metadata.title, 'year': metadata.year,
+                }
             )
             self.operations.append(op)
             return op
@@ -630,8 +636,11 @@ class Renamer:
         if not mapped:
             return season, ep_start, ep_end
         self.logger.info(
-            f"↪ {file_path.name}: S{season:02d}E{ep_start:02d} não existe no TMDB; "
-            f"numeração absoluta → S{mapped[0]:02d}E{mapped[1]:02d}"
+            _("↪ %(file)s: %(episode)s does not exist on TMDB; absolute numbering → %(mapped)s") % {
+                'file': file_path.name,
+                'episode': f"S{season:02d}E{ep_start:02d}",
+                'mapped': f"S{mapped[0]:02d}E{mapped[1]:02d}",
+            }
         )
         return mapped
 
@@ -643,8 +652,7 @@ class Renamer:
         se_info = self._resolve_season_episode(file_path, media_info)
         if se_info is None:
             self.logger.warning(
-                f"✗ Não foi possível identificar temporada/episódio em '{file_path.name}'; "
-                "renomeação de série ignorada"
+                _("✗ Could not find the season and episode in '%s'; episode not renamed") % file_path.name
             )
             return None
         season, episode_start, episode_end = self._align_episode_with_tmdb(
@@ -723,9 +731,13 @@ class Renamer:
                 op_type = 'rename'
 
             if new_series_folder != series_folder:
-                reason = f"Atualização manual: {series_folder.name} → {expected_series_folder}"
+                reason = _("Manual correction: %(source)s → %(target)s") % {
+                    'source': series_folder.name, 'target': expected_series_folder,
+                }
             else:
-                reason = f"Atualização manual: {file_path.name} → {new_name}"
+                reason = _("Manual correction: %(source)s → %(target)s") % {
+                    'source': file_path.name, 'target': new_name,
+                }
 
             if not self._claim_video_destination(file_path, new_path):
                 return None
@@ -798,12 +810,12 @@ class Renamer:
             # corrigidos na mão; também é mais rápido.
             pinned_id = self._extract_pinned_tmdbid(file_path)
             if pinned_id is not None:
-                self.logger.info(f"📌 ID fixado na pasta: tmdbid-{pinned_id} (pulando busca)")
+                self.logger.info(_("📌 Folder ID: tmdbid-%s (search skipped)") % pinned_id)
                 metadata = self.metadata_fetcher.get_movie_by_id(pinned_id)
                 if not metadata:
-                    self.logger.warning(f"✗ tmdbid-{pinned_id} não resolveu; caindo p/ busca por título")
+                    self.logger.warning(_("✗ tmdbid-%s not found; searching by title") % pinned_id)
             if metadata is None:
-                self.logger.info(f"🔍 Searching: {title}")
+                self.logger.info(_("🔍 Searching: %s") % title)
                 metadata = self.metadata_fetcher.search_movie(title, year, interactive=self.config.interactive)
 
             if metadata:
@@ -817,9 +829,11 @@ class Renamer:
                 elif metadata.imdb_id:
                     folder_suffix = f" [imdbid-{metadata.imdb_id}]"
 
-                self.logger.info(f"✓ Found: {title} ({year}) [ID: {metadata.tmdb_id}]")
+                self.logger.info(_("✓ Found: %(title)s (%(year)s) [ID: %(id)s]") % {
+                    'title': title, 'year': year, 'id': metadata.tmdb_id,
+                })
             else:
-                self.logger.warning(f"✗ Not found: {title}")
+                self.logger.warning(_("✗ Not found: %s") % title)
 
         # Detect quality tag
         quality_tag = None
@@ -889,7 +903,9 @@ class Renamer:
                 source=file_path,
                 destination=new_path,
                 operation_type=op_type,
-                reason=f"Standardize movie name: {file_path.name} → {new_name}"
+                reason=_("Standardize movie name: %(source)s → %(target)s") % {
+                    'source': file_path.name, 'target': new_name,
+                }
             ))
 
     def _plan_tvshow_rename(self, file_path: Path, media_info):
@@ -914,17 +930,17 @@ class Renamer:
             # execução seguinte.
             pinned_id = self._extract_pinned_tmdbid(file_path)
             if pinned_id is not None:
-                self.logger.info(f"📌 ID fixado na pasta: tmdbid-{pinned_id} (pulando busca)")
+                self.logger.info(_("📌 Folder ID: tmdbid-%s (search skipped)") % pinned_id)
                 metadata = self.metadata_fetcher.get_tvshow_by_id(pinned_id)
                 if not metadata:
-                    self.logger.warning(f"✗ tmdbid-{pinned_id} não resolveu; caindo p/ busca por título")
+                    self.logger.warning(_("✗ tmdbid-%s not found; searching by title") % pinned_id)
 
             if metadata is None:
                 # O ano ajuda a desempatar séries homônimas; vem do nome do
                 # arquivo ou da pasta da série.
                 search_year = extract_year(file_path.stem) or extract_year(file_path.parent.name) \
                     or extract_year(file_path.parent.parent.name)
-                self.logger.info(f"🔍 Buscando série: {title}")
+                self.logger.info(_("🔍 Searching show: %s") % title)
                 metadata = self.metadata_fetcher.search_tvshow(
                     title, year=search_year, interactive=self.config.interactive
                 )
@@ -941,9 +957,11 @@ class Renamer:
                     folder_suffix = f" [tvdbid-{metadata.tvdb_id}]"
                 elif metadata.imdb_id:
                     folder_suffix = f" [imdbid-{metadata.imdb_id}]"
-                self.logger.info(f"✓ Encontrado: {title} ({year}) [ID: {metadata.tmdb_id}]")
+                self.logger.info(_("✓ Found: %(title)s (%(year)s) [ID: %(id)s]") % {
+                    'title': title, 'year': year, 'id': metadata.tmdb_id,
+                })
             else:
-                self.logger.warning(f"✗ Não encontrado: {title}")
+                self.logger.warning(_("✗ Not found: %s") % title)
 
         season, episode_start, episode_end = self._align_episode_with_tmdb(
             file_path, metadata, media_info.season, media_info.episode_start,
@@ -1016,9 +1034,13 @@ class Renamer:
 
             # Se mudou a pasta da série, inclui isso na razão
             if new_series_folder != series_folder:
-                reason = f"Organizar com metadados: {series_folder.name} → {expected_series_folder}"
+                reason = _("Organize with metadata: %(source)s → %(target)s") % {
+                    'source': series_folder.name, 'target': expected_series_folder,
+                }
             else:
-                reason = f"Padronizar episódio: {file_path.name} → {new_name}"
+                reason = _("Standardize episode name: %(source)s → %(target)s") % {
+                    'source': file_path.name, 'target': new_name,
+                }
 
             if not self._claim_video_destination(file_path, new_path):
                 return
@@ -1141,7 +1163,7 @@ class Renamer:
                         source=subtitle_path,
                         destination=subtitle_path,  # Será deletado
                         operation_type='delete',
-                        reason=f"Remover legenda em idioma estrangeiro ({lang_code_base})"
+                        reason=_("Delete foreign-language subtitle (%s)") % lang_code_base
                     ))
                 elif is_variant:
                     # Variante de idioma mantido (.por2, .eng3)
@@ -1187,8 +1209,10 @@ class Renamer:
                             new_video_stem + subtitle_path.name[len(subtitle_base):]
                         )
                         self.logger.warning(
-                            f"Conflito de destino: {subtitle_path.name} → {new_subtitle_name} "
-                            f"(destino já em uso; mantendo nome original)"
+                            _("Destination conflict: %(source)s → %(target)s (already taken; keeping "
+                              "the subtitle's own flags)") % {
+                                'source': subtitle_path.name, 'target': new_subtitle_name,
+                            }
                         )
                         if (
                             fallback_path == subtitle_path
@@ -1214,7 +1238,9 @@ class Renamer:
                             source=subtitle_path,
                             destination=new_subtitle_path,
                             operation_type=op_type,
-                            reason=f"Acompanhar vídeo: {subtitle_path.name} → {new_subtitle_name}"
+                            reason=_("Follow the video: %(source)s → %(target)s") % {
+                                'source': subtitle_path.name, 'target': new_subtitle_name,
+                            }
                         ))
                         
                         # Marca o destino como usado
@@ -1298,8 +1324,8 @@ class Renamer:
         entry = episode_index[key]
         if entry is None:
             self.logger.warning(
-                f"Legenda {subtitle_path.name}: mais de um vídeo com o mesmo episódio "
-                "na pasta; associação ignorada"
+                _("Subtitle %s: more than one video of this episode in the folder; not matched")
+                % subtitle_path.name
             )
         return entry
 
@@ -1329,7 +1355,7 @@ class Renamer:
                 source=subtitle_path,
                 destination=subtitle_path,
                 operation_type='delete',
-                reason=f"Remover legenda em idioma estrangeiro ({lang_code})"
+                reason=_("Delete foreign-language subtitle (%s)") % lang_code
             ))
             return True
 
@@ -1371,7 +1397,9 @@ class Renamer:
 
         if new_path is None:
             self.logger.warning(
-                f"Legenda {subtitle_path.name}: nenhuma variante livre para {target_video.stem}; mantendo"
+                _("Subtitle %(subtitle)s: no free variant name for %(video)s; keeping it") % {
+                    'subtitle': subtitle_path.name, 'video': target_video.stem,
+                }
             )
             return True
 
@@ -1380,7 +1408,9 @@ class Renamer:
             source=subtitle_path,
             destination=new_path,
             operation_type=op_type,
-            reason=f"Associar legenda ao episódio: {subtitle_path.name} → {new_path.name}"
+            reason=_("Match subtitle to its episode: %(source)s → %(target)s") % {
+                'source': subtitle_path.name, 'target': new_path.name,
+            }
         ))
         self.planned_destinations.add(new_path)
         return True
@@ -1527,8 +1557,9 @@ class Renamer:
                     # Verifica conflito de destino
                     if final_target_path in self.planned_destinations:
                         self.logger.warning(
-                            f"Conflito de destino: {best_path.name} → {final_target_path.name} "
-                            f"(destino já em uso, ignorando)"
+                            _("Destination conflict: %(source)s → %(target)s (already taken; skipped)") % {
+                                'source': best_path.name, 'target': final_target_path.name,
+                            }
                         )
                     else:
                         # Determina tipo de operação
@@ -1546,7 +1577,11 @@ class Renamer:
                             source=best_path,
                             destination=final_target_path,
                             operation_type=op_type,
-                            reason=f"Renomear .{lang_code}{best_num}{suffix} para .{lang_code}{suffix} (melhor: {best_size} bytes, qualidade {best_quality:.0f})"
+                            reason=_("Rename the best variant %(source)s to %(target)s (%(size)d bytes, "
+                                     "quality %(quality).0f)") % {
+                                'source': best_path.name, 'target': final_target_path.name,
+                                'size': best_size, 'quality': best_quality,
+                            }
                         ))
                         self.planned_destinations.add(final_target_path)
 
@@ -1557,14 +1592,16 @@ class Renamer:
                                 source=path,
                                 destination=path,
                                 operation_type='delete',
-                                reason=f"Remover variação .{lang_code}{num}{suffix} ({size} bytes, inferior)"
+                                reason=_("Delete lower-quality variant %(name)s (%(size)d bytes)") % {
+                                    'name': path.name, 'size': size,
+                                }
                             ))
                     else:
                         self._plan_variant_followers(others, lang_code, flags, video_op)
                 else:
                     # Todas as variações têm qualidade 0 (vazias/inválidas)
                     self.logger.warning(
-                        f"Todas as variações .{lang_code}X{suffix} estão vazias ou inválidas - não renomeando"
+                        _("Every %(name)s variant is empty or invalid; none renamed") % {'name': target_name}
                     )
                     self._plan_variant_followers(scored_variants, lang_code, flags, video_op)
             elif target_path.exists() and self.config.remove_language_variants:
@@ -1574,7 +1611,9 @@ class Renamer:
                         source=path,
                         destination=path,
                         operation_type='delete',
-                        reason=f"Remover variação .{lang_code}{num}{suffix} (já existe .{lang_code}{suffix})"
+                        reason=_("Delete variant %(name)s (%(base)s exists)") % {
+                            'name': path.name, 'base': target_name,
+                        }
                     ))
             else:
                 # NÃO remover é o padrão — mas as variantes precisam
@@ -1631,14 +1670,14 @@ class Renamer:
             if new_path == extra_path:
                 continue
             if new_path.exists():
-                self.logger.warning(f"Extra já existe no destino, pulando: {extra_path.name}")
+                self.logger.warning(_("Extra already at the destination, skipped: %s") % extra_path.name)
                 continue
 
             self.operations.append(RenameOperation(
                 source=extra_path,
                 destination=new_path,
                 operation_type='move',
-                reason=f"Mover extra junto com o vídeo: {extra_path.name}"
+                reason=_("Move extra with the video: %s") % extra_path.name
             ))
             planned_sources.add(extra_path)
 
@@ -1683,7 +1722,9 @@ class Renamer:
                 source=path,
                 destination=new_path,
                 operation_type=op_type,
-                reason=f"Acompanhar vídeo (variação preservada): {path.name} → {new_name}"
+                reason=_("Follow the video, variant kept: %(source)s → %(target)s") % {
+                    'source': path.name, 'target': new_name,
+                }
             ))
             self.planned_destinations.add(new_path)
 
@@ -1705,7 +1746,7 @@ class Renamer:
                     source=file_path,
                     destination=file_path,  # Será deletado
                     operation_type='delete',
-                    reason=f"Remover legenda em idioma estrangeiro ({lang_code})"
+                    reason=_("Delete foreign-language subtitle (%s)") % lang_code
                 ))
                 return
 
@@ -1730,10 +1771,7 @@ class Renamer:
                         source=file_path,
                         destination=new_path,
                         operation_type='rename',
-                        reason=(
-                            "Adicionar código de idioma detectado "
-                            f"(.{detected_language})"
-                        )
+                        reason=_("Add the detected language code (.%s)") % detected_language
                     ))
 
     def _plan_extra_files(self, directory: Path, video_files: List[Path], scan_result=None):
@@ -1851,7 +1889,7 @@ class Renamer:
                         
                         # Verifica conflito
                         if new_path.exists() and new_path != file_path:
-                            self.logger.warning(f"NFO já existe no destino, pulando: {file_path.name}")
+                            self.logger.warning(_("NFO already at the destination, skipped: %s") % file_path.name)
                             continue
                         
                         # Determina tipo de operação
@@ -1869,7 +1907,9 @@ class Renamer:
                             source=file_path,
                             destination=new_path,
                             operation_type=op_type,
-                            reason=f"Renomear NFO para corresponder ao vídeo: {file_path.name} → {new_name}"
+                            reason=_("Rename NFO to match the video: %(source)s → %(target)s") % {
+                                'source': file_path.name, 'target': new_name,
+                            }
                         ))
                         planned_sources.add(file_path)
                         continue
@@ -1891,14 +1931,14 @@ class Renamer:
 
                 # Verifica se já existe um arquivo com esse nome no destino
                 if new_path.exists() and new_path != file_path:
-                    self.logger.warning(f"Arquivo extra já existe no destino, pulando: {file_path.name}")
+                    self.logger.warning(_("File already at the destination, skipped: %s") % file_path.name)
                     continue
 
                 self.operations.append(RenameOperation(
                     source=file_path,
                     destination=new_path,
                     operation_type='move',
-                    reason=f"Mover arquivo extra junto com vídeo: {file_path.name}"
+                    reason=_("Move extra file with the video: %s") % file_path.name
                 ))
                 planned_sources.add(file_path)
 
@@ -1954,14 +1994,14 @@ class Renamer:
 
                 # Verifica conflito
                 if new_tvshow_path.exists() and new_tvshow_path != tvshow_nfo:
-                    self.logger.warning("tvshow.nfo já existe no destino, pulando")
+                    self.logger.warning(_("tvshow.nfo already at the destination, skipped"))
                     continue
 
                 self.operations.append(RenameOperation(
                     source=tvshow_nfo,
                     destination=new_tvshow_path,
                     operation_type='move',
-                    reason="Mover tvshow.nfo para nova pasta da série"
+                    reason=_("Move tvshow.nfo to the new show folder")
                 ))
                 planned_sources.add(tvshow_nfo)
 
@@ -1983,7 +2023,7 @@ class Renamer:
                 source=file_path,
                 destination=file_path,  # Será deletado
                 operation_type='delete',
-                reason=f"Remover arquivo não-mídia: {file_path.suffix}"
+                reason=_("Delete non-media file: %s") % file_path.suffix
             ))
             planned_sources.add(file_path)
 
@@ -2025,7 +2065,9 @@ class Renamer:
                 # Verifica se vai sobrescrever
                 if operation.will_overwrite:
                     self.logger.warning(
-                        f"Pulando (destino existe): {operation.source.name} → {operation.destination.name}"
+                        _("Skipped (destination exists): %(source)s → %(target)s") % {
+                            'source': operation.source.name, 'target': operation.destination.name,
+                        }
                     )
                     stats['skipped'] += 1
                     continue
@@ -2040,7 +2082,7 @@ class Renamer:
                     # Executa a operação
                     if operation.operation_type == 'delete':
                         operation.source.unlink()
-                        self.logger.action(f"Removido: {operation.source.name}")
+                        self.logger.action(_("Deleted: %s") % operation.source.name)
                         stats['deleted'] += 1
 
                     elif operation.operation_type in ('move', 'move_rename'):
@@ -2053,13 +2095,17 @@ class Renamer:
 
                         if operation.operation_type == 'move_rename':
                             self.logger.action(
-                                f"Movido e renomeado: {operation.source} → {operation.destination}"
+                                _("Moved and renamed: %(source)s → %(target)s") % {
+                                    'source': operation.source, 'target': operation.destination,
+                                }
                             )
                             stats['moved'] += 1
                             stats['renamed'] += 1
                         else:
                             self.logger.action(
-                                f"Movido: {operation.source} → {operation.destination}"
+                                _("Moved: %(source)s → %(target)s") % {
+                                    'source': operation.source, 'target': operation.destination,
+                                }
                             )
                             stats['moved'] += 1
                         completed_ops.append(operation)
@@ -2067,19 +2113,29 @@ class Renamer:
                     elif operation.operation_type == 'rename':
                         operation.source.rename(operation.destination)
                         self.logger.action(
-                            f"Renomeado: {operation.source.name} → {operation.destination.name}"
+                            _("Renamed: %(source)s → %(target)s") % {
+                                'source': operation.source.name, 'target': operation.destination.name,
+                            }
                         )
                         stats['renamed'] += 1
                         completed_ops.append(operation)
 
             except Exception as e:
-                self.logger.error(f"Erro ao processar {operation.source}: {e}")
+                self.logger.error(_("Failed to process %(path)s: %(error)s") % {
+                    'path': operation.source, 'error': e,
+                })
                 stats["failed"] += 1
 
                 # Rollback reversible operations on failure. Deletes are last and
                 # cannot be restored, so a delete failure only aborts the tail.
                 if operation.operation_type != "delete" and completed_ops and not dry_run:
-                    self.logger.warning(f"Falha detectada, revertendo {len(completed_ops)} operações concluídas...")
+                    self.logger.warning(
+                        ngettext(
+                            "Failure detected, reverting %d completed operation...",
+                            "Failure detected, reverting %d completed operations...",
+                            len(completed_ops),
+                        ) % len(completed_ops)
+                    )
                     reverted = self._rollback(completed_ops)
                     # Estatísticas refletem o estado FINAL: o que foi revertido
                     # não conta como concluído (antes as reversões eram somadas
@@ -2119,7 +2175,7 @@ class Renamer:
                     if folder.exists() and folder.is_dir():
                         if not any(folder.iterdir()):
                             folder.rmdir()
-                            self.logger.action(f"Removida pasta vazia: {folder}")
+                            self.logger.action(_("Removed empty folder: %s") % folder)
                             stats['cleaned'] += 1
                 except Exception as e:
                     self.logger.debug(f"Não foi possível remover pasta {folder}: {e}")
@@ -2139,16 +2195,20 @@ class Renamer:
         for op in reversed(completed_ops):
             try:
                 if op.operation_type == "delete":
-                    self.logger.warning(f"Não é possível reverter exclusão: {op.source}")
+                    self.logger.warning(_("Cannot undo a deletion: %s") % op.source)
                     continue
 
                 if op.destination.exists():
                     op.source.parent.mkdir(parents=True, exist_ok=True)
                     _move_file(op.destination, op.source)
-                    self.logger.action(f"Revertido: {op.destination} → {op.source}")
+                    self.logger.action(_("Reverted: %(source)s → %(target)s") % {
+                        'source': op.destination, 'target': op.source,
+                    })
                     reverted += 1
             except Exception as e:
-                self.logger.error(f"Falha ao reverter {op.destination}: {e}")
+                self.logger.error(_("Failed to revert %(path)s: %(error)s") % {
+                    'path': op.destination, 'error': e,
+                })
         return reverted
 
     def _plan_mirabel_fixes(self, subtitle_files: List[Path]) -> List[Path]:
@@ -2212,7 +2272,7 @@ class Renamer:
                             source=file_path,
                             destination=file_path,
                             operation_type='delete',
-                            reason=f"Mirabel duplicado: {new_name} já existe"
+                            reason=_("Duplicate Mirabel subtitle: %s exists") % new_name
                         ))
                         self.logger.debug(f"Mirabel duplicado será deletado: {file_path.name}")
                     else:
@@ -2234,6 +2294,12 @@ class Renamer:
                 updated_subtitle_files.append(file_path)
 
         if mirabel_count > 0:
-            self.logger.info(f"Encontrados {mirabel_count} arquivos Mirabel para correção")
+            self.logger.info(
+                ngettext(
+                    "Found %d Mirabel subtitle to fix",
+                    "Found %d Mirabel subtitles to fix",
+                    mirabel_count,
+                ) % mirabel_count
+            )
 
         return updated_subtitle_files
