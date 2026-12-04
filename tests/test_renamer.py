@@ -444,6 +444,29 @@ def test_competing_sdh_names_follow_video(tmp_path, config, names):
     assert moves["Movie.2000.eng.cc.srt"] == "Movie (2000).eng.cc.srt"
 
 
+@pytest.mark.parametrize(
+    ("names", "expected"),
+    [
+        (
+            ["Movie.2000.en.cc.forced.srt", "Movie.2000.eng.sdh.forced.srt"],
+            {"Movie (2000).eng.cc.forced.srt", "Movie (2000).eng.sdh.forced.srt"},
+        ),
+        (["Movie.2000.en.srt", "Movie.2000.eng.srt"], {"Movie (2000).eng.srt", "Movie (2000).eng2.srt"}),
+    ],
+    ids=["alias-flag", "same-language"],
+)
+def test_conflict_fallback_uses_three_letters(tmp_path, config, names, expected):
+    root = tmp_path / "Filmes"
+    root.mkdir()
+    (root / "Movie.2000.mkv").write_bytes(b"x")
+    for name in names:
+        (root / name).write_text(SRT, encoding="utf-8")
+
+    moves = {op.source.name: op.destination.name for op in _plan(root)}
+
+    assert {moves[name] for name in names} == expected
+
+
 def test_extras_named_ancestor_ignored(tmp_path, config):
     root = tmp_path / "other" / "Movies"
     root.mkdir(parents=True)

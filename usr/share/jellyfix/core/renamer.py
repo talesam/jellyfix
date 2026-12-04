@@ -1077,22 +1077,40 @@ class Renamer:
                     new_subtitle_path = matching_video_op.destination.parent / new_subtitle_name
 
                     # VERIFICA CONFLITO: .hi, .cc and .sdh map to one name; the
-                    # later one keeps its original language and flags after the
-                    # video's new name, so Jellyfin still associates it.
+                    # later one keeps its own flag tokens, or else takes the next
+                    # free variant number (.eng2), after the video's new name.
                     if new_subtitle_path in self.planned_destinations:
-                        fallback_path = matching_video_op.destination.parent / (
-                            new_video_stem + subtitle_path.name[len(subtitle_base):]
-                        )
+                        aliases = parse_subtitle_name(subtitle_path.stem)['flags'] & _ALIAS_FLAGS
+                        tokens = [language_code_for_filename(lang_code_base)]
+                        if lang_code_base:
+                            tokens += [f"{tokens[0]}{number}" for number in range(2, 10)]
+                        for token in tokens:
+                            fallback_path = matching_video_op.destination.parent / build_subtitle_name(
+                                new_video_stem,
+                                token,
+                                subtitle_path.suffix,
+                                forced=is_forced,
+                                hearing_impaired=is_hearing_impaired,
+                                default=is_default,
+                                aliases=aliases,
+                            )
+                            if fallback_path not in self.planned_destinations:
+                                break
+                        else:
+                            self.logger.warning(
+                                _("Destination conflict: %(source)s → %(target)s (already taken; skipped)") % {
+                                    'source': subtitle_path.name, 'target': new_subtitle_name,
+                                }
+                            )
+                            continue
                         self.logger.warning(
-                            _("Destination conflict: %(source)s → %(target)s (already taken; keeping "
-                              "the subtitle's own flags)") % {
+                            _("Destination conflict: %(source)s → %(target)s (already taken; using "
+                              "%(fallback)s)") % {
                                 'source': subtitle_path.name, 'target': new_subtitle_name,
+                                'fallback': fallback_path.name,
                             }
                         )
-                        if (
-                            fallback_path == subtitle_path
-                            or fallback_path in self.planned_destinations
-                        ):
+                        if fallback_path == subtitle_path:
                             continue
                         new_subtitle_path = fallback_path
                         new_subtitle_name = fallback_path.name

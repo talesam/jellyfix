@@ -993,22 +993,23 @@ def language_code_for_filename(language: Optional[str]) -> Optional[str]:
 
 def build_subtitle_name(base_name: str, language: Optional[str], suffix: str,
                         forced: bool = False, hearing_impaired: bool = False,
-                        default: bool = False) -> str:
+                        default: bool = False, aliases: frozenset = frozenset()) -> str:
     """Monta o nome de uma legenda no padrão do Jellyfin.
 
     Mantém o código de idioma de 3 letras (por/eng), que é o que o Jellyfin
     resolve via ``ThreeLetterISOLanguageNames`` e exibe corretamente na
     interface. A ordem segue o exemplo oficial ``Film.en.sdh.srt``.
     A única exceção é pt-PT — ver ``FILENAME_LANGUAGE_OVERRIDES``.
+    ``aliases`` (cc, hi, foreign) replace the canonical token of their flag.
     """
     name = base_name
     language = language_code_for_filename(language)
     if language:
         name += f".{language}"
     if hearing_impaired:
-        name += ".sdh"
+        name += "." + next((token for token in ("cc", "hi") if token in aliases), "sdh")
     if forced:
-        name += ".forced"
+        name += ".foreign" if "foreign" in aliases else ".forced"
     if default:
         name += ".default"
     return name + suffix
