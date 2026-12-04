@@ -213,6 +213,19 @@ class TestCorruptedFile:
             damaged[0]: 0o600, damaged[1]: 0o600,
         }
 
+    def test_corrupt_copy_survives_chmod_failure(self, config_manager, monkeypatch):
+        """Guards: recovery: the moved copy is the only one of the keys."""
+        damaged = b'{"tmdb_api_key": "secret", '
+        config_manager.config_file.write_bytes(damaged)
+
+        def failing_chmod(*args, **kwargs):
+            raise PermissionError(1, "Operation not permitted")
+
+        monkeypatch.setattr(config_manager_module.os, "chmod", failing_chmod)
+        assert config_manager.load() == {}
+        assert [path for path in config_manager.config_dir.iterdir()
+                if path.read_bytes() == damaged]
+
     def test_read_error_blocks_saves(self, config_manager, monkeypatch):
         """Guards: data loss: a read error must not turn into a one-key save."""
         config_manager.set("tmdb_api_key", "secret")

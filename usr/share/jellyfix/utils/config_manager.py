@@ -63,11 +63,14 @@ class ConfigManager:
         os.close(fd)
         try:
             os.replace(self.config_file, corrupt_name)
-            os.chmod(corrupt_name, 0o600)
         except OSError:
             Path(corrupt_name).unlink(missing_ok=True)
             raise
         get_logger().warning(f"Config file corrupted: {error}; moved to {corrupt_name}")
+        try:
+            os.chmod(corrupt_name, 0o600)
+        except OSError as e:
+            get_logger().warning(f"Could not make {corrupt_name} private: {e}")
 
     def _restore_backup(self) -> Dict[str, Any]:
         backup_file = self.config_file.with_suffix('.bak')
