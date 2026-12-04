@@ -923,7 +923,9 @@ def test_second_interrupt_finishes_revert(tmp_path, config, monkeypatch):
         real_move(source, destination)
 
     monkeypatch.setattr(renamer_module, "_move_file", move)
-    # A second thread, as GTK starts, receives a signal the main thread blocks.
+    # Python's own SIGINT handler, whatever an earlier test installed, and a
+    # second thread, as GTK starts, that receives a signal the main thread blocks.
+    previous_handler = signal.signal(signal.SIGINT, signal.default_int_handler)
     idle = threading.Event()
     helper = threading.Thread(target=idle.wait)
     helper.start()
@@ -934,6 +936,7 @@ def test_second_interrupt_finishes_revert(tmp_path, config, monkeypatch):
     finally:
         idle.set()
         helper.join()
+        signal.signal(signal.SIGINT, previous_handler)
 
     assert [video.read_bytes() for video in videos] == [b"video", b"video"]
     assert not (tmp_path / "New").exists()
