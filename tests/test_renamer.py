@@ -297,3 +297,28 @@ def test_organize_off_manual_episode_stays(tmp_path):
     )
 
     assert ops[0].destination == tmp_path / "Dark - S01E03.mkv"
+
+
+def test_shared_folder_files_follow_owner(tmp_path, config):
+    root = tmp_path / "Filmes"
+    root.mkdir()
+    for name in ("Alien.1979.mkv", "Zodiac.2007.mkv", "Zodiac.2007-poster.jpg", "folder.jpg", "notes.txt"):
+        (root / name).write_bytes(b"x")
+
+    moves = {op.source.name: op.destination for op in _plan(root)}
+
+    assert moves["Zodiac.2007-poster.jpg"] == root / "Zodiac (2007)" / "Zodiac.2007-poster.jpg"
+    assert "folder.jpg" not in moves
+    assert "notes.txt" not in moves
+
+
+def test_season_pack_files_follow_episodes(tmp_path, config):
+    root = tmp_path / "Series"
+    pack = root / "Dark.S01.1080p"
+    pack.mkdir(parents=True)
+    for name in ("Dark.S01E01.mkv", "Dark.S01E02.mkv", "folder.jpg"):
+        (pack / name).write_bytes(b"x")
+
+    destination = _destination(_plan(root), pack / "folder.jpg")
+
+    assert destination == root / "Dark" / "Season 01" / "folder.jpg"

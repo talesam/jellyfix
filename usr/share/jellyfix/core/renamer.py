@@ -1734,6 +1734,7 @@ class Renamer:
 
         # Cria mapa de vídeos: pasta_original -> (nova_pasta, video_stem_antigo, video_stem_novo)
         video_folder_map = {}
+        video_moves: Dict[Path, List[tuple]] = {}  # old_folder -> [(old_stem, new_folder)]
         video_rename_map = {}  # old_stem -> new_stem para renomear NFO
         video_file_set = set(video_files)  # lookup O(1)
 
@@ -1748,6 +1749,7 @@ class Renamer:
                 if old_folder != new_folder:
                     if old_folder not in video_folder_map:
                         video_folder_map[old_folder] = new_folder
+                    video_moves.setdefault(old_folder, []).append((old_stem, new_folder))
                 
                 # Mapeia renomeação de stem (para NFO)
                 if old_stem != new_stem:
@@ -1758,9 +1760,23 @@ class Renamer:
 
         # Para cada pasta que está sendo esvaziada, move os arquivos extras
         planned_sources = {op.source for op in self.operations}
-        for old_folder, new_folder in video_folder_map.items():
-            # Lista todos os arquivos na pasta antiga
-            for file_path in old_folder.iterdir():
+        for old_folder, moves in video_moves.items():
+            entries = list(old_folder.iterdir())
+            destinations = {folder for _stem, folder in moves}
+            moving_stems = {stem for stem, _folder in moves}
+            # A folder shared by videos that do not all leave for one folder
+            # (loose movies in a container, a show folder above its new Season
+            # folder) gives each video only the files named after it.
+            shared = (
+                len(destinations) > 1
+                or any(old_folder in folder.parents for folder in destinations)
+                or any(
+                    p.stem not in moving_stems
+                    for p in entries
+                    if is_video_file(p) and not is_extras_path(p)
+                )
+            )
+            for file_path in entries:
                 if not file_path.is_file():
                     continue
 
@@ -1821,6 +1837,18 @@ class Renamer:
                         ))
                         planned_sources.add(file_path)
                         continue
+
+                if shared:
+                    owners = [
+                        (len(stem), folder) for stem, folder in moves
+                        if file_path.stem.startswith(stem)
+                        and not file_path.stem[len(stem):len(stem) + 1].isalnum()
+                    ]
+                    if not owners:
+                        continue
+                    new_folder = max(owners)[1]
+                else:
+                    new_folder = next(iter(destinations))
 
                 # Move o arquivo extra para a nova pasta (sem renomear)
                 new_path = new_folder / file_path.name
