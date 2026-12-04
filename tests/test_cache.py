@@ -75,6 +75,12 @@ class TestClearOperations:
         assert cache.get("k2") is None
         assert cache.index == {}
 
+    def test_clear_all_removes_unindexed_files(self, cache, tmp_path):
+        cache.save("k1", b"a", ext="jpg")
+        (tmp_path / "orphan.jpg").write_bytes(b"lost from the index")
+        cache.clear_all()
+        assert list(tmp_path.iterdir()) == []
+
     def test_get_removes_orphan_file_reference(self, cache):
         cache.save("k1", b"x")
         # Delete the underlying file but leave the index entry

@@ -13,7 +13,7 @@ with automatic expiration after a configurable number of days.
 Usage:
     from utils.cache import CacheManager
 
-    cache = CacheManager()
+    cache = CacheManager(Path.home() / '.jellyfix' / 'cache' / 'images')
 
     # Save content
     path = cache.save("poster_12345", image_bytes, ext='jpg')
@@ -45,15 +45,15 @@ class CacheManager:
     ``index`` holds ``_lock``.
     """
 
-    def __init__(self, cache_dir: Optional[Path] = None, expiration_days: int = 30):
+    def __init__(self, cache_dir: Path, expiration_days: int = 30):
         """
         Initialize cache manager.
 
         Args:
-            cache_dir: Directory for cache storage (default: ~/.jellyfix/cache)
+            cache_dir: Directory the manager owns whole: clear_all empties it
             expiration_days: Days until cached files expire (default: 30)
         """
-        self.cache_dir = cache_dir or Path.home() / '.jellyfix' / 'cache'
+        self.cache_dir = cache_dir
         self.cache_dir.mkdir(parents=True, exist_ok=True)
 
         self.index_file = self.cache_dir / 'index.json'
@@ -218,16 +218,12 @@ class CacheManager:
         return self.get(key) is not None
 
     def clear_all(self):
-        """Clear entire cache (remove all files and index)"""
+        """Remove every file in the cache directory, indexed or not."""
         with self._lock:
-            # Remove all cached files
-            for entry in self.index.values():
-                file_path = Path(entry['path'])
-                file_path.unlink(missing_ok=True)
-
-            # Clear index
+            for file_path in self.cache_dir.iterdir():
+                if file_path.is_file():
+                    file_path.unlink(missing_ok=True)
             self.index = {}
-            self._save_index()
 
     def clear_expired(self):
         """Clear only expired entries"""

@@ -54,3 +54,19 @@ def test_poster_does_not_retry_or_cache_http_errors(image_download):
     ) is None
     session.get.assert_called_once()
     assert manager.cache.index == {}
+
+
+def test_default_cache_leaves_subliminal_files(tmp_path, monkeypatch):
+    """Guards: destructive cleanup: only the old poster cache is removed."""
+    monkeypatch.setattr("pathlib.Path.home", staticmethod(lambda: tmp_path))
+    cache_root = tmp_path / ".jellyfix" / "cache"
+    cache_root.mkdir(parents=True)
+    for name in ("0123abcd.jpg", "index.json", "subliminal.dbm", "oscom_user"):
+        (cache_root / name).write_bytes(b"x")
+
+    manager = ImageManager()
+
+    assert manager.cache.cache_dir == cache_root / "images"
+    assert sorted(path.name for path in cache_root.iterdir()) == [
+        "images", "oscom_user", "subliminal.dbm",
+    ]

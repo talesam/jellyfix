@@ -40,9 +40,16 @@ class ImageManager:
         Initialize image manager.
 
         Args:
-            cache_dir: Directory for image cache (default: ~/.jellyfix/cache)
+            cache_dir: Directory for image cache (default: ~/.jellyfix/cache/images)
         """
         self.logger = get_logger()
+        if cache_dir is None:
+            cache_root = Path.home() / '.jellyfix' / 'cache'
+            cache_dir = cache_root / 'images'
+            # Older versions kept posters and their index directly in
+            # cache_root, beside subliminal's files.
+            for legacy_file in (*cache_root.glob('*.jpg'), cache_root / 'index.json'):
+                legacy_file.unlink(missing_ok=True)
         self.cache = CacheManager(cache_dir)
 
     def _build_image_url(self, path: str, size: str) -> str:
