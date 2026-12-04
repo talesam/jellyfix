@@ -175,6 +175,19 @@ class TestHiddenFiles:
         result = scanner.scan(tmp_path)
         assert len(result.non_media_files) == 1
 
+    @pytest.mark.parametrize("enabled", [False, True])
+    def test_non_media_follows_option(self, mock_config, tmp_path, enabled):
+        mock_config.remove_non_media = enabled
+        with patch("jellyfix.core.scanner.get_config", return_value=mock_config):
+            scanner = LibraryScanner()
+        names = {"cover.jpg", "movie.nfo", "readme.txt", ".unmanic"}
+        for name in names:
+            (tmp_path / name).write_bytes(b"\x00" * 100)
+
+        result = scanner.scan(tmp_path)
+
+        assert {p.name for p in result.non_media_files} == (names if enabled else set())
+
     def test_non_media_includes_nfo_when_enabled(self, mock_config, tmp_path):
         mock_config.remove_non_media = True
         with patch("jellyfix.core.scanner.get_config", return_value=mock_config):

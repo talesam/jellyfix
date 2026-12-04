@@ -463,3 +463,72 @@ def test_hidden_folders_left_alone(tmp_path, config):
     for ops in (_plan(root), Renamer().plan_operations(root)):
         sources = {op.source for op in ops}
         assert sources == {release / "Zodiac.2007.mkv"}
+
+
+def test_existing_destination_skipped(tmp_path, config):
+    source = tmp_path / "a.mkv"
+    destination = tmp_path / "b.mkv"
+    source.write_bytes(b"source")
+    destination.write_bytes(b"destination")
+    renamer = Renamer()
+    renamer.work_dir = tmp_path
+    renamer.operations = [RenameOperation(source, destination, "rename", "test")]
+
+    stats = renamer.execute_operations(dry_run=False)
+
+    assert stats["skipped"] == 1
+    assert source.read_bytes() == b"source"
+    assert destination.read_bytes() == b"destination"
+
+
+def test_failure_reverts_earlier_moves(tmp_path, config):
+    moved = tmp_path / "Alien.1979.mkv"
+    moved.write_bytes(b"video")
+    renamer = Renamer()
+    renamer.work_dir = tmp_path
+    renamer.operations = [
+        RenameOperation(moved, tmp_path / "Alien (1979)" / "Alien (1979).mkv", "move_rename", "test"),
+        RenameOperation(tmp_path / "missing.mkv", tmp_path / "other.mkv", "rename", "test"),
+    ]
+
+    stats = renamer.execute_operations(dry_run=False)
+
+    assert (stats["failed"], stats["reverted"], stats["moved"]) == (1, 1, 0)
+    assert moved.read_bytes() == b"video"
+    assert not (tmp_path / "Alien (1979)" / "Alien (1979).mkv").exists()
+
+
+def test_foreign_forced_never_deleted(tmp_path, config):
+    root = tmp_path / "Library"
+    movie = root / "Movie.2000"
+    season = root / "Dark" / "Season 01"
+    lonely = root / "Lonely"
+    for folder in (movie, season, lonely):
+        folder.mkdir(parents=True)
+    (movie / "Movie.2000.mkv").write_bytes(b"x")
+    (season / "Dark.S01E01.mkv").write_bytes(b"x")
+    forced = [
+        movie / "Movie.2000.spa.forced.srt",
+        season / "Dark.S01E01.WEB.GRP.spa.forced.srt",
+        lonely / "Lonely.spa.forced.srt",
+    ]
+    for subtitle in forced:
+        subtitle.write_text(SRT, encoding="utf-8")
+
+    deleted = {op.source for op in _plan(root) if op.operation_type == "delete"}
+
+    assert deleted.isdisjoint(forced)
+
+
+def test_non_media_kept_when_option_off(tmp_path, config):
+    root = tmp_path / "Filmes"
+    root.mkdir()
+    (root / "Movie.2000.mkv").write_bytes(b"x")
+    (root / "notes.txt").write_text("notes")
+    config.remove_non_media = True
+    scan = scan_library(root)
+    config.remove_non_media = False
+
+    ops = Renamer().plan_operations(root, scan)
+
+    assert [op for op in ops if op.operation_type == "delete"] == []
