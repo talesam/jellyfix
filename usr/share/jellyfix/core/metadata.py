@@ -4,7 +4,8 @@ import re
 import time
 from dataclasses import dataclass
 from gettext import ngettext
-from typing import Any, Callable, Dict, Optional
+from typing import Any
+from collections.abc import Callable
 
 import requests
 from tmdbv3api import TV, Movie, Search, TMDb
@@ -30,22 +31,22 @@ _TMDB_ERRORS = (TMDbException, requests.RequestException)
 class Metadata:
     """Movie or TV show metadata"""
     title: str
-    year: Optional[int] = None
-    tmdb_id: Optional[int] = None
-    imdb_id: Optional[str] = None
-    original_title: Optional[str] = None
-    overview: Optional[str] = None
+    year: int | None = None
+    tmdb_id: int | None = None
+    imdb_id: str | None = None
+    original_title: str | None = None
+    overview: str | None = None
     # Image paths
-    poster_path: Optional[str] = None      # Relative path (e.g., '/abc123.jpg')
-    backdrop_path: Optional[str] = None    # Relative path (e.g., '/xyz789.jpg')
-    poster_url: Optional[str] = None       # Full CDN URL
-    backdrop_url: Optional[str] = None     # Full CDN URL
+    poster_path: str | None = None      # Relative path (e.g., '/abc123.jpg')
+    backdrop_path: str | None = None    # Relative path (e.g., '/xyz789.jpg')
+    poster_url: str | None = None       # Full CDN URL
+    backdrop_url: str | None = None     # Full CDN URL
     # "movie" or "tvshow" — set when source is unambiguous (manual user choice
     # or TMDB endpoint type). When None, callers fall back to filename detection.
-    media_type: Optional[str] = None
+    media_type: str | None = None
 
 
-def _year_of(date: Optional[str]) -> Optional[int]:
+def _year_of(date: str | None) -> int | None:
     """Year of a TMDB date such as "1999-03-31", or None."""
     match = re.match(r"\d{4}", date or "")
     return int(match.group()) if match else None
@@ -291,15 +292,15 @@ class MetadataFetcher:
         self._tmdb_key = self.config.tmdb_api_key
         return self._tmdb
 
-    def get_movie_by_id(self, tmdb_id: int) -> Optional[Metadata]:
+    def get_movie_by_id(self, tmdb_id: int) -> Metadata | None:
         """Movie metadata by TMDB id, or None when TMDB has none."""
         return self._get_by_id(MediaType.MOVIE, tmdb_id)
 
-    def get_tvshow_by_id(self, tmdb_id: int) -> Optional[Metadata]:
+    def get_tvshow_by_id(self, tmdb_id: int) -> Metadata | None:
         """Show metadata by TMDB id, or None when TMDB has none."""
         return self._get_by_id(MediaType.TVSHOW, tmdb_id)
 
-    def _get_by_id(self, media_type: MediaType, tmdb_id: int) -> Optional[Metadata]:
+    def _get_by_id(self, media_type: MediaType, tmdb_id: int) -> Metadata | None:
         cache_key = (media_type, tmdb_id)
         if cache_key in self._id_cache:
             return self._id_cache[cache_key]
@@ -319,7 +320,7 @@ class MetadataFetcher:
         self._id_cache[cache_key] = metadata
         return metadata
 
-    def get_tvshow_season_counts(self, tmdb_id: int) -> Dict[int, int]:
+    def get_tvshow_season_counts(self, tmdb_id: int) -> dict[int, int]:
         """
         Número de episódios de cada temporada da série no TMDB.
 
@@ -337,7 +338,7 @@ class MetadataFetcher:
         if not tmdb:
             return {}
 
-        counts: Dict[int, int] = {}
+        counts: dict[int, int] = {}
         try:
             self._rate_limit()
             show = tmdb['tv'].details(tmdb_id)
@@ -381,15 +382,15 @@ class MetadataFetcher:
                 return results
         return None
 
-    def search_movie(self, title: str, year: Optional[int] = None, interactive: bool = False) -> Optional[Metadata]:
+    def search_movie(self, title: str, year: int | None = None, interactive: bool = False) -> Metadata | None:
         """Movie metadata for a file title, or None when no TMDB result matches it."""
         return self._search(MediaType.MOVIE, title, year, interactive)
 
-    def search_tvshow(self, title: str, year: Optional[int] = None, interactive: bool = False) -> Optional[Metadata]:
+    def search_tvshow(self, title: str, year: int | None = None, interactive: bool = False) -> Metadata | None:
         """Show metadata for a file title, or None when no TMDB result matches it."""
         return self._search(MediaType.TVSHOW, title, year, interactive)
 
-    def _search(self, media_type: MediaType, title: str, year: Optional[int], interactive: bool) -> Optional[Metadata]:
+    def _search(self, media_type: MediaType, title: str, year: int | None, interactive: bool) -> Metadata | None:
         tmdb = self._init_tmdb()
         if not tmdb:
             return None
@@ -444,7 +445,7 @@ class MetadataFetcher:
         self._interactive_choices_cache[cache_key] = metadata
         return metadata
 
-    def _confident_candidate(self, tmdb, results, media_type: MediaType, query_title: str, year: Optional[int]):
+    def _confident_candidate(self, tmdb, results, media_type: MediaType, query_title: str, year: int | None):
         """The best-ranked result when it clears the confidence threshold, else None.
 
         Ranking by title and year instead of taking the first result keeps a title

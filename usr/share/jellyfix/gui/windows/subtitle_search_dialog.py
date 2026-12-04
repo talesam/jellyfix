@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # gui/windows/subtitle_search_dialog.py - Manual subtitle search dialog
 #
@@ -16,7 +15,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, GLib, Pango
 from gettext import ngettext
 from pathlib import Path
-from typing import Optional, Callable, List
+from collections.abc import Callable
 import re
 import threading
 
@@ -147,10 +146,10 @@ class SubtitleSearchDialog(Adw.Dialog):
     def __init__(self, video_path: Path,
                  initial_query: str = "",
                  is_episode: bool = False,
-                 season: Optional[int] = None,
-                 episode: Optional[int] = None,
-                 year: Optional[int] = None,
-                 on_download: Optional[Callable[[Path], None]] = None):
+                 season: int | None = None,
+                 episode: int | None = None,
+                 year: int | None = None,
+                 on_download: Callable[[Path], None] | None = None):
         super().__init__()
 
         self.video_path = video_path
@@ -161,8 +160,8 @@ class SubtitleSearchDialog(Adw.Dialog):
         self.on_download = on_download
         self.logger = get_logger()
         self.subtitle_manager = SubtitleManager()
-        self.results: List[SubtitleResult] = []
-        self.selected_result: Optional[SubtitleResult] = None
+        self.results: list[SubtitleResult] = []
+        self.selected_result: SubtitleResult | None = None
         
         # Window properties
         self.set_title(_("Search Subtitles"))
@@ -335,7 +334,7 @@ class SubtitleSearchDialog(Adw.Dialog):
         thread = threading.Thread(target=do_search, daemon=True)
         thread.start()
     
-    def _show_results(self, results: List[SubtitleResult]):
+    def _show_results(self, results: list[SubtitleResult]):
         """Show search results in list"""
         self.results = results
         
@@ -393,7 +392,7 @@ class SubtitleSearchDialog(Adw.Dialog):
         self.close()
         return GLib.SOURCE_REMOVE
 
-    def _on_download_complete(self, path: Optional[Path]):
+    def _on_download_complete(self, path: Path | None):
         """Handle download completion"""
         if path:
             self.status_label.set_text(_("Downloaded: {}").format(path.name))

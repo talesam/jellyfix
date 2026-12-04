@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
 import os
 
 # Application version
@@ -15,7 +14,7 @@ class Config:
 
     # Diretórios
     work_dir: Path = field(default_factory=Path.cwd)
-    log_file: Optional[Path] = None
+    log_file: Path | None = None
 
     # Operações
     rename_por2: bool = True  # Mantido por compatibilidade, mas agora renomeia TODAS as variações
@@ -241,7 +240,7 @@ class Config:
 
 
 # Configuração global (singleton pattern)
-_config: Optional[Config] = None
+_config: Config | None = None
 
 
 def get_config() -> Config:

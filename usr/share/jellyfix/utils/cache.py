@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # cache.py - Cache management with automatic expiration
 #
@@ -26,7 +25,7 @@ Usage:
 """
 
 from pathlib import Path
-from typing import Optional, Dict, Any
+from typing import Any
 import json
 import hashlib
 import logging
@@ -58,7 +57,7 @@ class CacheManager:
 
         self.index_file = self.cache_dir / 'index.json'
         self.expiration_days = expiration_days
-        self.index: Dict[str, Dict[str, Any]] = {}
+        self.index: dict[str, dict[str, Any]] = {}
         self._lock = threading.RLock()
 
         self._load_index()
@@ -67,7 +66,7 @@ class CacheManager:
     def _load_index(self):
         """Load the index; one that cannot be read or parsed starts the cache fresh."""
         try:
-            with open(self.index_file, 'r', encoding='utf-8') as f:
+            with open(self.index_file, encoding='utf-8') as f:
                 index = json.load(f)
             if not isinstance(index, dict):
                 raise ValueError(f"top level is {type(index).__name__}, not an object")
@@ -136,7 +135,7 @@ class CacheManager:
         hash_digest = hashlib.sha256(key.encode()).hexdigest()
         return f"{hash_digest}.{ext}"
 
-    def get(self, key: str) -> Optional[str]:
+    def get(self, key: str) -> str | None:
         """
         Get cached file path if exists and not expired.
 

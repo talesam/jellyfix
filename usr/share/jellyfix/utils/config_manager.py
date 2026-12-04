@@ -5,7 +5,7 @@ import os
 import stat
 import tempfile
 from pathlib import Path
-from typing import Optional, Dict, Any
+from typing import Any
 
 from .atomic_write import write_atomically
 from .logger import get_logger
@@ -32,7 +32,7 @@ class ConfigManager:
             except PermissionError as e:
                 get_logger().warning(f"Config directory stays readable by others: {e}")
 
-    def load(self) -> Dict[str, Any]:
+    def load(self) -> dict[str, Any]:
         """Return the saved settings, or {} when there is no config file.
 
         A config.json that does not parse is moved aside and config.bak, the
@@ -48,8 +48,8 @@ class ConfigManager:
             return self._restore_backup()
 
     @staticmethod
-    def _read_object(path: Path) -> Dict[str, Any]:
-        with open(path, 'r', encoding='utf-8') as f:
+    def _read_object(path: Path) -> dict[str, Any]:
+        with open(path, encoding='utf-8') as f:
             config = json.load(f)
         if not isinstance(config, dict):
             raise ValueError(f"top level is {type(config).__name__}, not an object")
@@ -72,7 +72,7 @@ class ConfigManager:
         except OSError as e:
             get_logger().warning(f"Could not make {corrupt_name} private: {e}")
 
-    def _restore_backup(self) -> Dict[str, Any]:
+    def _restore_backup(self) -> dict[str, Any]:
         backup_file = self.config_file.with_suffix('.bak')
         try:
             config = self._read_object(backup_file)
@@ -85,7 +85,7 @@ class ConfigManager:
         get_logger().warning(f"Config restored from {backup_file}")
         return config
 
-    def _load_or_empty(self) -> Dict[str, Any]:
+    def _load_or_empty(self) -> dict[str, Any]:
         """load() for readers: an unreadable file is reported and read as empty."""
         try:
             return self.load()
@@ -93,7 +93,7 @@ class ConfigManager:
             get_logger().warning(f"Config file unreadable ({self.config_file}): {e} — using defaults")
             return {}
 
-    def save(self, config: Dict[str, Any]):
+    def save(self, config: dict[str, Any]):
         """
         Salva configurações no arquivo JSON.
 
@@ -146,7 +146,7 @@ class ConfigManager:
             del config[key]
             self.save(config)
 
-    def get_tmdb_api_key(self) -> Optional[str]:
+    def get_tmdb_api_key(self) -> str | None:
         """Obtém chave da API TMDB"""
         return self.get('tmdb_api_key')
 
@@ -170,7 +170,7 @@ class ConfigManager:
         return self._normalize_accounts(self._load_or_empty())
 
     @staticmethod
-    def _normalize_accounts(config: Dict[str, Any]) -> list:
+    def _normalize_accounts(config: dict[str, Any]) -> list:
         accounts = []
         seen = set()
         for account in config.get('opensubtitles_accounts') or []:
@@ -328,7 +328,7 @@ class ConfigManager:
         config.pop('clear_recent_on_start', None)
         self.save(config)
 
-    def get_last_directory(self) -> Optional[str]:
+    def get_last_directory(self) -> str | None:
         """Get last opened directory for file chooser"""
         return self.get('last_directory')
 

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # core/subtitle_manager.py - Automatic subtitle downloading
 #
@@ -19,7 +18,7 @@ Implements a 3-level search strategy:
 import os
 import time
 from pathlib import Path
-from typing import List, Dict, Optional, Set, Any, Tuple
+from typing import Any
 from dataclasses import dataclass
 import re
 
@@ -255,9 +254,9 @@ class SubtitleManager:
 
         self._opensubtitles_accounts = self._configured_opensubtitles_accounts()
         self._opensubtitles_account_index = 0
-        self._exhausted_opensubtitles_accounts: Set[int] = set()
+        self._exhausted_opensubtitles_accounts: set[int] = set()
         # Quota queried at most once per account and execution.
-        self._quota_cache: Dict[str, Optional[Dict[str, Any]]] = {}
+        self._quota_cache: dict[str, dict[str, Any] | None] = {}
         # A sessão só é descartada uma vez por execução
         self._token_reset_done = False
         # Criado sob demanda por resolve_search_titles; o próprio fetcher
@@ -280,7 +279,7 @@ class SubtitleManager:
     # Shared helpers (single source of truth for languages / providers)
     # ------------------------------------------------------------------
 
-    def _build_languages(self, languages: Optional[List[str]]) -> Set:
+    def _build_languages(self, languages: list[str] | None) -> set:
         """Convert ISO 639-2 codes into a set of babelfish Language objects.
 
         Portuguese variants are special-cased: OpenSubtitles.com returns the
@@ -290,7 +289,7 @@ class SubtitleManager:
         if not languages:
             languages = self.config.kept_languages or ['por', 'eng']
 
-        langs: Set = set()
+        langs: set = set()
         for lang in languages:
             lang = str(lang).lower()
             if lang in ("por-pt", "pt-pt"):
@@ -376,17 +375,17 @@ class SubtitleManager:
             return 'por-pt'
         return lang_code
 
-    def _get_providers(self) -> List[str]:
+    def _get_providers(self) -> list[str]:
         """Primary providers, from config with a safe default."""
         return list(getattr(self.config, 'subtitle_providers', None) or DEFAULT_PROVIDERS)
 
-    def _get_extra_providers(self) -> List[str]:
+    def _get_extra_providers(self) -> list[str]:
         """Fallback providers, queried only when the primaries find nothing."""
         return list(getattr(self.config, 'subtitle_extra_providers', None) or DEFAULT_EXTRA_PROVIDERS)
 
-    def _configured_opensubtitles_accounts(self) -> List[Dict[str, str]]:
+    def _configured_opensubtitles_accounts(self) -> list[dict[str, str]]:
         """Normalize multi-account config and retain legacy compatibility."""
-        accounts: List[Dict[str, str]] = []
+        accounts: list[dict[str, str]] = []
         seen = set()
         for raw in getattr(self.config, 'opensubtitles_accounts', None) or []:
             if not isinstance(raw, dict):
@@ -426,7 +425,7 @@ class SubtitleManager:
             from subliminal.cache import region
             region.invalidate(hard=True)
 
-    def _active_opensubtitles_account(self) -> Dict[str, str]:
+    def _active_opensubtitles_account(self) -> dict[str, str]:
         """Return the account currently used by the provider."""
         self._sync_opensubtitles_accounts()
         if not self._opensubtitles_accounts:
@@ -453,7 +452,7 @@ class SubtitleManager:
         """Seconds each subtitle provider request may take."""
         return int(getattr(self.config, 'subtitle_timeout', 15) or 15)
 
-    def _get_provider_configs(self) -> Dict[str, Dict[str, Any]]:
+    def _get_provider_configs(self) -> dict[str, dict[str, Any]]:
         """Build per-provider tuning passed to subliminal.
 
         Crucially bounds opensubtitles.com pagination: the default (unbounded)
@@ -465,7 +464,7 @@ class SubtitleManager:
         max_pages = int(getattr(self.config, 'subtitle_max_pages', 1) or 1)
         timeout = self._request_timeout()
 
-        oscom: Dict[str, Any] = {
+        oscom: dict[str, Any] = {
             'max_result_pages': max_pages,
             'timeout': timeout,
         }
@@ -490,7 +489,7 @@ class SubtitleManager:
         self._sync_opensubtitles_accounts()
         return bool(self._opensubtitles_accounts)
 
-    def _opensubtitles_login(self, username: str, password: str, apikey: str) -> Tuple[Any, Dict[str, str]]:
+    def _opensubtitles_login(self, username: str, password: str, apikey: str) -> tuple[Any, dict[str, str]]:
         """POST to the opensubtitles.com login endpoint; returns the response and the headers sent.
 
         An empty apikey sends subliminal's own application key.
@@ -514,7 +513,7 @@ class SubtitleManager:
         )
         return response, headers
 
-    def test_opensubtitles_login(self, username: str, password: str) -> Tuple[bool, str]:
+    def test_opensubtitles_login(self, username: str, password: str) -> tuple[bool, str]:
         """Verify opensubtitles.com credentials, returning (ok, message).
 
         Calls the login endpoint directly so we can surface the API's real error
@@ -566,7 +565,7 @@ class SubtitleManager:
         except Exception as e:
             return False, str(e)
 
-    def get_opensubtitles_quota(self) -> Optional[Dict[str, Any]]:
+    def get_opensubtitles_quota(self) -> dict[str, Any] | None:
         """Query the daily quota for the active opensubtitles.com account.
 
         Contas gratuitas têm um limite baixo (20 downloads/dia). Ao estourar,
@@ -666,7 +665,7 @@ class SubtitleManager:
 
         return False
 
-    def _retry_after_token_reset(self, sub: Any, provider_configs: Dict) -> bool:
+    def _retry_after_token_reset(self, sub: Any, provider_configs: dict) -> bool:
         """Descarta a sessão guardada e tenta baixar de novo (uma vez).
 
         Só faz sentido quando AINDA HÁ cota: aí o conteúdo vazio não é limite
@@ -752,7 +751,7 @@ class SubtitleManager:
         return _("Download refused by opensubtitles.com. Check the login in Settings.")
 
     @staticmethod
-    def _normalize_requested_languages(languages: List[str]) -> List[str]:
+    def _normalize_requested_languages(languages: list[str]) -> list[str]:
         """Normalize and deduplicate requested language codes in order."""
         from ..utils.helpers import normalize_language_code
 
@@ -763,13 +762,13 @@ class SubtitleManager:
                 normalized.append(code)
         return normalized
 
-    def _existing_subtitle_languages(self, video_path: Path) -> Dict[str, List[Path]]:
+    def _existing_subtitle_languages(self, video_path: Path) -> dict[str, list[Path]]:
         """Find language-tagged sidecars belonging to one video."""
         from ..utils.helpers import (
             SUBTITLE_EXTENSIONS, detect_subtitle_language, parse_subtitle_name,
         )
 
-        existing: Dict[str, List[Path]] = {}
+        existing: dict[str, list[Path]] = {}
         try:
             candidates = video_path.parent.iterdir()
         except OSError:
@@ -798,16 +797,16 @@ class SubtitleManager:
                 existing.setdefault(language, []).append(candidate)
         return existing
 
-    def download_subtitles(self, video_path: Path, languages: Optional[List[str]] = None, 
-                           providers: Optional[List[str]] = None,
-                           tmdb_title: Optional[str] = None,
-                           tmdb_year: Optional[int] = None,
-                           tmdb_id: Optional[int] = None,
+    def download_subtitles(self, video_path: Path, languages: list[str] | None = None, 
+                           providers: list[str] | None = None,
+                           tmdb_title: str | None = None,
+                           tmdb_year: int | None = None,
+                           tmdb_id: int | None = None,
                            is_episode: bool = False,
-                           season: Optional[int] = None,
-                           episode: Optional[int] = None,
+                           season: int | None = None,
+                           episode: int | None = None,
                            min_score: int = 0,
-                           search_titles: Optional[List[str]] = None) -> Dict[str, List[Path]]:
+                           search_titles: list[str] | None = None) -> dict[str, list[Path]]:
         """
         Download subtitles for a video file using multi-level search.
 
@@ -852,7 +851,7 @@ class SubtitleManager:
         existing = self._existing_subtitle_languages(video_path)
         satisfied = set(languages) & set(existing)
         missing_langs = set(languages) - satisfied
-        all_results: Dict[str, List[Path]] = {language: [] for language in satisfied}
+        all_results: dict[str, list[Path]] = {language: [] for language in satisfied}
 
         if satisfied:
             self.logger.info(
@@ -914,13 +913,13 @@ class SubtitleManager:
 
     def download_subtitles_batch(
         self,
-        video_paths: List[Path],
-        languages: Optional[List[str]] = None,
-        providers: Optional[List[str]] = None,
-        metadata_map: Optional[Dict[Path, dict]] = None,
+        video_paths: list[Path],
+        languages: list[str] | None = None,
+        providers: list[str] | None = None,
+        metadata_map: dict[Path, dict] | None = None,
         min_score: int = 0,
         progress_callback=None,
-    ) -> Dict[Path, Dict[str, List[Path]]]:
+    ) -> dict[Path, dict[str, list[Path]]]:
         """
         Batch download subtitles for multiple videos.
 
@@ -947,8 +946,8 @@ class SubtitleManager:
         languages = self._normalize_requested_languages(languages)
 
         use_providers = providers or self._get_providers()
-        all_results: Dict[Path, Dict[str, List[Path]]] = {}
-        missing_by_video: Dict[Path, Set[str]] = {}
+        all_results: dict[Path, dict[str, list[Path]]] = {}
+        missing_by_video: dict[Path, set[str]] = {}
         for video_path in video_paths:
             existing = self._existing_subtitle_languages(video_path)
             satisfied = set(languages) & set(existing)
@@ -971,7 +970,7 @@ class SubtitleManager:
             vpath for vpath in video_paths
             if vpath.exists() and missing_by_video[vpath]
         ]
-        scanned: Dict[Path, Any] = {}
+        scanned: dict[Path, Any] = {}
         if existing_videos:
             # ffprobe/hashing is I/O-bound — parallelize across cores
             from concurrent.futures import ThreadPoolExecutor
@@ -988,7 +987,7 @@ class SubtitleManager:
         from subliminal import AsyncProviderPool
 
         missing_langs = {vpath: self._build_languages(list(missing_by_video[vpath])) for vpath in scanned}
-        listed: Dict[Path, List[Any]] = {}
+        listed: dict[Path, list[Any]] = {}
         try:
             with AsyncProviderPool(providers=use_providers,
                                    provider_configs=self._get_provider_configs()) as pool:
@@ -1063,7 +1062,7 @@ class SubtitleManager:
         return all_results
 
     @staticmethod
-    def _meta_titles(info: dict) -> List[str]:
+    def _meta_titles(info: dict) -> list[str]:
         """Títulos de uma entrada do metadata_map (``titles`` > ``title``)."""
         titles = info.get("titles") or ([info["title"]] if info.get("title") else [])
         return [t for t in titles if t]
@@ -1074,8 +1073,8 @@ class SubtitleManager:
             self._metadata_fetcher = MetadataFetcher()
         return self._metadata_fetcher
 
-    def resolve_search_titles(self, path: Path, fallback_title: Optional[str],
-                              is_episode: bool, tmdb_id: Optional[int] = None) -> List[str]:
+    def resolve_search_titles(self, path: Path, fallback_title: str | None,
+                              is_episode: bool, tmdb_id: int | None = None) -> list[str]:
         """Títulos para buscar legenda, do mais para o menos provável de achar.
 
         Fonte única usada pela CLI e pela GUI. Os provedores (OpenSubtitles
@@ -1096,7 +1095,7 @@ class SubtitleManager:
         if tmdb_id is None:
             tmdb_id = self.extract_tmdb_info_from_path(path)[0]
 
-        candidates: List[Optional[str]] = []
+        candidates: list[str | None] = []
         if tmdb_id:
             try:
                 fetcher = self._get_metadata_fetcher()
@@ -1111,7 +1110,7 @@ class SubtitleManager:
                 candidates += [metadata.original_title, metadata.title]
         candidates.append(fallback_title)
 
-        titles: List[str] = []
+        titles: list[str] = []
         seen = set()
         for title in candidates:
             key = ' '.join(sorted(self._words(title or '')))
@@ -1120,14 +1119,14 @@ class SubtitleManager:
                 titles.append(title.strip())
         return titles
 
-    def _search_by_titles(self, video_path: Path, titles: List[str], year: Optional[int],
-                          languages: Set[str], providers: Optional[List[str]] = None,
+    def _search_by_titles(self, video_path: Path, titles: list[str], year: int | None,
+                          languages: set[str], providers: list[str] | None = None,
                           is_episode: bool = False,
-                          season: Optional[int] = None,
-                          episode: Optional[int] = None,
-                          min_score: int = 0) -> Dict[str, List[Path]]:
+                          season: int | None = None,
+                          episode: int | None = None,
+                          min_score: int = 0) -> dict[str, list[Path]]:
         """Level 2 com fallback: tenta cada título só para os idiomas que faltam."""
-        results: Dict[str, List[Path]] = {}
+        results: dict[str, list[Path]] = {}
         missing = set(languages)
         for title in titles:
             if not missing:
@@ -1147,9 +1146,9 @@ class SubtitleManager:
             missing -= set(found)
         return results
 
-    def _search_by_hash(self, video_path: Path, langs: Set, 
-                        providers: Optional[List[str]] = None,
-                        min_score: int = 0) -> Dict[str, List[Path]]:
+    def _search_by_hash(self, video_path: Path, langs: set, 
+                        providers: list[str] | None = None,
+                        min_score: int = 0) -> dict[str, list[Path]]:
         """
         Level 1: Search subtitles by video file hash.
 
@@ -1171,12 +1170,12 @@ class SubtitleManager:
             self.logger.info(f"Hash search failed for {video_path.name}: {e}")
             return {}
 
-    def _search_by_title(self, video_path: Path, title: str, year: Optional[int],
-                         langs: Set, providers: Optional[List[str]] = None,
+    def _search_by_title(self, video_path: Path, title: str, year: int | None,
+                         langs: set, providers: list[str] | None = None,
                          is_episode: bool = False,
-                         season: Optional[int] = None,
-                         episode: Optional[int] = None,
-                         min_score: int = 0) -> Dict[str, List[Path]]:
+                         season: int | None = None,
+                         episode: int | None = None,
+                         min_score: int = 0) -> dict[str, list[Path]]:
         """
         Level 2: Search subtitles by title (from TMDB metadata).
         
@@ -1275,7 +1274,7 @@ class SubtitleManager:
             return {}
     
     @staticmethod
-    def _episode_mismatch(sub: Any, season: Optional[int], episode: Optional[int]) -> Optional[str]:
+    def _episode_mismatch(sub: Any, season: int | None, episode: int | None) -> str | None:
         """Motivo para rejeitar legenda de OUTRO episódio (None = pode ser este).
 
         Só rejeita com prova: provedor que não informa temporada/episódio passa.
@@ -1294,8 +1293,8 @@ class SubtitleManager:
                     break
         return None
 
-    def _download_best_per_language(self, video: Any, video_path: Path, subtitles: List[Any], langs: Set,
-                                    min_score: int = 0) -> Dict[str, List[Path]]:
+    def _download_best_per_language(self, video: Any, video_path: Path, subtitles: list[Any], langs: set,
+                                    min_score: int = 0) -> dict[str, list[Path]]:
         """Download the best subtitle per requested sidecar code, trying the next ones only when a download fails."""
         # A por request also matches releases tagged as pt-PT, which would land as an unrequested sidecar.
         wanted = {
@@ -1303,13 +1302,13 @@ class SubtitleManager:
             else _language_code(lang)
             for lang in langs
         }
-        by_lang: Dict[str, List[Any]] = {}
+        by_lang: dict[str, list[Any]] = {}
         for sub in self._rank_subtitles(subtitles, video, min_score):
             code = self._subtitle_language_code(sub)
             if code in wanted:
                 by_lang.setdefault(code, []).append(sub)
 
-        result: Dict[str, List[Path]] = {}
+        result: dict[str, list[Path]] = {}
         for lang, candidates in by_lang.items():
             for sub in candidates[:TITLE_SEARCH_DOWNLOAD_ATTEMPTS]:
                 saved = self._save_subtitles(video, video_path, [sub])
@@ -1319,7 +1318,7 @@ class SubtitleManager:
         return result
 
     @staticmethod
-    def _rank_subtitles(subtitles: List[Any], video: Any, min_score: int = 0) -> List[Any]:
+    def _rank_subtitles(subtitles: list[Any], video: Any, min_score: int = 0) -> list[Any]:
         """Best subliminal score first, dropping those below min_score; ties keep the provider order."""
         def score(sub: Any) -> int:
             try:
@@ -1360,7 +1359,7 @@ class SubtitleManager:
         # Default to generic Portuguese
         return 'por'
     
-    def _get_language_display_info(self, sub) -> Tuple[str, str]:
+    def _get_language_display_info(self, sub) -> tuple[str, str]:
         """
         Get human-readable language name and country code from subtitle.
         
@@ -1440,12 +1439,12 @@ class SubtitleManager:
         return base_name, country
 
     def search_subtitles_manual(self, query: str, 
-                                languages: Optional[List[str]] = None,
+                                languages: list[str] | None = None,
                                 is_episode: bool = False,
-                                season: Optional[int] = None,
-                                episode: Optional[int] = None,
-                                year: Optional[int] = None,
-                                providers: Optional[List[str]] = None) -> List[SubtitleResult]:
+                                season: int | None = None,
+                                episode: int | None = None,
+                                year: int | None = None,
+                                providers: list[str] | None = None) -> list[SubtitleResult]:
         """
         Level 3: Manual search - returns list of subtitles for user selection.
         
@@ -1557,7 +1556,7 @@ class SubtitleManager:
             return []
 
     def download_selected_subtitle(self, subtitle_result: SubtitleResult, 
-                                   video_path: Path) -> Optional[Path]:
+                                   video_path: Path) -> Path | None:
         """
         Download a specific subtitle selected by user.
         
@@ -1630,7 +1629,7 @@ class SubtitleManager:
         detected = chardet.detect(sub.content).get('encoding')
         return sub.content.decode(detected or 'latin-1', errors='replace')
 
-    def _write_subtitle(self, sub: Any, video_path: Path, language: str) -> Optional[Path]:
+    def _write_subtitle(self, sub: Any, video_path: Path, language: str) -> Path | None:
         """Write a downloaded subtitle beside its video as <video>.<language><extension>.
 
         Returns None, writing nothing, when the content is no subtitle subliminal
@@ -1680,7 +1679,7 @@ class SubtitleManager:
                 pass
 
     def _save_subtitles(self, video, video_path: Path, 
-                        downloaded_subs: List) -> Dict[str, List[Path]]:
+                        downloaded_subs: list) -> dict[str, list[Path]]:
         """Save downloaded subtitles and normalize language codes to 3-letter format.
         
         Note: We download content manually and save to video_path location to ensure
@@ -1751,7 +1750,7 @@ class SubtitleManager:
         return result
 
     @staticmethod
-    def extract_tmdb_info_from_path(path: Path) -> Tuple[Optional[int], Optional[str], Optional[int]]:
+    def extract_tmdb_info_from_path(path: Path) -> tuple[int | None, str | None, int | None]:
         """
         Extract TMDB ID, title and year from a file path.
         

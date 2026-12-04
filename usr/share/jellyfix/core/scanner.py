@@ -1,7 +1,6 @@
 """Scanner de arquivos e análise de bibliotecas"""
 
 from pathlib import Path
-from typing import List
 from dataclasses import dataclass, field
 from ..utils.helpers import (
     detect_subtitle_language, is_video_file, is_subtitle_file, is_image_file,
@@ -18,26 +17,26 @@ class ScanResult:
     """Resultado do scan de uma biblioteca"""
 
     # Arquivos encontrados
-    video_files: List[Path] = field(default_factory=list)
-    subtitle_files: List[Path] = field(default_factory=list)
-    image_files: List[Path] = field(default_factory=list)
-    other_files: List[Path] = field(default_factory=list)
+    video_files: list[Path] = field(default_factory=list)
+    subtitle_files: list[Path] = field(default_factory=list)
+    image_files: list[Path] = field(default_factory=list)
+    other_files: list[Path] = field(default_factory=list)
 
     # Legendas por categoria
-    variant_subtitles: List[Path] = field(default_factory=list)  # .lang2.srt, .lang3.srt, etc.
-    no_lang_subtitles: List[Path] = field(default_factory=list)  # .srt sem código
-    foreign_subtitles: List[Path] = field(default_factory=list)  # Idiomas estrangeiros
-    kept_subtitles: List[Path] = field(default_factory=list)  # Idiomas mantidos (.por, .eng, etc.)
+    variant_subtitles: list[Path] = field(default_factory=list)  # .lang2.srt, .lang3.srt, etc.
+    no_lang_subtitles: list[Path] = field(default_factory=list)  # .srt sem código
+    foreign_subtitles: list[Path] = field(default_factory=list)  # Idiomas estrangeiros
+    kept_subtitles: list[Path] = field(default_factory=list)  # Idiomas mantidos (.por, .eng, etc.)
 
     # Arquivos indesejados
-    unwanted_images: List[Path] = field(default_factory=list)
-    nfo_files: List[Path] = field(default_factory=list)
-    non_media_files: List[Path] = field(default_factory=list)  # Arquivos que não são .srt ou .mp4
+    unwanted_images: list[Path] = field(default_factory=list)
+    nfo_files: list[Path] = field(default_factory=list)
+    non_media_files: list[Path] = field(default_factory=list)  # Arquivos que não são .srt ou .mp4
 
     # Extras do Jellyfin (trailers, bastidores, samples...). Coletados só para
     # exibição/estatística: NUNCA entram em video_files, para não serem
     # renomeados como se fossem filmes.
-    extras_files: List[Path] = field(default_factory=list)
+    extras_files: list[Path] = field(default_factory=list)
 
     # Estatísticas
     total_movies: int = 0

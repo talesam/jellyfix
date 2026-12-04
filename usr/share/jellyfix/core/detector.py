@@ -3,7 +3,6 @@
 import re
 from pathlib import Path
 from enum import Enum
-from typing import Optional
 from ..utils.helpers import extract_season_episode, extract_year, is_video_file, normalize_spaces
 
 # Pre-compiled patterns for title extraction
@@ -34,11 +33,11 @@ class MediaInfo:
     def __init__(self, file_path: Path):
         self.file_path = file_path
         self.media_type = MediaType.UNKNOWN
-        self.season: Optional[int] = None
-        self.episode_start: Optional[int] = None
-        self.episode_end: Optional[int] = None
-        self.year: Optional[int] = None
-        self.title: Optional[str] = None
+        self.season: int | None = None
+        self.episode_start: int | None = None
+        self.episode_end: int | None = None
+        self.year: int | None = None
+        self.title: str | None = None
 
         self._detect()
 

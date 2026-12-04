@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # gui/widgets/operations_list.py - Operations list view
 #
@@ -22,7 +21,8 @@ gi.require_version('Adw', '1')
 from bisect import bisect_left
 from gettext import ngettext
 from types import SimpleNamespace
-from typing import Optional, Callable, List
+from typing import Optional
+from collections.abc import Callable
 
 from gi.repository import Adw, Gio, GObject, Gtk, Pango
 
@@ -47,7 +47,7 @@ class OperationItem(GObject.Object):
         self.search_key = f"{operation.source.name}\n{operation.destination.name}".lower()
 
 
-def _grouped(operations: List[RenameOperation]) -> List[OperationItem]:
+def _grouped(operations: list[RenameOperation]) -> list[OperationItem]:
     """Each video followed by the subtitles named after it, then the other subtitles, then the rest."""
     videos = [op for op in operations if is_video_file(op.source)]
     subtitles = [op for op in operations if is_subtitle_file(op.source)]
@@ -173,9 +173,9 @@ _FILTER_KINDS = {
 class OperationsListView(Gtk.Box):
     """Operations list view widget"""
 
-    def __init__(self, on_operation_selected: Optional[Callable] = None,
-                 on_apply_clicked: Optional[Callable] = None,
-                 on_download_subs_clicked: Optional[Callable] = None):
+    def __init__(self, on_operation_selected: Callable | None = None,
+                 on_apply_clicked: Callable | None = None,
+                 on_download_subs_clicked: Callable | None = None):
         """
         Initialize operations list.
 
@@ -189,7 +189,7 @@ class OperationsListView(Gtk.Box):
         self.on_operation_selected = on_operation_selected
         self.on_apply_clicked = on_apply_clicked
         self.on_download_subs_clicked = on_download_subs_clicked
-        self.operations: List[RenameOperation] = []
+        self.operations: list[RenameOperation] = []
         # What the search and the type buttons let through; kinds is empty for All.
         self._shown = SimpleNamespace(search="", kinds=())
 
@@ -400,7 +400,7 @@ class OperationsListView(Gtk.Box):
             videos = [item.operation for item in self._visible if is_video_file(item.operation.source)]
             self.on_download_subs_clicked(videos)
 
-    def set_operations(self, operations: List[RenameOperation]):
+    def set_operations(self, operations: list[RenameOperation]):
         """
         Set operations to display.
 

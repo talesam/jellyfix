@@ -3,10 +3,9 @@
 import os
 import tempfile
 from pathlib import Path
-from typing import Optional
 
 
-def write_atomically(path: Path, content: bytes, mode: Optional[int] = None):
+def write_atomically(path: Path, content: bytes, mode: int | None = None):
     """Replace path with content through a temporary file in the same folder.
 
     Without mode the new file is readable by its owner only (mkstemp creates

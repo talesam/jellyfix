@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # gui/windows/search_dialog.py - Manual title search dialog
 #
@@ -11,7 +10,7 @@ Shows a grid of results with posters for the user to choose.
 
 import threading
 from gettext import ngettext
-from typing import Callable, Optional
+from collections.abc import Callable
 
 import gi
 gi.require_version('Gtk', '4.0')
@@ -95,7 +94,7 @@ class SearchDialog(Adw.Dialog):
     """Dialog for manually searching TMDB"""
     
     def __init__(self, image_manager: ImageManager, query: str = "", is_movie: bool = True,
-                 on_select: Optional[Callable[[Metadata], None]] = None):
+                 on_select: Callable[[Metadata], None] | None = None):
         super().__init__()
 
         self.image_manager = image_manager

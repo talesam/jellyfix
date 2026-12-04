@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # gui/windows/simulation_window.py - Pré-visualização detalhada (dry-run)
 #

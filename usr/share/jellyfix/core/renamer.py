@@ -1,7 +1,6 @@
 """Sistema de renomeação de arquivos para padrão Jellyfin"""
 
 from pathlib import Path
-from typing import Optional, List, Dict
 from dataclasses import dataclass
 from gettext import ngettext
 import errno
@@ -53,7 +52,7 @@ def _title_key(name: str) -> str:
     return clean_filename(name.rstrip(" -")).lower()
 
 
-def _media_folder_name(title: str, year: Optional[int], metadata) -> str:
+def _media_folder_name(title: str, year: int | None, metadata) -> str:
     """Jellyfin folder name "Title (Year) [tmdbid-N]"; the provider tag needs metadata."""
     name = f"{title} ({year})" if year else title
     if metadata and metadata.tmdb_id:
@@ -123,7 +122,7 @@ def _move_file(source: Path, destination: Path) -> None:
 
 
 def map_to_tmdb_episode(season: int, ep_start: int, ep_end: int,
-                        season_counts: Dict[int, int]) -> Optional[tuple]:
+                        season_counts: dict[int, int]) -> tuple | None:
     """
     Converte para a numeração do TMDB um episódio cujo SxxExx não existe lá.
 
@@ -151,7 +150,7 @@ def map_to_tmdb_episode(season: int, ep_start: int, ep_end: int,
         if not previous or ep_start <= season_counts[max(previous)]:
             return None
 
-    def locate(absolute: int) -> Optional[tuple]:
+    def locate(absolute: int) -> tuple | None:
         offset = 0
         for number in sorted(s for s in season_counts if s > 0):
             count = season_counts[number]
@@ -167,7 +166,7 @@ def map_to_tmdb_episode(season: int, ep_start: int, ep_end: int,
     return start[0], start[1], end[1]
 
 
-def video_companions(video_path: Path) -> List[Path]:
+def video_companions(video_path: Path) -> list[Path]:
     """Files beside a video that carry its name: subtitles, .nfo and images.
 
     A subtitle belongs to the video its parse_subtitle_name base names exactly,
@@ -234,17 +233,17 @@ class RenameOperation:
 class Renamer:
     """Gerenciador de renomeação de arquivos"""
 
-    def __init__(self, metadata_fetcher: Optional[MetadataFetcher] = None):
+    def __init__(self, metadata_fetcher: MetadataFetcher | None = None):
         self.config = get_config()
         self.logger = get_logger()
-        self.operations: List[RenameOperation] = []
+        self.operations: list[RenameOperation] = []
         # Também inicializados por plan_operations/replan; aqui para que chamar
         # um planejador isolado (testes, GUI) nunca esbarre em atributo ausente.
         self.planned_destinations: set = set()
-        self.video_operations_map: Dict[str, RenameOperation] = {}
+        self.video_operations_map: dict[str, RenameOperation] = {}
         # (video, media folder name, is show, year, candidate titles) per
         # planned video; the folder is None when it has no title.
-        self._planned_titles: List[tuple] = []
+        self._planned_titles: list[tuple] = []
         # Usa o metadata_fetcher fornecido (com cache de escolhas) ou cria novo
         if metadata_fetcher:
             self.metadata_fetcher = metadata_fetcher
@@ -280,7 +279,7 @@ class Renamer:
         title = clean_filename(_RE_STACK_PART.sub("", normalize_spaces(media_info.title or file_path.stem)))
         return title, extract_year(file_path.stem)
 
-    def _settle_work_dir_role(self, chosen: Path) -> Optional[RenameOperation]:
+    def _settle_work_dir_role(self, chosen: Path) -> RenameOperation | None:
         """Organize inside the chosen folder, and rename it, when it holds one title.
 
         The planners put every title in a subfolder of work_dir. When every
@@ -348,7 +347,7 @@ class Renamer:
         user = os.geteuid()
         return not parent.st_mode & stat.S_ISVTX or user in (0, parent.st_uid, os.stat(self.work_dir).st_uid)
 
-    def _unplanned_videos_match(self, is_show: bool, year: Optional[int], titles: set) -> bool:
+    def _unplanned_videos_match(self, is_show: bool, year: int | None, titles: set) -> bool:
         """Whether every main video under work_dir left out of the plan is that title, by its name alone."""
         planned_paths = {video.resolve() for video, *_rest in self._planned_titles}
         for video in self.work_dir.rglob('*'):
@@ -387,7 +386,7 @@ class Renamer:
             operations.append(op)
         self.operations = operations
 
-    def plan_operations(self, directory: Path, scan_result=None) -> List[RenameOperation]:
+    def plan_operations(self, directory: Path, scan_result=None) -> list[RenameOperation]:
         """
         Planeja todas as operações de renomeação.
 
@@ -472,8 +471,8 @@ class Renamer:
         return self.operations
 
     def replan_for_video_with_metadata(
-        self, video_path: Path, metadata, work_dir: Optional[Path] = None
-    ) -> List[RenameOperation]:
+        self, video_path: Path, metadata, work_dir: Path | None = None
+    ) -> list[RenameOperation]:
         """
         Re-planeja operações para um vídeo específico usando novo metadata fornecido manualmente.
         Retorna lista de novas operações que devem substituir as antigas.
@@ -638,7 +637,7 @@ class Renamer:
             self.operations.append(work_dir_rename)
         return self.operations
 
-    def _plan_movie_rename_with_metadata(self, file_path: Path, media_info, metadata) -> Optional[RenameOperation]:
+    def _plan_movie_rename_with_metadata(self, file_path: Path, media_info, metadata) -> RenameOperation | None:
         """
         Planeja renomeação de filme usando metadata fornecido (não busca TMDB).
         Retorna a operação planejada ou None.
@@ -795,7 +794,7 @@ class Renamer:
         )
         return mapped
 
-    def _plan_tvshow_rename_with_metadata(self, file_path: Path, media_info, metadata) -> Optional[RenameOperation]:
+    def _plan_tvshow_rename_with_metadata(self, file_path: Path, media_info, metadata) -> RenameOperation | None:
         """
         Planeja renomeação de série usando metadata fornecido (não busca TMDB).
         Retorna a operação planejada ou None.
@@ -841,7 +840,7 @@ class Renamer:
 
         return None
 
-    def _episode_destination(self, file_path: Path, title: str, year: Optional[int], metadata,
+    def _episode_destination(self, file_path: Path, title: str, year: int | None, metadata,
                              episode: tuple, titles: tuple) -> tuple:
         """Plan an episode's place: (series folder, new series folder, new path).
 
@@ -872,7 +871,7 @@ class Renamer:
             new_series_folder = self.work_dir / expected_series_folder
         return series_folder, new_series_folder, new_series_folder / format_season_folder(season) / new_name
 
-    def _apply_lookup(self, title: str, year: Optional[int], metadata) -> tuple:
+    def _apply_lookup(self, title: str, year: int | None, metadata) -> tuple:
         """Report a metadata lookup and return the (title, year) to name the media with."""
         if not metadata:
             self.logger.warning(_("✗ Not found: %s") % title)
@@ -905,7 +904,7 @@ class Renamer:
             self._plan_tvshow_rename(file_path, media_info)
 
     @staticmethod
-    def _extract_pinned_tmdbid(file_path: Path) -> Optional[int]:
+    def _extract_pinned_tmdbid(file_path: Path) -> int | None:
         """Extrai um tmdbid fixado na pasta-pai (ex.: 'Filme (2020) [tmdbid-603]').
 
         Verifica também a pasta avó, caso o arquivo esteja um nível abaixo.
@@ -1043,7 +1042,7 @@ class Renamer:
                 reason=reason
             ))
 
-    def _plan_subtitle_companion(self, subtitle_files: List[Path], video_files: List[Path]) -> List[Path]:
+    def _plan_subtitle_companion(self, subtitle_files: list[Path], video_files: list[Path]) -> list[Path]:
         """
         Processa legendas que acompanham vídeos.
         Quando um vídeo é movido/renomeado, a legenda correspondente também é.
@@ -1262,7 +1261,7 @@ class Renamer:
             file_size = 0
         return calculate_subtitle_quality(path, file_size=file_size)
 
-    def _build_episode_video_index(self, video_files: List[Path], video_file_set: set) -> Dict:
+    def _build_episode_video_index(self, video_files: list[Path], video_file_set: set) -> dict:
         """Indexa os episódios por (pasta de origem, SxxExx) → (vídeo, caminho final).
 
         Inclui vídeos que NÃO serão alterados (já estão no padrão), que é
@@ -1279,8 +1278,8 @@ class Renamer:
             if op.source in video_file_set
         }
 
-        index: Dict = {}
-        series_by_folder: Dict[Path, set] = {}
+        index: dict = {}
+        series_by_folder: dict[Path, set] = {}
         for video in video_files:
             # Mesma trava de _plan_video_rename: [tmdbid-N] fora de pasta de
             # temporada é planejado como filme — filme não recebe legenda por SxxExx.
@@ -1308,7 +1307,7 @@ class Renamer:
         return {key: entry for key, entry in index.items() if key[0] not in mixed_folders}
 
     def _match_subtitle_by_episode(self, subtitle_path: Path, subtitle_base: str,
-                                   episode_index: Dict) -> Optional[tuple]:
+                                   episode_index: dict) -> tuple | None:
         """Encontra o vídeo de uma legenda avulsa pelo SxxExx, na mesma pasta.
 
         Multi-episódio só casa com o mesmo intervalo (S01E01-E02 ≠ S01E01).
@@ -1449,7 +1448,7 @@ class Renamer:
             numbers.update(range(1, max(numbers) + 1))
         return numbers
 
-    def _plan_subtitle_variants(self, subtitle_files: List[Path], directory: Path):
+    def _plan_subtitle_variants(self, subtitle_files: list[Path], directory: Path):
         """
         Processa legendas de forma inteligente em 2 fases.
 
@@ -1760,7 +1759,7 @@ class Renamer:
                         reason=_("Add the detected language code (.%s)") % detected_language
                     ))
 
-    def _plan_extra_files(self, directory: Path, video_files: List[Path], scan_result=None):
+    def _plan_extra_files(self, directory: Path, video_files: list[Path], scan_result=None):
         """
         Planeja movimentação e renomeação de arquivos extras (NFO, imagens, etc) que acompanham vídeos.
 
@@ -1792,8 +1791,8 @@ class Renamer:
             allowed_files.update(scan_result.kept_subtitles)
             allowed_files.update(scan_result.unwanted_images)
 
-        video_moves: Dict[Path, List[tuple]] = {}  # old_folder -> [(old_stem, new_folder)]
-        renamed_in_place: Dict[Path, Dict[str, str]] = {}  # folder -> {old_stem: new_stem}
+        video_moves: dict[Path, list[tuple]] = {}  # old_folder -> [(old_stem, new_folder)]
+        renamed_in_place: dict[Path, dict[str, str]] = {}  # folder -> {old_stem: new_stem}
         video_rename_map = {}  # old_stem -> new_stem para renomear NFO
         video_file_set = set(video_files)  # lookup O(1)
 
@@ -1996,7 +1995,7 @@ class Renamer:
         for old_folder, new_folder in media_folder_map.items():
             self._plan_extras_following_video(old_folder, new_folder, planned_sources)
 
-    def _plan_non_media_removal(self, non_media_files: List[Path]):
+    def _plan_non_media_removal(self, non_media_files: list[Path]):
         """
         Planeja remoção de arquivos que não sejam .srt ou .mp4.
 
@@ -2018,7 +2017,7 @@ class Renamer:
             ))
             planned_sources.add(file_path)
 
-    def execute_operations(self, dry_run: bool = True) -> Dict[str, int]:
+    def execute_operations(self, dry_run: bool = True) -> dict[str, int]:
         """
         Executa as operações planejadas.
 
@@ -2042,8 +2041,8 @@ class Renamer:
         source_folders = set()
 
         # Rollback log: stores completed operations for reversal on failure
-        completed_ops: List[RenameOperation] = []
-        created_folders: List[Path] = []
+        completed_ops: list[RenameOperation] = []
+        created_folders: list[Path] = []
 
         # Irreversible deletes run after the reversible moves: if one fails,
         # nothing is deleted. The chosen folder's own rename runs last, once
@@ -2216,7 +2215,7 @@ class Renamer:
 
         return stats
 
-    def _rollback(self, completed_ops: List[RenameOperation], created_folders: List[Path]) -> int:
+    def _rollback(self, completed_ops: list[RenameOperation], created_folders: list[Path]) -> int:
         """Reverte operações concluídas em ordem inversa.
 
         Move/rename operations are reversed (destination → source), then the
@@ -2229,7 +2228,7 @@ class Renamer:
             Quantidade de operações efetivamente revertidas.
         """
         stop_signals = (signal.SIGINT, signal.SIGTERM)
-        deferred: List[int] = []
+        deferred: list[int] = []
         previous_handlers = {}
         # The mask holds a signal only for this thread: another thread (GTK starts
         # several) still takes it and Python runs the handler here, so the main
@@ -2272,7 +2271,7 @@ class Renamer:
             for signum in dict.fromkeys(deferred):
                 signal.raise_signal(signum)
 
-    def _plan_mirabel_fixes(self, subtitle_files: List[Path]) -> List[Path]:
+    def _plan_mirabel_fixes(self, subtitle_files: list[Path]) -> list[Path]:
         """
         Identifica arquivos Mirabel e guarda informações para renomeação posterior.
 

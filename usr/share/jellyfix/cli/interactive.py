@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # cli/interactive.py - Interactive CLI mode with full menus
 #
@@ -12,7 +11,6 @@ for scanning and organizing Jellyfin libraries.
 """
 
 from pathlib import Path
-from typing import Optional
 import questionary
 from questionary import Style
 from rich.markup import escape
@@ -162,7 +160,7 @@ class InteractiveCLI:
             self.config.work_dir = renamer.work_dir
             show_info(_("Library folder renamed to: %s") % renamer.work_dir)
 
-    def _main_menu(self) -> Optional[str]:
+    def _main_menu(self) -> str | None:
         """
         Display main menu and get user choice.
 
@@ -391,7 +389,7 @@ class InteractiveCLI:
 
         questionary.press_any_key_to_continue().ask()
 
-    def _select_directory(self, default: Optional[Path] = None) -> Optional[Path]:
+    def _select_directory(self, default: Path | None = None) -> Path | None:
         """
         Interactive directory selector.
 

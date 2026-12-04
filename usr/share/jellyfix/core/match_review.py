@@ -2,7 +2,7 @@
 
 import sys
 from pathlib import Path
-from typing import Any, NamedTuple, Optional
+from typing import Any, NamedTuple
 
 from ..utils.i18n import _
 from ..utils.logger import get_logger
@@ -37,7 +37,7 @@ class ChoiceUnavailable(Exception):
     """The interactive prompt could not run, so nobody chose a result."""
 
 
-def choose_candidate(results, fields: TmdbFields, search_title: str, year: Optional[int]) -> Optional[Any]:
+def choose_candidate(results, fields: TmdbFields, search_title: str, year: int | None) -> Any | None:
     """Ask which of the first ten TMDB results is the searched title; None when skipped.
 
     Raises ChoiceUnavailable when questionary is missing or there is no terminal.

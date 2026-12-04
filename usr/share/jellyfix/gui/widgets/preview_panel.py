@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # gui/widgets/preview_panel.py - Preview panel with operation details
 #

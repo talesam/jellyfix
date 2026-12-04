@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # gui/widgets/dashboard.py - Dashboard view with Welcome Screen
 #

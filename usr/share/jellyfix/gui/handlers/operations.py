@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # gui/handlers/operations.py - Operations handlers for GUI
 #
@@ -24,7 +23,7 @@ import threading
 from pathlib import Path
 
 from gi.repository import Gtk, Adw, GLib
-from typing import Optional, List, Callable
+from collections.abc import Callable
 
 from ...core.scanner import scan_library
 from ...core.renamer import Renamer, video_companions
@@ -36,7 +35,7 @@ from ...utils.helpers import is_subtitle_file, is_video_file
 from ...utils.i18n import _
 
 
-def _drop_stale_folder_rename(operations: List, work_dir: Path) -> None:
+def _drop_stale_folder_rename(operations: list, work_dir: Path) -> None:
     """Drop the chosen folder's rename once a correction sends a video into a subfolder of it.
 
     The plan renames the chosen folder only when every video is organized in
@@ -67,17 +66,17 @@ class OperationsHandler:
         self.window = window
         self.logger = get_logger()
         self.config = get_config()
-        self._metadata_fetcher: Optional[MetadataFetcher] = None
-        self._image_manager: Optional[ImageManager] = None
+        self._metadata_fetcher: MetadataFetcher | None = None
+        self._image_manager: ImageManager | None = None
         # Scan, planning and poster threads reach both properties.
         self._services_lock = threading.Lock()
-        self.current_directory: Optional[Path] = None
-        self.operations: List = []
+        self.current_directory: Path | None = None
+        self.operations: list = []
         # Bumped by every scan and plan, so a late result of an older one is dropped.
         self._plan_generation = 0
 
     @property
-    def metadata_fetcher(self) -> Optional[MetadataFetcher]:
+    def metadata_fetcher(self) -> MetadataFetcher | None:
         """The shared fetcher while Fetch Metadata is on, built when first needed."""
         if not self.config.fetch_metadata:
             return None
@@ -94,7 +93,7 @@ class OperationsHandler:
                 self._image_manager = ImageManager()
             return self._image_manager
 
-    def select_directory(self, callback: Optional[Callable] = None):
+    def select_directory(self, callback: Callable | None = None):
         """
         Open directory chooser dialog.
 
@@ -134,8 +133,8 @@ class OperationsHandler:
 
         dialog.select_folder(self.window, None, on_response)
 
-    def scan_directory(self, directory: Optional[Path] = None,
-                      complete_callback: Optional[Callable] = None):
+    def scan_directory(self, directory: Path | None = None,
+                      complete_callback: Callable | None = None):
         """
         Scan directory for media files.
 
@@ -172,7 +171,7 @@ class OperationsHandler:
         thread = threading.Thread(target=scan_task, daemon=True)
         thread.start()
 
-    def _on_scan_complete(self, scan_result, generation: int, callback: Optional[Callable] = None):
+    def _on_scan_complete(self, scan_result, generation: int, callback: Callable | None = None):
         """
         Handle scan completion.
 
@@ -193,7 +192,7 @@ class OperationsHandler:
         return False  # Remove from GLib idle queue
 
     def generate_operations(self, scan_result=None, corrections=None,
-                           complete_callback: Optional[Callable] = None):
+                           complete_callback: Callable | None = None):
         """
         Generate rename operations from scanned files.
 
@@ -234,7 +233,7 @@ class OperationsHandler:
         thread = threading.Thread(target=generate_task, daemon=True)
         thread.start()
 
-    def _on_operations_complete(self, operations: List, generation: int, callback: Optional[Callable] = None):
+    def _on_operations_complete(self, operations: list, generation: int, callback: Callable | None = None):
         """
         Handle operations generation completion.
 
@@ -254,7 +253,7 @@ class OperationsHandler:
         return False  # Remove from GLib idle queue
 
     def correct_operations(
-        self, operations: List, corrections: dict, complete_callback: Callable, failed_callback: Callable
+        self, operations: list, corrections: dict, complete_callback: Callable, failed_callback: Callable
     ):
         """
         Replan a copy of ``operations`` with the metadata the user chose, in a worker.
@@ -291,7 +290,7 @@ class OperationsHandler:
             callback()
         return self._on_task_failed(_("Operation Generation Failed"), error, generation)
 
-    def _correct(self, operations: List, corrections: dict, work_dir) -> dict:
+    def _correct(self, operations: list, corrections: dict, work_dir) -> dict:
         """Replan each corrected video of ``operations`` in place; runs in a worker.
 
         Returns:
@@ -395,8 +394,8 @@ class OperationsHandler:
         dialog.present(self.window)
         return GLib.SOURCE_REMOVE
 
-    def execute_operations(self, operations: Optional[List] = None,
-                          complete_callback: Optional[Callable] = None):
+    def execute_operations(self, operations: list | None = None,
+                          complete_callback: Callable | None = None):
         """
         Execute rename operations.
 
@@ -460,8 +459,8 @@ class OperationsHandler:
         thread = threading.Thread(target=execute_task, daemon=True)
         thread.start()
 
-    def _on_execution_complete(self, operations: List, stats: dict, work_dir: Optional[Path],
-                               callback: Optional[Callable] = None):
+    def _on_execution_complete(self, operations: list, stats: dict, work_dir: Path | None,
+                               callback: Callable | None = None):
         """
         Handle execution completion.
 

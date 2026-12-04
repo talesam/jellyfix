@@ -5,7 +5,6 @@ import logging
 import re
 from functools import lru_cache
 from pathlib import Path
-from typing import Optional
 
 _log = logging.getLogger(__name__)
 
@@ -320,7 +319,7 @@ def read_subtitle_text(file_path: Path, max_bytes: int = 512 * 1024) -> str:
         return raw.decode('latin-1', errors='replace')
 
 
-def calculate_subtitle_quality(file_path: Path, file_size: Optional[int] = None) -> float:
+def calculate_subtitle_quality(file_path: Path, file_size: int | None = None) -> float:
     """
     Calcula a "qualidade" de um arquivo de legenda baseado em:
     - Tamanho do arquivo
@@ -449,7 +448,7 @@ def _detect_subtitle_language_cached(
     min_margin: float,
     min_chars: int,
     min_portuguese_words: int,
-) -> Optional[str]:
+) -> str | None:
     """Cached implementation keyed by file identity and detector settings."""
     del file_size, modified_ns  # Values form the cache key.
     text = extract_subtitle_dialogue(Path(path))
@@ -494,7 +493,7 @@ def detect_subtitle_language(
     min_margin: float = LANGUAGE_DETECTION_MIN_MARGIN,
     min_chars: int = LANGUAGE_DETECTION_MIN_CHARS,
     min_portuguese_words: int = 5,
-) -> Optional[str]:
+) -> str | None:
     """Detect an untagged textual subtitle language with confidence gates."""
     try:
         stat = file_path.stat()
@@ -619,7 +618,7 @@ def normalize_spaces(name: str) -> str:
     return name
 
 
-def extract_quality_tag(name: str) -> Optional[str]:
+def extract_quality_tag(name: str) -> str | None:
     """
     Extrai tag de qualidade do nome do arquivo.
 
@@ -643,13 +642,13 @@ def extract_quality_tag(name: str) -> Optional[str]:
     return None
 
 
-def extract_edition(name: str) -> Optional[str]:
+def extract_edition(name: str) -> str | None:
     """The edition a file name carries ("Extended Cut", "Director's Cut"), as written."""
     match = RE_EDITION.search(name.replace(".", " ").replace("_", " "))
     return " ".join(match.group().split()) if match else None
 
 
-def detect_video_resolution(file_path: Path) -> Optional[str]:
+def detect_video_resolution(file_path: Path) -> str | None:
     """
     Detecta resolução de vídeo usando ffprobe.
 
@@ -699,7 +698,7 @@ def detect_video_resolution(file_path: Path) -> Optional[str]:
         return None
 
 
-def extract_year(name: str) -> Optional[int]:
+def extract_year(name: str) -> int | None:
     """
     Extrai o ano de um nome de arquivo.
 
@@ -716,7 +715,7 @@ def extract_year(name: str) -> Optional[int]:
     return None
 
 
-def extract_season_episode(name: str) -> Optional[tuple]:
+def extract_season_episode(name: str) -> tuple | None:
     """
     Extrai informações de temporada e episódio do nome.
 
@@ -932,8 +931,8 @@ def parse_subtitle_name(stem: str) -> dict:
         ``hearing_impaired`` e ``flags`` (conjunto de tokens originais).
     """
     parts = stem.split('.')
-    language: Optional[str] = None
-    variant: Optional[int] = None
+    language: str | None = None
+    variant: int | None = None
     flags: set = set()
     pending_hi = False
     cut = len(parts)
@@ -1001,14 +1000,14 @@ FILENAME_LANGUAGE_OVERRIDES = {
 }
 
 
-def language_code_for_filename(language: Optional[str]) -> Optional[str]:
+def language_code_for_filename(language: str | None) -> str | None:
     """Converte o código interno no token que vai para o nome do arquivo."""
     if not language:
         return language
     return FILENAME_LANGUAGE_OVERRIDES.get(language.lower(), language)
 
 
-def build_subtitle_name(base_name: str, language: Optional[str], suffix: str,
+def build_subtitle_name(base_name: str, language: str | None, suffix: str,
                         forced: bool = False, hearing_impaired: bool = False,
                         default: bool = False, aliases: frozenset = frozenset()) -> str:
     """Monta o nome de uma legenda no padrão do Jellyfin.

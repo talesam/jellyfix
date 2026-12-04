@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # jellyfix-gui.py - Entry point for Jellyfix GUI
 #

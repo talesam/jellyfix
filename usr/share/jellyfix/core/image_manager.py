@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # image_manager.py - Poster downloading and caching
 #
@@ -12,7 +11,6 @@ faster access.
 """
 
 from pathlib import Path
-from typing import Optional, Dict
 import requests
 
 from ..utils.cache import CacheManager
@@ -35,7 +33,7 @@ class ImageManager:
     # TMDB image base URL
     IMAGE_BASE_URL = "https://image.tmdb.org/t/p"
 
-    def __init__(self, cache_dir: Optional[Path] = None):
+    def __init__(self, cache_dir: Path | None = None):
         """
         Initialize image manager.
 
@@ -65,7 +63,7 @@ class ImageManager:
         """
         return f"{self.IMAGE_BASE_URL}/{size}{path}"
 
-    def _download_image(self, url: str, cache_key: str) -> Optional[Path]:
+    def _download_image(self, url: str, cache_key: str) -> Path | None:
         """
         Download image from URL and cache it.
 
@@ -111,7 +109,7 @@ class ImageManager:
             self.logger.error(_("Unexpected error downloading image: %s") % e)
             return None
 
-    def download_poster(self, metadata, size: str = 'medium') -> Optional[Path]:
+    def download_poster(self, metadata, size: str = 'medium') -> Path | None:
         """
         Download movie/TV show poster and return local path.
 
@@ -152,7 +150,7 @@ class ImageManager:
         url = self._build_image_url(metadata.poster_path, size_code)
         return self._download_image(url, cache_key)
 
-    def get_cached_images(self, media_type: str, tmdb_id: int) -> Dict[str, Optional[str]]:
+    def get_cached_images(self, media_type: str, tmdb_id: int) -> dict[str, str | None]:
         """
         Get all cached images for a TMDB ID.
 

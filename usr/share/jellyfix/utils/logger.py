@@ -6,7 +6,6 @@ from rich.theme import Theme
 from rich.markup import escape
 from pathlib import Path
 from datetime import datetime
-from typing import Optional
 
 # Tema customizado
 custom_theme = Theme({
@@ -26,7 +25,7 @@ console = Console(theme=custom_theme)
 class Logger:
     """Logger com suporte a cores e arquivo"""
 
-    def __init__(self, log_file: Optional[Path] = None, verbose: bool = False, quiet: bool = False):
+    def __init__(self, log_file: Path | None = None, verbose: bool = False, quiet: bool = False):
         self.log_file = log_file
         self.verbose = verbose
         self.quiet = quiet
@@ -86,7 +85,7 @@ class Logger:
 
 
 # Logger global
-_logger: Optional[Logger] = None
+_logger: Logger | None = None
 
 
 def get_logger() -> Logger:
