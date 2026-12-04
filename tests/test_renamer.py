@@ -592,6 +592,26 @@ def test_symlinked_container_keeps_unrelated_files(tmp_path, config):
     assert "folder.jpg" not in moves
 
 
+@pytest.mark.parametrize("opened", ["symlink", "relative"])
+def test_show_folder_keeps_files_unresolved(tmp_path, config, monkeypatch, opened):
+    real = tmp_path / "disk" / "Series"
+    show = real / "Dark"
+    show.mkdir(parents=True)
+    for name in ("Dark.S01E01.mkv", "Dark.S01E02.mkv", "tvshow.nfo", "poster.jpg"):
+        (show / name).write_bytes(b"x")
+    monkeypatch.chdir(tmp_path)
+    root = Path("disk/Series")
+    if opened == "symlink":
+        root = tmp_path / "Series"
+        root.symlink_to(real)
+
+    moves = {op.source.name: op.destination for op in _plan(root)}
+
+    assert moves["Dark.S01E01.mkv"].name == "Dark - S01E01.mkv"
+    assert "tvshow.nfo" not in moves
+    assert "poster.jpg" not in moves
+
+
 def test_cross_fs_move_syncs_first(tmp_path, config, monkeypatch):
     source = tmp_path / "Alien.1979.mkv"
     source.write_bytes(b"video")
