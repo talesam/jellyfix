@@ -105,7 +105,7 @@ def test_confidence_gate_table(stub_fetcher, tmp_path, search, title, year, foun
         assert not review_log.exists()
 
 
-def test_same_title_searched_as_movie_and_show(stub_fetcher):
+def test_movie_and_show_cached_apart(stub_fetcher):
     fetcher = stub_fetcher(
         movies=[_movie(11, "Dark", "2017-05-02")],
         shows=[_show(70523, "Dark", "2017-12-01")],
@@ -115,7 +115,7 @@ def test_same_title_searched_as_movie_and_show(stub_fetcher):
     assert fetcher.search_tvshow("Dark", 2017).tmdb_id == 70523
 
 
-def test_failed_movie_search_leaves_show_search(stub_fetcher):
+def test_movie_miss_spares_show_search(stub_fetcher):
     fetcher = stub_fetcher(shows=[_show(70523, "Dark", "2017-12-01")])
 
     assert fetcher.search_movie("Dark", 2017) is None
