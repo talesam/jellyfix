@@ -532,6 +532,9 @@ class InteractiveCLI:
                 new_value = questionary.text(
                     _("Minimum number of Portuguese words:"), default=str(self.config.min_pt_words), style=custom_style
                 ).ask()
+                # questionary answers None when the prompt is interrupted (Ctrl+C)
+                if new_value is None:
+                    continue
                 try:
                     value = int(new_value)
                     self.config_manager.set("min_pt_words", value)

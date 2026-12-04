@@ -120,6 +120,20 @@ def test_unreadable_config_keeps_settings_open(library, monkeypatch):
     assert config_file.read_text(encoding="utf-8") == '{"fetch_metadata": false}'
 
 
+def test_interrupted_number_prompt_keeps_value(library, monkeypatch):
+    menu = iter(["min_pt_words", "back"])
+    monkeypatch.setattr(
+        interactive.questionary, "select", lambda *a, **kw: type("Question", (), {"ask": lambda self: next(menu)})()
+    )
+    monkeypatch.setattr(interactive.questionary, "text", _answer(None))
+    cli = _cli(monkeypatch, dry_run=True)
+
+    cli._subtitle_settings_menu()
+
+    assert cli.config.min_pt_words == Config().min_pt_words
+    assert not cli.config_manager.config_file.exists()
+
+
 @pytest.fixture
 def media_folder(library, monkeypatch) -> Path:
     """A chosen folder the run renames to its title, ``movie name (2023)``."""
