@@ -5,8 +5,26 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
+
 
 SCRIPT = Path(__file__).resolve().parent.parent / "usr" / "bin" / "jellyfix-batch"
+# Every external command jellyfix-batch and the stand-in jellyfix run.
+TOOLS = ("basename", "cat", "chmod", "date", "dirname", "mkdir", "pkill", "readlink", "realpath", "sleep")
+
+
+@pytest.fixture(params=["bash-jobs", "parallel"])
+def runner_path(request, tmp_path) -> str:
+    """PATH that makes jellyfix-batch take one of its two job runners."""
+    if request.param == "parallel":
+        if shutil.which("parallel") is None:
+            pytest.skip("GNU Parallel is not installed")
+        return os.environ["PATH"]
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    for name in TOOLS:
+        (tools / name).symlink_to(shutil.which(name))
+    return str(tools)
 
 
 def _install(tmp_path: Path, fake_body: str) -> Path:
@@ -20,10 +38,10 @@ def _install(tmp_path: Path, fake_body: str) -> Path:
     return bin_dir
 
 
-def _run_batch(bin_dir: Path, *args: str, env: dict | None = None) -> subprocess.CompletedProcess:
+def _run_batch(bin_dir: Path, path: str, *args: str, env: dict | None = None) -> subprocess.CompletedProcess:
     return subprocess.run(
         [str(bin_dir / "jellyfix-batch"), *args],
-        env={**os.environ, **(env or {})},
+        env={**os.environ, "PATH": path, **(env or {})},
         text=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -32,14 +50,14 @@ def _run_batch(bin_dir: Path, *args: str, env: dict | None = None) -> subprocess
     )
 
 
-def test_batch_preserves_shell_metacharacters_in_workdir(tmp_path):
+def test_batch_preserves_shell_metacharacters_in_workdir(tmp_path, runner_path):
     media_dir = tmp_path / "Law & Order's Unit"
     media_dir.mkdir()
     args_file = tmp_path / "args.txt"
     bin_dir = _install(tmp_path, "printf '%s\\n' \"$@\" > \"$JELLYFIX_ARGS_FILE\"\n")
 
     result = _run_batch(
-        bin_dir, "-n", "-l", str(tmp_path / "logs"), str(media_dir),
+        bin_dir, runner_path, "-n", "-l", str(tmp_path / "logs"), str(media_dir),
         env={"JELLYFIX_ARGS_FILE": str(args_file)},
     )
 
@@ -66,31 +84,32 @@ def test_batch_rejects_invalid_jobs(tmp_path):
     assert "--jobs" in result.stderr
 
 
-def test_batch_fails_when_a_folder_fails(tmp_path):
+def test_batch_fails_when_a_folder_fails(tmp_path, runner_path):
     good_dir = tmp_path / "good"
     bad_dir = tmp_path / "bad"
     good_dir.mkdir()
     bad_dir.mkdir()
     bin_dir = _install(tmp_path, 'case "$2" in */bad) exit 3 ;; esac\n')
 
-    result = _run_batch(bin_dir, "-n", "-l", str(tmp_path / "logs"), str(good_dir), str(bad_dir))
+    result = _run_batch(bin_dir, runner_path, "-n", "-l", str(tmp_path / "logs"), str(good_dir), str(bad_dir))
 
     assert result.returncode == 1, result.stdout + result.stderr
+    assert ("Usando GNU Parallel" in result.stdout) == (runner_path == os.environ["PATH"])
 
 
-def test_batch_logs_default_to_state_dir(tmp_path):
+def test_batch_logs_default_to_state_dir(tmp_path, runner_path):
     media_dir = tmp_path / "show"
     media_dir.mkdir()
     bin_dir = _install(tmp_path, 'for arg; do [ "$prev" = --log ] && : > "$arg"; prev=$arg; done\n')
     state_dir = tmp_path / "state"
 
-    result = _run_batch(bin_dir, "-n", str(media_dir), env={"XDG_STATE_HOME": str(state_dir)})
+    result = _run_batch(bin_dir, runner_path, "-n", str(media_dir), env={"XDG_STATE_HOME": str(state_dir)})
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert len(list((state_dir / "jellyfix" / "logs").glob("*_show.log"))) == 1
 
 
-def test_batch_runs_jellyfix_beside_it(tmp_path):
+def test_batch_runs_jellyfix_beside_it(tmp_path, runner_path):
     media_dir = tmp_path / "show"
     media_dir.mkdir()
     bin_dir = _install(tmp_path, "exit 0\n")
@@ -100,9 +119,6 @@ def test_batch_runs_jellyfix_beside_it(tmp_path):
     decoy.write_text("#!/bin/sh\nexit 7\n", encoding="utf-8")
     decoy.chmod(0o755)
 
-    result = _run_batch(
-        bin_dir, "-n", "-l", str(tmp_path / "logs"), str(media_dir),
-        env={"PATH": f"{decoy_dir}:{os.environ['PATH']}"},
-    )
+    result = _run_batch(bin_dir, f"{decoy_dir}:{runner_path}", "-n", "-l", str(tmp_path / "logs"), str(media_dir))
 
     assert result.returncode == 0, result.stdout + result.stderr
