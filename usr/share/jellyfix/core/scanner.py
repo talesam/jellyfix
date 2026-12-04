@@ -5,7 +5,7 @@ from typing import List
 from dataclasses import dataclass, field
 from ..utils.helpers import (
     detect_subtitle_language, is_video_file, is_subtitle_file, is_image_file,
-    is_extras_path, is_jellyfin_image, parse_subtitle_name
+    in_hidden_folder, is_extras_path, is_jellyfin_image, parse_subtitle_name
 )
 from ..utils.config import get_config
 from ..utils.logger import get_logger
@@ -77,6 +77,10 @@ class LibraryScanner:
 
         # Escaneia recursivamente (lazy — não materializa toda a árvore em memória)
         for file_path in self._iter_files(directory):
+            # Trash and NAS thumbnail folders are not part of the library.
+            if in_hidden_folder(file_path, directory):
+                continue
+
             # Hidden files (starting with '.') are only collected for removal
             if file_path.name.startswith('.'):
                 if self.config.remove_non_media:

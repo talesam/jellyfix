@@ -9,7 +9,7 @@ import shutil
 
 from ..utils.helpers import (
     clean_filename, normalize_spaces, extract_year,
-    detect_subtitle_language, format_season_folder, is_extras_path,
+    detect_subtitle_language, format_season_folder, in_hidden_folder, is_extras_path,
     parse_subtitle_name, build_subtitle_name, language_code_for_filename,
     extract_season_episode, is_video_file, is_subtitle_file, calculate_subtitle_quality, extract_quality_tag, detect_video_resolution
 )
@@ -208,7 +208,7 @@ class Renamer:
                 if not file_path.is_file():
                     continue
 
-                if file_path.name.startswith('.'):
+                if file_path.name.startswith('.') or in_hidden_folder(file_path, directory):
                     continue
 
                 # Extras do Jellyfin (trailer.mp4, behind the scenes/, ...)
@@ -1601,7 +1601,9 @@ class Renamer:
         # Pasta dedicada = contém no máximo UM vídeo principal (fora extras).
         main_videos = [
             p for p in candidates
-            if is_video_file(p) and not is_extras_path(p, old_folder)
+            if is_video_file(p)
+            and not is_extras_path(p, old_folder)
+            and not in_hidden_folder(p, old_folder)
         ]
         if len(main_videos) > 1:
             self.logger.debug(
@@ -1617,7 +1619,7 @@ class Renamer:
             except OSError:
                 continue
 
-            if extra_path.name.startswith('.'):
+            if extra_path.name.startswith('.') or in_hidden_folder(extra_path, old_folder):
                 continue
             if not is_extras_path(extra_path, old_folder):
                 continue

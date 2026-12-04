@@ -91,6 +91,11 @@ def is_extras_path(file_path: Path, root: Path) -> bool:
     return any(stem.endswith(suffix) for suffix in EXTRAS_SUFFIXES)
 
 
+def in_hidden_folder(file_path: Path, root: Path) -> bool:
+    """Does the file sit in a hidden folder below ``root`` (.Trash-1000, .@__thumb)?"""
+    return any(part.startswith('.') for part in file_path.relative_to(root).parent.parts)
+
+
 def is_jellyfin_image(file_path: Path) -> bool:
     """A imagem é uma arte reconhecida pelo Jellyfin?
 

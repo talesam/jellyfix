@@ -448,3 +448,18 @@ def test_extras_named_ancestor_ignored(tmp_path, config):
     ops = Renamer().plan_operations(root)
 
     assert _destination(ops, video) == root / "Matrix (1999)" / "Matrix (1999).mkv"
+
+
+def test_hidden_folders_left_alone(tmp_path, config):
+    root = tmp_path / "Filmes"
+    trash = root / ".Trash-1000" / "files"
+    trash.mkdir(parents=True)
+    (trash / "Alien.1979.mkv").write_bytes(b"x")
+    release = root / "Zodiac.2007"
+    (release / ".@__thumb" / "trailers").mkdir(parents=True)
+    (release / "Zodiac.2007.mkv").write_bytes(b"x")
+    (release / ".@__thumb" / "trailers" / "thumb.mp4").write_bytes(b"x")
+
+    for ops in (_plan(root), Renamer().plan_operations(root)):
+        sources = {op.source for op in ops}
+        assert sources == {release / "Zodiac.2007.mkv"}
