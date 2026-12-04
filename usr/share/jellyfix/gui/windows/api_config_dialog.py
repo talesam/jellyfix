@@ -8,6 +8,8 @@
 API Configuration dialog for TMDB key management.
 """
 
+import threading
+
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
@@ -374,24 +376,32 @@ class APIConfigDialog(Adw.Dialog):
         )
 
     def _on_test_opensubtitles(self, button):
-        """Log in to every opensubtitles.com account to verify it."""
+        """Log in to every opensubtitles.com account to verify it, off the main loop."""
         accounts = get_config().opensubtitles_accounts
         if not accounts:
             self._toast(_("Add an account first"))
             return
 
+        button.set_sensitive(False)
         self._toast(_("Testing accounts…"))
 
-        from ...core.subtitle_manager import SubtitleManager
-        manager = SubtitleManager()
-        failures = []
-        for account in accounts:
-            ok, message = manager.test_opensubtitles_login(
-                account['username'], account['password']
-            )
-            if not ok:
-                failures.append(f"{account['username']}: {message}")
+        def test():
+            from ...core.subtitle_manager import SubtitleManager
 
+            manager = SubtitleManager()
+            failures = []
+            for account in accounts:
+                ok, message = manager.test_opensubtitles_login(
+                    account['username'], account['password']
+                )
+                if not ok:
+                    failures.append(f"{account['username']}: {message}")
+            GLib.idle_add(self._on_opensubtitles_tested, button, accounts, failures)
+
+        threading.Thread(target=test, daemon=True).start()
+
+    def _on_opensubtitles_tested(self, button, accounts, failures):
+        button.set_sensitive(True)
         if not failures:
             self.os_status_row.set_subtitle(self._opensubtitles_status(accounts))
             self._toast(_("✓ All OpenSubtitles accounts are valid"))
@@ -399,6 +409,7 @@ class APIConfigDialog(Adw.Dialog):
             message = "; ".join(failures)
             self.logger.error(f"OpenSubtitles account test failed: {message}")
             self._toast("✗ " + (_("Account test failed: %s") % message))
+        return GLib.SOURCE_REMOVE
 
     def _on_view_clicked(self, button):
         """Handle view button click"""
@@ -427,9 +438,7 @@ class APIConfigDialog(Adw.Dialog):
         dialog.present(self)
 
     def _on_test_clicked(self, button):
-        """Handle test button click"""
-        from ...core.metadata import MetadataFetcher
-
+        """Search TMDB with the configured key, off the main loop."""
         if not get_config().tmdb_api_key:
             dialog = Adw.AlertDialog(
                 heading=_("No API Key"),
@@ -439,39 +448,53 @@ class APIConfigDialog(Adw.Dialog):
             dialog.present(self)
             return
 
-        # Test connection
-        try:
-            fetcher = MetadataFetcher()
-            result = fetcher.search_movie("The Matrix", 1999)
+        button.set_sensitive(False)
+        self._toast(_("Testing connection…"))
 
-            if result:
-                dialog = Adw.AlertDialog(
-                    heading=_("✓ Connection Successful"),
-                    # O placeholder fica FORA da string traduzível: o fluxo de
-                    # tradução automática descartava o "{}" no msgstr e o
-                    # msgfmt rejeitava o arquivo inteiro ("a format
-                    # specification for argument '0' doesn't exist in
-                    # 'msgstr'"), invalidando o .mo de 18 idiomas.
-                    body=(
-                        _("TMDB API key is working correctly!")
-                        + "\n\n"
-                        + _("Test search returned:")
-                        + f" {result.title}"
-                    ),
-                )
+        def test():
+            from ...core.metadata import MetadataFetcher
+
+            try:
+                result = MetadataFetcher().search_movie("The Matrix", 1999)
+            except Exception as e:
+                GLib.idle_add(self._on_tmdb_tested, button, None, str(e))
             else:
-                dialog = Adw.AlertDialog(
-                    heading=_("⚠ Connection Failed"),
-                    body=_("Could not fetch data from TMDB. Please check your API key.")
-                )
-        except Exception as e:
+                GLib.idle_add(self._on_tmdb_tested, button, result, None)
+
+        threading.Thread(target=test, daemon=True).start()
+
+    def _on_tmdb_tested(self, button, result, error):
+        button.set_sensitive(True)
+        if error is not None:
             dialog = Adw.AlertDialog(
                 heading=_("✗ Connection Error"),
-                body=_("Error testing connection: {}").format(str(e))
+                body=_("Error testing connection: {}").format(error)
             )
-
+        elif result:
+            dialog = Adw.AlertDialog(
+                heading=_("✓ Connection Successful"),
+                # O placeholder fica FORA da string traduzível: o fluxo de
+                # tradução automática descartava o "{}" no msgstr e o
+                # msgfmt rejeitava o arquivo inteiro ("a format
+                # specification for argument '0' doesn't exist in
+                # 'msgstr'"), invalidando o .mo de 18 idiomas.
+                body=(
+                    _("TMDB API key is working correctly!")
+                    + "\n\n"
+                    + _("Test search returned:")
+                    + f" {result.title}"
+                ),
+            )
+        else:
+            dialog = Adw.AlertDialog(
+                heading=_("⚠ Connection Failed"),
+                body=_("Could not fetch data from TMDB. Please check your API key.")
+            )
         dialog.add_response("ok", _("OK"))
-        dialog.present(self)
+        # The dialog may have been closed while the test ran.
+        if self.get_root() is not None:
+            dialog.present(self)
+        return GLib.SOURCE_REMOVE
 
     def _on_remove_clicked(self, button):
         """Handle remove button click"""

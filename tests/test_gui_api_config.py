@@ -1,0 +1,36 @@
+"""Tests for the API configuration dialog's connection tests."""
+
+import threading
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+from jellyfix.gui.windows.api_config_dialog import APIConfigDialog
+from jellyfix.utils.config import Config, set_config
+
+
+def test_account_test_leaves_main_loop_free():
+    config = Config()
+    config.opensubtitles_accounts = [{"username": "user", "password": "secret"}]
+    set_config(config)
+    release = threading.Event()
+    finished = threading.Event()
+
+    def slow_login(_manager, username, password):
+        release.wait(5)
+        return True, "ok"
+
+    dialog = SimpleNamespace(_toast=Mock(), _on_opensubtitles_tested=Mock())
+    button = Mock()
+    with patch("jellyfix.core.subtitle_manager.SubtitleManager.test_opensubtitles_login", slow_login), \
+         patch("jellyfix.gui.windows.api_config_dialog.GLib.idle_add",
+               side_effect=lambda *args: finished.set()) as idle_add:
+        APIConfigDialog._on_test_opensubtitles(dialog, button)
+
+        button.set_sensitive.assert_called_once_with(False)
+        assert not finished.is_set()
+        release.set()
+        assert finished.wait(5)
+
+    idle_add.assert_called_once_with(
+        dialog._on_opensubtitles_tested, button, config.opensubtitles_accounts, []
+    )
