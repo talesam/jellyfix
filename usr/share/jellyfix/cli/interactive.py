@@ -821,9 +821,9 @@ class InteractiveCLI:
             questionary.press_any_key_to_continue().ask()
             return
 
-        try:
-            import requests
+        import requests
 
+        try:
             # Test with a simple search
             console.print("[cyan]" + _("Making test request...") + "[/cyan]")
             url = f"https://api.themoviedb.org/3/search/movie?api_key={api_key}&query=Matrix"
