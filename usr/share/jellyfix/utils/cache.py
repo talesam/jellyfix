@@ -203,18 +203,6 @@ class CacheManager:
 
             return file_path
 
-    def exists(self, key: str) -> bool:
-        """
-        Check if a key exists in cache and is not expired.
-
-        Args:
-            key: Cache key
-
-        Returns:
-            True if key exists and is valid, False otherwise
-        """
-        return self.get(key) is not None
-
     def clear_all(self):
         """Remove every file in the cache directory, indexed or not."""
         with self._lock:
@@ -223,53 +211,11 @@ class CacheManager:
                     file_path.unlink(missing_ok=True)
             self.index = {}
 
-    def clear_expired(self):
-        """Clear only expired entries"""
-        with self._lock:
-            self._cleanup_expired()
-
     def get_cache_size(self) -> int:
-        """
-        Get total size of cache in bytes.
-
-        Returns:
-            Total cache size in bytes
-        """
+        """Bytes on disk of every file clear_all removes."""
         with self._lock:
-            total_size = 0
-            for entry in self.index.values():
-                total_size += entry.get('size', 0)
-            return total_size
-
-    def get_cache_stats(self) -> Dict[str, Any]:
-        """
-        Get cache statistics.
-
-        Returns:
-            Dictionary with cache stats (total_files, total_size, oldest_entry)
-        """
-        with self._lock:
-            if not self.index:
-                return {
-                    'total_files': 0,
-                    'total_size': 0,
-                    'oldest_entry': None
-                }
-
-            total_size = self.get_cache_size()
-
-            # Find oldest entry
-            oldest_time = None
-            for entry in self.index.values():
-                try:
-                    entry_time = datetime.fromisoformat(entry['timestamp'])
-                    if oldest_time is None or entry_time < oldest_time:
-                        oldest_time = entry_time
-                except (KeyError, ValueError):
-                    pass
-
-            return {
-                'total_files': len(self.index),
-                'total_size': total_size,
-                'oldest_entry': oldest_time.isoformat() if oldest_time else None
-            }
+            return sum(
+                file_path.stat().st_size
+                for file_path in self.cache_dir.iterdir()
+                if file_path.is_file()
+            )

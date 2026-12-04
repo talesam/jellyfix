@@ -154,7 +154,9 @@ class JellyfixApplication(Adw.Application):
     
     def _on_preferences(self, action, param):
         """Show preferences window"""
-        preferences = PreferencesWindow(self.window)
+        preferences = PreferencesWindow(
+            self.window, self.window.operations_handler.image_manager.cache
+        )
         preferences.present()
 
     def _on_configure_api(self, action, param):

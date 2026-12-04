@@ -18,7 +18,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 
-from gi.repository import Adw
+from gi.repository import Adw, GLib, Gtk
 
 from ...utils.logger import get_logger
 from ...utils.i18n import _
@@ -28,17 +28,19 @@ from ...utils.config import get_config
 class PreferencesWindow(Adw.PreferencesWindow):
     """Preferences window"""
 
-    def __init__(self, parent):
+    def __init__(self, parent, image_cache):
         """
         Initialize preferences window.
 
         Args:
             parent: Parent window
+            image_cache: CacheManager of the downloaded posters
         """
         super().__init__(transient_for=parent, modal=True)
 
         self.logger = get_logger()
         self.config = get_config()
+        self.image_cache = image_cache
 
         from ...utils.config_manager import ConfigManager
         self.config_manager = ConfigManager()
@@ -249,7 +251,29 @@ class PreferencesWindow(Adw.PreferencesWindow):
 
         general_page.add(cleanup_group)
 
+        storage_group = Adw.PreferencesGroup(title=_("Storage"))
+        self.image_cache_row = Adw.ActionRow(title=_("Image Cache"))
+        self.clear_cache_button = Gtk.Button(label=_("Clear"), valign=Gtk.Align.CENTER)
+        self.clear_cache_button.connect("clicked", self._on_clear_image_cache)
+        self.image_cache_row.add_suffix(self.clear_cache_button)
+        storage_group.add(self.image_cache_row)
+        self._show_image_cache_size()
+
+        general_page.add(storage_group)
+
         self.add(general_page)
+
+    def _show_image_cache_size(self):
+        """Show what the poster cache holds; subtitle sessions live elsewhere."""
+        size = self.image_cache.get_cache_size()
+        self.image_cache_row.set_subtitle(
+            _("Posters downloaded from TMDB: %s") % GLib.format_size(size)
+        )
+        self.clear_cache_button.set_sensitive(size > 0)
+
+    def _on_clear_image_cache(self, _button):
+        self.image_cache.clear_all()
+        self._show_image_cache_size()
 
     def _on_rename_variants_changed(self, switch, param):
         """Handle rename variants toggle"""

@@ -33,11 +33,6 @@ class TestSaveAndGet:
     def test_get_missing_key(self, cache):
         assert cache.get("never-set") is None
 
-    def test_exists(self, cache):
-        cache.save("k1", b"x")
-        assert cache.exists("k1") is True
-        assert cache.exists("never-set") is False
-
     def test_save_overwrites_index_entry(self, cache):
         cache.save("k1", b"first")
         cache.save("k1", b"second")
@@ -136,24 +131,16 @@ class TestPosterFiles:
         assert sizes == {size}
 
 
-class TestStats:
-    def test_empty_stats(self, cache):
-        stats = cache.get_cache_stats()
-        assert stats["total_files"] == 0
-        assert stats["total_size"] == 0
-        assert stats["oldest_entry"] is None
-
-    def test_size_accumulates(self, cache):
+class TestSize:
+    def test_size_counts_every_file(self, cache, tmp_path):
         cache.save("k1", b"x" * 100)
         cache.save("k2", b"y" * 200)
-        assert cache.get_cache_size() == 300
+        (tmp_path / "orphan.jpg").write_bytes(b"z" * 50)
+        index_size = (tmp_path / "index.json").stat().st_size
 
-    def test_stats_with_entries(self, cache):
-        cache.save("k1", b"hello")
-        stats = cache.get_cache_stats()
-        assert stats["total_files"] == 1
-        assert stats["total_size"] == 5
-        assert stats["oldest_entry"] is not None
+        assert cache.get_cache_size() == 350 + index_size
+        cache.clear_all()
+        assert cache.get_cache_size() == 0
 
 
 class TestCorruptedIndex:
