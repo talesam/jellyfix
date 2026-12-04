@@ -350,8 +350,8 @@ def calculate_subtitle_quality(file_path: Path, file_size: int | None = None) ->
         subtitle_blocks = 0
         text_lines = 0
 
-        for line in lines:
-            line = line.strip()
+        for raw_line in lines:
+            line = raw_line.strip()
             if not line:
                 continue
 
@@ -667,7 +667,8 @@ def detect_video_resolution(file_path: Path) -> str | None:
             ['ffprobe', '-v', 'quiet', '-print_format', 'json', '-show_streams', str(file_path)],
             capture_output=True,
             text=True,
-            timeout=10
+            timeout=10,
+            check=False,
         )
 
         if result.returncode != 0:

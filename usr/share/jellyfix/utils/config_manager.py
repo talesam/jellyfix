@@ -231,34 +231,6 @@ class ConfigManager:
         """Define número mínimo de palavras portuguesas"""
         self.set('min_pt_words', value)
 
-    def export_config(self) -> str:
-        """
-        Exporta configuração atual como JSON formatado.
-
-        Returns:
-            String JSON formatada
-        """
-        config = self.load()
-        return json.dumps(config, indent=4, ensure_ascii=False)
-
-    def import_config(self, json_str: str):
-        """
-        Importa configuração de string JSON.
-
-        Args:
-            json_str: String JSON com configurações
-        """
-        try:
-            config = json.loads(json_str)
-            self.save(config)
-        except json.JSONDecodeError as e:
-            raise Exception(f"JSON inválido: {e}")
-
-    def reset(self):
-        """Remove arquivo de configuração (reset para padrões)"""
-        if self.config_file.exists():
-            self.config_file.unlink()
-
     def get_config_path(self) -> str:
         """Return config file path"""
         return str(self.config_file)
@@ -283,7 +255,7 @@ class ConfigManager:
         Args:
             path: Path to the library directory
         """
-        from datetime import datetime
+        from datetime import UTC, datetime
 
         libraries = self.get('recent_libraries', [])
 
@@ -293,7 +265,7 @@ class ConfigManager:
         # Add to beginning
         libraries.insert(0, {
             'path': path,
-            'timestamp': datetime.now().isoformat()
+            'timestamp': datetime.now(UTC).isoformat()
         })
 
         # Keep only last 10

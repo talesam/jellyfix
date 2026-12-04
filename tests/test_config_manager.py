@@ -1,6 +1,5 @@
 """Tests for utils/config_manager.py — persistent JSON config."""
 
-import json
 import stat
 import sys
 from pathlib import Path
@@ -152,30 +151,6 @@ class TestKeepRecentLibraries:
         # When setting via the new API, the legacy key is dropped
         config_manager.set_keep_recent_libraries(False)
         assert "clear_recent_on_start" not in config_manager.load()
-
-
-class TestImportExport:
-    def test_export_returns_json(self, config_manager):
-        config_manager.set("foo", "bar")
-        exported = config_manager.export_config()
-        assert json.loads(exported) == {"foo": "bar"}
-
-    def test_import_replaces_config(self, config_manager):
-        config_manager.set("old", "value")
-        config_manager.import_config('{"new": "value"}')
-        assert config_manager.load() == {"new": "value"}
-
-    def test_import_invalid_json_raises(self, config_manager):
-        with pytest.raises(Exception):
-            config_manager.import_config("not valid json")
-
-
-class TestReset:
-    def test_reset_removes_config_file(self, config_manager):
-        config_manager.set("k", "v")
-        assert config_manager.config_file.exists()
-        config_manager.reset()
-        assert not config_manager.config_file.exists()
 
 
 class TestCorruptedFile:

@@ -220,7 +220,7 @@ class MetadataFetcher:
         scored.sort(key=lambda t: t[0], reverse=True)
 
         checked = 0
-        for base_score, cand in scored:
+        for _base_score, cand in scored:
             if checked >= 3:  # no máximo 3 chamadas extras à API
                 break
             yf = self._year_factor(query_year, cand)

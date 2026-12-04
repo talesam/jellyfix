@@ -538,10 +538,11 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         for f in selected_files:
             try:
                 path = Path(f).resolve()
-                resolved_files.add(path)
-                selected_stems.add(path.stem)
-            except Exception:
-                pass
+            except (OSError, RuntimeError):
+                # A symbolic link loop names no file to keep.
+                continue
+            resolved_files.add(path)
+            selected_stems.add(path.stem)
 
         def is_selected(file_path):
             """Check if file matches selection filters"""

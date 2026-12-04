@@ -51,8 +51,7 @@ def _run_batch(bin_dir: Path, path: str, *args: str, env: dict | None = None) ->
         [str(bin_dir / "jellyfix-batch"), *args],
         env={**os.environ, "PATH": path, **(env or {})},
         text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
         timeout=60,
         check=False,
     )
@@ -83,8 +82,7 @@ def test_batch_rejects_invalid_jobs(tmp_path):
     result = subprocess.run(
         [str(SCRIPT), "-j", "0", "-n", str(media_dir)],
         text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
         check=False,
     )
 

@@ -3,7 +3,7 @@
 import json
 import sys
 import threading
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -40,20 +40,23 @@ class TestSaveAndGet:
 
 
 class TestExpiration:
-    def test_expired_entry_purged_on_get(self, tmp_path):
+    # Earlier versions wrote local time without its offset.
+    @pytest.mark.parametrize("zone", [UTC, None], ids=["utc", "naive-local"])
+    @pytest.mark.parametrize(("age", "kept"), [(1, True), (60, False)])
+    def test_entry_expires_after_its_days(self, tmp_path, zone, age, kept):
         cache = CacheManager(cache_dir=tmp_path, expiration_days=30)
         cache.save("k1", b"x")
-        # Rewrite the index timestamp to 60 days ago.
-        cache.index["k1"]["timestamp"] = (datetime.now() - timedelta(days=60)).isoformat()
+        written = datetime.now(UTC).astimezone() - timedelta(days=age)
+        cache.index["k1"]["timestamp"] = (written.astimezone(zone) if zone else written.replace(tzinfo=None)).isoformat()
         cache._save_index()
 
-        assert cache.get("k1") is None
-        assert "k1" not in cache.index
+        assert (cache.get("k1") is not None) == kept
+        assert ("k1" in cache.index) == kept
 
     def test_cleanup_expired_at_init(self, tmp_path):
         c1 = CacheManager(cache_dir=tmp_path, expiration_days=30)
         c1.save("k1", b"x")
-        c1.index["k1"]["timestamp"] = (datetime.now() - timedelta(days=60)).isoformat()
+        c1.index["k1"]["timestamp"] = (datetime.now(UTC) - timedelta(days=60)).isoformat()
         c1._save_index()
 
         # Fresh instance triggers cleanup
@@ -157,7 +160,7 @@ class TestCorruptedIndex:
 
     @pytest.mark.parametrize("entry", [{}, {"path": 5}, {"path": None}])
     def test_entry_without_path_dropped(self, tmp_path, entry):
-        entry = {**entry, "timestamp": datetime.now().isoformat(), "size": 1}
+        entry = {**entry, "timestamp": datetime.now(UTC).isoformat(), "size": 1}
         (tmp_path / "index.json").write_text(json.dumps({"k": entry}))
         cache = CacheManager(cache_dir=tmp_path, expiration_days=30)
         assert cache.get("k") is None

@@ -5,7 +5,7 @@ from rich.console import Console
 from rich.theme import Theme
 from rich.markup import escape
 from pathlib import Path
-from datetime import datetime
+from datetime import UTC, datetime
 
 # Tema customizado
 custom_theme = Theme({
@@ -35,7 +35,7 @@ class Logger:
     def _write_to_file(self, message: str, level: str):
         """Escreve mensagem no arquivo de log"""
         if self.log_file:
-            timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            timestamp = datetime.now(UTC).astimezone().strftime("%Y-%m-%d %H:%M:%S")
             with self._lock:
                 with open(self.log_file, "a", encoding="utf-8") as f:
                     f.write(f"[{timestamp}] [{level}] {message}\n")

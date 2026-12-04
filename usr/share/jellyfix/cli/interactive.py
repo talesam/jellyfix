@@ -298,7 +298,7 @@ class InteractiveCLI:
         # Count results
         success_count = 0
         total_subs = 0
-        for vpath, lang_map in batch_results.items():
+        for lang_map in batch_results.values():
             count = sum(len(paths) for paths in lang_map.values())
             total_subs += count
             if count > 0:

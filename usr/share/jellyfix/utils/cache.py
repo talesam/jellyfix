@@ -30,11 +30,16 @@ import json
 import hashlib
 import logging
 import threading
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from .atomic_write import write_atomically
 
 _log = logging.getLogger(__name__)
+
+
+def _entry_time(entry: dict) -> datetime:
+    """When an index entry was saved; earlier versions wrote local time without its offset."""
+    return datetime.fromisoformat(entry['timestamp']).astimezone()
 
 
 class CacheManager:
@@ -92,11 +97,11 @@ class CacheManager:
     def _cleanup_expired(self):
         """Remove expired cache entries"""
         expired_keys = []
-        now = datetime.now()
+        now = datetime.now(UTC)
 
         for key, entry in self.index.items():
             try:
-                cached_time = datetime.fromisoformat(entry['timestamp'])
+                cached_time = _entry_time(entry)
                 if now - cached_time > timedelta(days=self.expiration_days):
                     expired_keys.append(key)
             except (KeyError, ValueError):
@@ -160,8 +165,8 @@ class CacheManager:
 
             # Check expiration
             try:
-                cached_time = datetime.fromisoformat(entry['timestamp'])
-                if datetime.now() - cached_time > timedelta(days=self.expiration_days):
+                cached_time = _entry_time(entry)
+                if datetime.now(UTC) - cached_time > timedelta(days=self.expiration_days):
                     self._remove_entry(key)
                     self._save_index()
                     return None
@@ -194,7 +199,7 @@ class CacheManager:
             # Update index
             self.index[key] = {
                 'path': str(file_path),
-                'timestamp': datetime.now().isoformat(),
+                'timestamp': datetime.now(UTC).isoformat(),
                 'size': len(content),
                 'ext': ext
             }

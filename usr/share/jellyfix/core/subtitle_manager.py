@@ -68,10 +68,7 @@ def invalidate_subliminal_token_cache(reason: str = "") -> bool:
             pass
 
     if removidos and reason:
-        try:
-            get_logger().info(_("Subtitle session cache cleared (%s)") % reason)
-        except Exception:
-            pass
+        get_logger().info(_("Subtitle session cache cleared (%s)") % reason)
     return removidos
 
 
@@ -92,43 +89,41 @@ def _configure_subliminal_cache(username: str = "") -> None:
     global _CACHE_CONFIGURED
     if not HAS_SUBLIMINAL or _CACHE_CONFIGURED:
         return
+    from subliminal.cache import region
+    if getattr(region, 'is_configured', False):
+        _CACHE_CONFIGURED = True
+        return
+
+    cache_dir = _cache_dir()
     try:
-        from subliminal.cache import region
-        if getattr(region, 'is_configured', False):
-            _CACHE_CONFIGURED = True
-            return
+        cache_dir.mkdir(parents=True, exist_ok=True)
 
-        cache_dir = _cache_dir()
+        # Conta mudou desde a última execução? Token antigo não vale mais.
+        marcador = cache_dir / "oscom_user"
+        anterior = ""
         try:
-            cache_dir.mkdir(parents=True, exist_ok=True)
-
-            # Conta mudou desde a última execução? Token antigo não vale mais.
-            marcador = cache_dir / "oscom_user"
-            anterior = ""
+            anterior = marcador.read_text(encoding="utf-8").strip()
+        except OSError:
+            pass
+        if username and anterior and anterior != username:
+            invalidate_subliminal_token_cache(
+                reason=f"{anterior} → {username}"
+            )
+        if username and anterior != username:
             try:
-                anterior = marcador.read_text(encoding="utf-8").strip()
+                marcador.write_text(username, encoding="utf-8")
             except OSError:
                 pass
-            if username and anterior and anterior != username:
-                invalidate_subliminal_token_cache(
-                    reason=f"{anterior} → {username}"
-                )
-            if username and anterior != username:
-                try:
-                    marcador.write_text(username, encoding="utf-8")
-                except OSError:
-                    pass
 
-            region.configure(
-                'dogpile.cache.dbm',
-                arguments={'filename': str(cache_dir / "subliminal.dbm")},
-            )
-        except Exception:
-            # On-disk backend failed — use an in-memory region for this run
-            region.configure('dogpile.cache.memory')
-        _CACHE_CONFIGURED = True
-    except Exception:
-        pass
+        region.configure(
+            'dogpile.cache.dbm',
+            arguments={'filename': str(cache_dir / "subliminal.dbm")},
+        )
+    except Exception as e:  # noqa: BLE001 - dogpile's dbm backend raises its own and dbm's errors
+        # The session token then lasts this run only.
+        get_logger().warning(_("Could not keep the subtitle session on disk: %s") % e)
+        region.configure('dogpile.cache.memory')
+    _CACHE_CONFIGURED = True
 
 
 def _babelfish_language(code: str) -> "Language":
@@ -171,8 +166,9 @@ def _patch_opensubtitlescom_languages() -> None:
 
         OpenSubtitlesComProvider.languages.add(Language('por', 'PT'))
         _OSCOM_LANGUAGES_PATCHED = True
-    except Exception:
-        pass
+    except (ImportError, AttributeError) as e:
+        # A subliminal without the provider or its language set: pt-PT searches find nothing.
+        get_logger().debug(f"Could not add pt-PT to OpenSubtitles.com's languages: {e}")
 
 # Curated provider list: fast and reliable for multilingual subtitle search.
 # NOTE: the legacy "opensubtitles" XML-RPC provider was intentionally dropped —
@@ -290,21 +286,15 @@ class SubtitleManager:
             languages = self.config.kept_languages or ['por', 'eng']
 
         langs: set = set()
-        for lang in languages:
-            lang = str(lang).lower()
-            if lang in ("por-pt", "pt-pt"):
-                try:
-                    langs.add(Language('por', 'PT'))
-                except Exception:
-                    langs.add(Language('por'))
-            elif lang in ("por", "pt", "por-br", "pt-br"):
+        for language in languages:
+            code = str(language).lower()
+            if code in ("por-pt", "pt-pt"):
+                langs.add(Language('por', 'PT'))
+            elif code in ("por", "pt", "por-br", "pt-br"):
                 langs.add(Language('por'))
-                try:
-                    langs.add(Language('por', 'BR'))
-                except Exception:
-                    pass  # Some babelfish versions may not support country codes
+                langs.add(Language('por', 'BR'))
             else:
-                langs.add(_babelfish_language(lang))
+                langs.add(_babelfish_language(code))
         return langs
 
     @staticmethod
