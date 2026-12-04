@@ -837,22 +837,6 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             tmdb_id = int(tmdb_match.group(1))
             self.logger.debug(f"Found TMDB ID: {tmdb_id}")
 
-        # ATALHO: o cache de imagem é indexado por tmdb_id, que já está no
-        # destino planejado. Se o poster está em disco, mostra na hora — antes
-        # cada clique pagava um GET no TMDB só para redescobrir poster_path
-        # (~0,3-0,5s, ou pendurado se a API estivesse lenta).
-        image_manager = self.operations_handler.image_manager
-        if tmdb_id and image_manager:
-            cached_poster = image_manager.get_cached_images(tmdb_id).get('poster')
-            if cached_poster:
-                self.preview_panel.load_poster(Path(cached_poster))
-                return
-
-        # Check if metadata fetcher is available
-        if not self.operations_handler.metadata_fetcher:
-            self.logger.debug("No metadata fetcher available")
-            return
-
         # Detect media type
         media_info = detect_media_type(operation.source)
         self.logger.debug(f"Media type: {media_info.media_type}")
@@ -860,6 +844,24 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         # Only fetch for movies and TV shows
         if media_info.media_type not in (MediaType.MOVIE, MediaType.TVSHOW):
             self.logger.debug("Not a movie or episode, skipping poster fetch")
+            return
+
+        # ATALHO: o cache de imagem é indexado por tipo e tmdb_id, que já está
+        # no destino planejado. Se o poster está em disco, mostra na hora — antes
+        # cada clique pagava um GET no TMDB só para redescobrir poster_path
+        # (~0,3-0,5s, ou pendurado se a API estivesse lenta).
+        image_manager = self.operations_handler.image_manager
+        if tmdb_id and image_manager:
+            cached_poster = image_manager.get_cached_images(
+                media_info.media_type.value, tmdb_id
+            ).get('poster')
+            if cached_poster:
+                self.preview_panel.load_poster(Path(cached_poster))
+                return
+
+        # Check if metadata fetcher is available
+        if not self.operations_handler.metadata_fetcher:
+            self.logger.debug("No metadata fetcher available")
             return
 
         # Get clean title and year

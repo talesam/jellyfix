@@ -131,11 +131,16 @@ class ImageManager:
             self.logger.debug("No tmdb_id in metadata")
             return None
 
+        # Movie and show ids are separate TMDB sequences, so the key needs both.
+        if not getattr(metadata, 'media_type', None):
+            self.logger.debug("No media_type in metadata")
+            return None
+
         # Map size to TMDB size code
         size_code = self.POSTER_SIZES.get(size, 'w342')
 
         # Generate cache key
-        cache_key = f"poster_{metadata.tmdb_id}_{size_code}"
+        cache_key = f"poster_{metadata.media_type}_{metadata.tmdb_id}_{size_code}"
 
         # Check cache first
         cached_path = self.cache.get(cache_key)
@@ -147,11 +152,12 @@ class ImageManager:
         url = self._build_image_url(metadata.poster_path, size_code)
         return self._download_image(url, cache_key)
 
-    def get_cached_images(self, tmdb_id: int) -> Dict[str, Optional[str]]:
+    def get_cached_images(self, media_type: str, tmdb_id: int) -> Dict[str, Optional[str]]:
         """
         Get all cached images for a TMDB ID.
 
         Args:
+            media_type: Metadata.media_type of the id ("movie" or "tvshow")
             tmdb_id: TMDB ID
 
         Returns:
@@ -163,13 +169,13 @@ class ImageManager:
         }
 
         # Check for poster (try medium size)
-        poster_key = f"poster_{tmdb_id}_w342"
+        poster_key = f"poster_{media_type}_{tmdb_id}_w342"
         poster_path = self.cache.get(poster_key)
         if poster_path:
             result['poster'] = poster_path
 
         # Check for backdrop (try large size)
-        backdrop_key = f"backdrop_{tmdb_id}_w1280"
+        backdrop_key = f"backdrop_{media_type}_{tmdb_id}_w1280"
         backdrop_path = self.cache.get(backdrop_key)
         if backdrop_path:
             result['backdrop'] = backdrop_path

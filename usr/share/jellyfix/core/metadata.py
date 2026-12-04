@@ -60,6 +60,7 @@ def _metadata_from_result(result: Any, media_type: MediaType) -> Metadata:
         backdrop_path=backdrop_path,
         poster_url=f"{IMAGE_BASE_URL}/w500{poster_path}" if poster_path else None,
         backdrop_url=f"{IMAGE_BASE_URL}/w1280{backdrop_path}" if backdrop_path else None,
+        media_type=media_type.value,
     )
 
 
