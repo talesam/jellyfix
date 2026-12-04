@@ -131,6 +131,13 @@ class ConfigManager:
         config[key] = value
         self.save(config)
 
+    def _set_program_state(self, key: str, value: Any):
+        """set() for what the program remembers for convenience: a failed write is reported and the run goes on."""
+        try:
+            self.set(key, value)
+        except OSError as e:
+            get_logger().warning(f"Could not save {key}: {e}")
+
     def remove(self, key: str):
         """
         Remove uma chave de configuração.
@@ -268,16 +275,16 @@ class ConfigManager:
         # Keep only last 10
         libraries = libraries[:10]
 
-        self.set("recent_libraries", libraries)
+        self._set_program_state("recent_libraries", libraries)
 
     def remove_recent_library(self, path: str):
         """Drop one library from the recent libraries list."""
         libraries = self.get("recent_libraries", [])
-        self.set("recent_libraries", [lib for lib in libraries if lib.get("path") != path])
+        self._set_program_state("recent_libraries", [lib for lib in libraries if lib.get("path") != path])
 
     def clear_recent_libraries(self):
         """Clear all recent libraries"""
-        self.set("recent_libraries", [])
+        self._set_program_state("recent_libraries", [])
 
     def get_keep_recent_libraries(self) -> bool:
         """Get whether to keep recent libraries across sessions (default: False)."""
@@ -303,4 +310,4 @@ class ConfigManager:
 
     def set_last_directory(self, path: str):
         """Set last opened directory for file chooser"""
-        self.set("last_directory", path)
+        self._set_program_state("last_directory", path)

@@ -222,6 +222,28 @@ class TestCorruptedFile:
             config_manager.remove("tmdb_api_key")
         assert config_manager.config_file.read_bytes() == saved
 
+    @pytest.mark.parametrize(
+        "remember",
+        [
+            lambda manager: manager.add_recent_library("/media/movies"),
+            lambda manager: manager.remove_recent_library("/media/movies"),
+            lambda manager: manager.clear_recent_libraries(),
+            lambda manager: manager.set_last_directory("/media/movies"),
+        ],
+        ids=["add-recent", "remove-recent", "clear-recent", "last-directory"],
+    )
+    def test_read_error_skips_program_state(self, config_manager, monkeypatch, remember):
+        """Guards: data loss: remembered folders neither overwrite nor stop the program."""
+        config_manager.set("tmdb_api_key", "secret")
+        saved = config_manager.config_file.read_bytes()
+
+        def failing_open(*args, **kwargs):
+            raise OSError(5, "Input/output error")
+
+        monkeypatch.setattr(config_manager_module, "open", failing_open, raising=False)
+        remember(config_manager)
+        assert config_manager.config_file.read_bytes() == saved
+
     def test_non_object_json_returns_empty(self, config_manager):
         config_manager.config_file.write_text("[1, 2]")
         assert config_manager.load() == {}

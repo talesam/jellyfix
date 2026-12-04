@@ -23,6 +23,7 @@ from gi.repository import Adw, GLib, Gtk
 from ...utils.i18n import _
 from ...utils.config import get_config
 from ...utils.config_manager import ConfigManager
+from .save_failure import report_save_failure
 
 
 def _show_image_cache_size(image_cache, row, clear_button):
@@ -32,16 +33,24 @@ def _show_image_cache_size(image_cache, row, clear_button):
     clear_button.set_sensitive(size > 0)
 
 
+def _save(row, write):
+    """Run ``write`` on the settings file, telling the person when config.json stays unsaved."""
+    try:
+        write(ConfigManager())
+    except OSError as e:
+        report_save_failure(row.get_ancestor(Adw.PreferencesDialog), e)
+
+
 def _store_setting(row, _param, key):
     """Keep a switch row's setting for this run and in the settings file."""
     setattr(get_config(), key, row.get_active())
-    ConfigManager().set(key, row.get_active())
+    _save(row, lambda manager: manager.set(key, row.get_active()))
 
 
 def _store_min_pt_words(row, _param):
     config = get_config()
     config.min_pt_words = int(row.get_value())
-    ConfigManager().set("min_pt_words", config.min_pt_words)
+    _save(row, lambda manager: manager.set("min_pt_words", config.min_pt_words))
 
 
 def _store_kept_language(row, _param, lang_code):
@@ -50,7 +59,7 @@ def _store_kept_language(row, _param, lang_code):
         kept.append(lang_code)
     elif not row.get_active() and lang_code in kept:
         kept.remove(lang_code)
-    ConfigManager().set("kept_languages", kept)
+    _save(row, lambda manager: manager.set("kept_languages", kept))
 
 
 def _on_clear_image_cache(button, image_cache):
@@ -229,7 +238,8 @@ class PreferencesDialog(Adw.PreferencesDialog):
         )
         self.keep_recent_row.set_active(self.config_manager.get_keep_recent_libraries())
         self.keep_recent_row.connect(
-            "notify::active", lambda row, _param: ConfigManager().set_keep_recent_libraries(row.get_active())
+            "notify::active",
+            lambda row, _param: _save(row, lambda manager: manager.set_keep_recent_libraries(row.get_active())),
         )
         app_group.add(self.keep_recent_row)
 

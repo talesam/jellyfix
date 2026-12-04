@@ -474,12 +474,17 @@ class InteractiveCLI:
 
             if choice in (None, "back"):
                 break
-            elif choice == "subtitles":
-                self._subtitle_settings_menu()
-            elif choice == "metadata":
-                self._metadata_settings_menu()
-            elif choice == "files":
-                self._file_org_settings_menu()
+            # Every settings submenu saves through config_manager, which refuses to write over a config.json it cannot read.
+            try:
+                if choice == "subtitles":
+                    self._subtitle_settings_menu()
+                elif choice == "metadata":
+                    self._metadata_settings_menu()
+                elif choice == "files":
+                    self._file_org_settings_menu()
+            except OSError as e:
+                show_error(_("Could not save the settings: %s") % e)
+                questionary.press_any_key_to_continue().ask()
 
     def _toggle_choice(self, key: str, label: str) -> questionary.Choice:
         """Menu item for a boolean setting, marked with its current state."""
@@ -489,8 +494,8 @@ class InteractiveCLI:
     def _toggle_setting(self, key: str):
         """Flip a boolean setting and save it to config.json."""
         value = not getattr(self.config, key)
-        setattr(self.config, key, value)
         self.config_manager.set(key, value)
+        setattr(self.config, key, value)
 
     def _subtitle_settings_menu(self):
         """Subtitle-related settings"""
@@ -529,8 +534,8 @@ class InteractiveCLI:
                 ).ask()
                 try:
                     value = int(new_value)
-                    self.config.min_pt_words = value
                     self.config_manager.set("min_pt_words", value)
+                    self.config.min_pt_words = value
                     show_success(_("Setting saved to ~/.jellyfix/config.json"))
                 except ValueError:
                     show_error(_("Invalid value!"))
@@ -613,11 +618,9 @@ class InteractiveCLI:
         ).ask()
 
         if selected is not None:
+            self.config_manager.set("kept_languages", selected)
             self.config.kept_languages = selected
             console.print("\n[green]✓ " + _("Kept languages:") + f" {', '.join(selected)}[/green]")
-
-            # Save to config file
-            self.config_manager.set("kept_languages", selected)
             show_success(_("Saved to ~/.jellyfix/config.json"))
 
         questionary.press_any_key_to_continue().ask()

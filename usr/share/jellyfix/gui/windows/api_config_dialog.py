@@ -21,6 +21,7 @@ from ...utils.i18n import _
 from ...utils.config import get_config
 from ...utils.config_manager import ConfigManager
 from .dialog_signals import connect_to_dialog
+from .save_failure import report_save_failure
 
 
 class APIConfigDialog(Adw.Dialog):
@@ -224,7 +225,11 @@ class APIConfigDialog(Adw.Dialog):
             if response == "save":
                 api_key = entry.get_text().strip()
                 if api_key:
-                    self.config_manager.set_tmdb_api_key(api_key)
+                    try:
+                        self.config_manager.set_tmdb_api_key(api_key)
+                    except OSError as e:
+                        report_save_failure(self, e)
+                        return
                     self.logger.success("TMDB key saved")
 
                     config = get_config()
@@ -272,7 +277,11 @@ class APIConfigDialog(Adw.Dialog):
                 username = user_entry.get_text().strip()
                 password = pass_entry.get_text()
                 if username and password:
-                    self.config_manager.set_opensubtitles_credentials(username, password)
+                    try:
+                        self.config_manager.set_opensubtitles_credentials(username, password)
+                    except OSError as e:
+                        report_save_failure(self, e)
+                        return
                     config = get_config()
                     config.load_opensubtitles_accounts(self.config_manager)
                     self.os_status_row.set_subtitle(self._opensubtitles_status(config.opensubtitles_accounts))
@@ -298,7 +307,11 @@ class APIConfigDialog(Adw.Dialog):
 
         def on_response(dialog, response):
             if response == "remove":
-                self.config_manager.remove_opensubtitles_credentials()
+                try:
+                    self.config_manager.remove_opensubtitles_credentials()
+                except OSError as e:
+                    report_save_failure(self, e)
+                    return
                 config = get_config()
                 config.load_opensubtitles_accounts(self.config_manager)
                 self.os_status_row.set_subtitle(self._opensubtitles_status(config.opensubtitles_accounts))
@@ -437,7 +450,11 @@ class APIConfigDialog(Adw.Dialog):
 
         def on_response(dialog, response):
             if response == "remove":
-                self.config_manager.remove_tmdb_api_key()
+                try:
+                    self.config_manager.remove_tmdb_api_key()
+                except OSError as e:
+                    report_save_failure(self, e)
+                    return
                 self.logger.info("TMDB key removed")
 
                 config = get_config()

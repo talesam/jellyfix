@@ -98,6 +98,28 @@ def test_menu_exit_reports_failed_operations(library, monkeypatch):
     assert status == 1
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads a mode 000 file")
+def test_unreadable_config_keeps_settings_open(library, monkeypatch):
+    menu = iter(["metadata", "fetch_metadata", "back", "back"])
+    monkeypatch.setattr(
+        interactive.questionary, "select", lambda *a, **kw: type("Question", (), {"ask": lambda self: next(menu)})()
+    )
+    errors = []
+    monkeypatch.setattr(interactive, "show_error", errors.append)
+    cli = _cli(monkeypatch, dry_run=True)
+    config_file = cli.config_manager.config_file
+    config_file.write_text('{"fetch_metadata": false}', encoding="utf-8")
+    config_file.chmod(0o000)
+    try:
+        cli._settings_menu()
+    finally:
+        config_file.chmod(0o600)
+
+    assert len(errors) == 1
+    assert cli.config.fetch_metadata is False
+    assert config_file.read_text(encoding="utf-8") == '{"fetch_metadata": false}'
+
+
 @pytest.fixture
 def media_folder(library, monkeypatch) -> Path:
     """A chosen folder the run renames to its title, ``movie name (2023)``."""
