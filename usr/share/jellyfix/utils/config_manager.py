@@ -48,7 +48,17 @@ class ConfigManager:
                 raise ValueError(f"top level is {type(config).__name__}, not an object")
             return config
         except ValueError as e:
-            get_logger().warning(f"Config file corrupted ({self.config_file}): {e} — using defaults")
+            # Moved aside so the next save cannot replace the only copy of
+            # the user's keys and passwords.
+            corrupt_file = self.config_file.with_name(self.config_file.name + '.corrupt')
+            try:
+                os.replace(self.config_file, corrupt_file)
+            except OSError as move_error:
+                get_logger().warning(f"Config file corrupted ({self.config_file}): {e}; "
+                                     f"could not move it aside: {move_error} — using defaults")
+            else:
+                get_logger().warning(f"Config file corrupted: {e}; moved to {corrupt_file} "
+                                     "— using defaults")
             return {}
         except OSError as e:
             get_logger().warning(f"Config file unreadable ({self.config_file}): {e} — using defaults")

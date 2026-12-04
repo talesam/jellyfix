@@ -167,6 +167,19 @@ class TestCorruptedFile:
         config_manager.config_file.write_text("{ not valid")
         assert config_manager.load() == {}
 
+    def test_corrupt_file_survives_saves(self, config_manager):
+        """Guards: recovery: a damaged config.json keeps its keys for the owner."""
+        damaged = b'{"tmdb_api_key": "secret", '
+        config_manager.config_file.write_bytes(damaged)
+
+        config_manager.set("first", 1)
+        config_manager.set("second", 2)
+
+        assert config_manager.load() == {"first": 1, "second": 2}
+        kept = [path for path in config_manager.config_dir.iterdir()
+                if path.read_bytes() == damaged]
+        assert kept, "the damaged config.json was overwritten"
+
     def test_non_object_json_returns_empty(self, config_manager):
         config_manager.config_file.write_text("[1, 2]")
         assert config_manager.load() == {}
