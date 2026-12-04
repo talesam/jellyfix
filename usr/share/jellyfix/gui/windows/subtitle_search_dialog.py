@@ -16,11 +16,17 @@ gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, GLib, Pango
 from pathlib import Path
 from typing import Optional, Callable, List
+import re
 import threading
 
 from ...utils.i18n import _
 from ...utils.logger import get_logger
 from ...core.subtitle_manager import SubtitleManager, SubtitleResult
+
+
+def release_display_name(release_name: str) -> str:
+    """A provider's release name without the subtitle extension some providers append."""
+    return re.sub(r'\.(srt|sub|ssa|ass|vtt|subrip)$', '', release_name, flags=re.IGNORECASE)
 
 
 class SubtitleResultRow(Gtk.ListBoxRow):
@@ -54,13 +60,13 @@ class SubtitleResultRow(Gtk.ListBoxRow):
         badges_box.set_halign(Gtk.Align.START)
         
         if result.is_forced:
-            forced_badge = Gtk.Label(label="FORCED")
+            forced_badge = Gtk.Label(label=_("FORCED"))
             forced_badge.add_css_class("badge")
             forced_badge.add_css_class("warning")
             badges_box.append(forced_badge)
         
         if result.is_hearing_impaired:
-            hi_badge = Gtk.Label(label="SDH")
+            hi_badge = Gtk.Label(label=_("SDH"))
             hi_badge.add_css_class("badge")
             hi_badge.add_css_class("accent")
             badges_box.append(hi_badge)
@@ -75,13 +81,9 @@ class SubtitleResultRow(Gtk.ListBoxRow):
         info_box.set_hexpand(True)
         info_box.set_valign(Gtk.Align.CENTER)
         
-        # Release name (cleaned up)
-        release_text = result.release_name or _("Unknown release")
-        # Remove common noise from release names
-        for noise in ['srt', '.srt', 'SubRip', 'sub', 'subtitle']:
-            release_text = release_text.replace(noise, '').strip()
-        
-        release_label = Gtk.Label(label=release_text)
+        release_label = Gtk.Label(
+            label=release_display_name(result.release_name) if result.release_name else _("Unknown release")
+        )
         release_label.set_halign(Gtk.Align.START)
         release_label.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
         release_label.set_max_width_chars(50)
@@ -212,11 +214,13 @@ class SubtitleSearchDialog(Adw.Dialog):
         self.season_entry = Gtk.SpinButton.new_with_range(1, 99, 1)
         self.season_entry.set_value(self.season or 1)
         self.season_entry.set_tooltip_text(_("Season"))
+        self.season_entry.update_property([Gtk.AccessibleProperty.LABEL], [_("Season")])
         search_box.append(self.season_entry)
         
         self.episode_entry = Gtk.SpinButton.new_with_range(1, 999, 1)
         self.episode_entry.set_value(self.episode or 1)
         self.episode_entry.set_tooltip_text(_("Episode"))
+        self.episode_entry.update_property([Gtk.AccessibleProperty.LABEL], [_("Episode")])
         search_box.append(self.episode_entry)
         
         # Hide episode entries for movies
@@ -226,6 +230,8 @@ class SubtitleSearchDialog(Adw.Dialog):
         
         search_btn = Gtk.Button()
         search_btn.set_icon_name("system-search-symbolic")
+        search_btn.set_tooltip_text(_("Search"))
+        search_btn.update_property([Gtk.AccessibleProperty.LABEL], [_("Search")])
         search_btn.add_css_class("suggested-action")
         search_btn.connect("clicked", self._on_search)
         search_box.append(search_btn)

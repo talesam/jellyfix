@@ -276,6 +276,8 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
 
         menu_button = Gtk.MenuButton()
         menu_button.set_icon_name("open-menu-symbolic")
+        menu_button.set_tooltip_text(_("Main Menu"))
+        menu_button.update_property([Gtk.AccessibleProperty.LABEL], [_("Main Menu")])
         menu_button.set_menu_model(self._create_menu())
         header.pack_end(menu_button)
 
