@@ -13,6 +13,7 @@ following Jellyfin naming conventions.
 
 import sys
 import argparse
+import signal
 from pathlib import Path
 
 # Add parent directory to path for relative imports
@@ -300,6 +301,10 @@ def main():
 
     # Set global config
     set_config(config)
+
+    # A stop request (jellyfix-batch, a service manager) cancels like Ctrl+C,
+    # so execute_operations can revert a half-applied plan.
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
 
     # Run CLI
     try:

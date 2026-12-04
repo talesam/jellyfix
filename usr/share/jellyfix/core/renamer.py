@@ -1901,91 +1901,114 @@ class Renamer:
             key=lambda op: op.operation_type == "delete"
         )
 
-        for operation in ordered_operations:
-            try:
-                # Verifica se vai sobrescrever
-                if operation.will_overwrite:
-                    self.logger.warning(
-                        _("Skipped (destination exists): %(source)s → %(target)s") % {
-                            'source': operation.source.name, 'target': operation.destination.name,
-                        }
-                    )
-                    stats['skipped'] += 1
-                    continue
-
-                if dry_run:
-                    # Modo dry-run: apenas loga
-                    self.logger.debug(
-                        f"[DRY-RUN] {operation.operation_type.upper()}: "
-                        f"{operation.source} → {operation.destination}"
-                    )
-                else:
-                    # Executa a operação
-                    if operation.operation_type == 'delete':
-                        operation.source.unlink()
-                        self.logger.action(_("Deleted: %s") % operation.source.name)
-                        stats['deleted'] += 1
-
-                    elif operation.operation_type in ('move', 'move_rename'):
-                        # Rastreia pasta de origem para limpeza posterior
-                        source_folders.add(operation.source.parent)
-
-                        # Cria pasta de destino se não existir
-                        operation.destination.parent.mkdir(parents=True, exist_ok=True)
-                        _move_file(operation.source, operation.destination)
-
-                        if operation.operation_type == 'move_rename':
-                            self.logger.action(
-                                _("Moved and renamed: %(source)s → %(target)s") % {
-                                    'source': operation.source, 'target': operation.destination,
-                                }
-                            )
-                            stats['moved'] += 1
-                            stats['renamed'] += 1
-                        else:
-                            self.logger.action(
-                                _("Moved: %(source)s → %(target)s") % {
-                                    'source': operation.source, 'target': operation.destination,
-                                }
-                            )
-                            stats['moved'] += 1
-                        completed_ops.append(operation)
-
-                    elif operation.operation_type == 'rename':
-                        operation.source.rename(operation.destination)
-                        self.logger.action(
-                            _("Renamed: %(source)s → %(target)s") % {
+        operation = None
+        try:
+            for operation in ordered_operations:
+                try:
+                    # Verifica se vai sobrescrever
+                    if operation.will_overwrite:
+                        self.logger.warning(
+                            _("Skipped (destination exists): %(source)s → %(target)s") % {
                                 'source': operation.source.name, 'target': operation.destination.name,
                             }
                         )
-                        stats['renamed'] += 1
-                        completed_ops.append(operation)
+                        stats['skipped'] += 1
+                        continue
 
-            except Exception as e:
-                self.logger.error(_("Failed to process %(path)s: %(error)s") % {
-                    'path': operation.source, 'error': e,
-                })
-                stats["failed"] += 1
+                    if dry_run:
+                        # Modo dry-run: apenas loga
+                        self.logger.debug(
+                            f"[DRY-RUN] {operation.operation_type.upper()}: "
+                            f"{operation.source} → {operation.destination}"
+                        )
+                    else:
+                        # Executa a operação
+                        if operation.operation_type == 'delete':
+                            operation.source.unlink()
+                            self.logger.action(_("Deleted: %s") % operation.source.name)
+                            stats['deleted'] += 1
 
-                # Rollback reversible operations on failure. Deletes are last and
-                # cannot be restored, so a delete failure only aborts the tail.
-                if operation.operation_type != "delete" and completed_ops and not dry_run:
-                    self.logger.warning(
-                        ngettext(
-                            "Failure detected, reverting %d completed operation...",
-                            "Failure detected, reverting %d completed operations...",
-                            len(completed_ops),
-                        ) % len(completed_ops)
-                    )
-                    reverted = self._rollback(completed_ops)
-                    # Estatísticas refletem o estado FINAL: o que foi revertido
-                    # não conta como concluído (antes as reversões eram somadas
-                    # a 'failed', inflando o número, e renamed/moved eram
-                    # zerados mesmo numa reversão parcial).
-                    stats["reverted"] = reverted
-                    stats["renamed"] = 0
-                    stats["moved"] = 0
-                break
+                        elif operation.operation_type in ('move', 'move_rename'):
+                            # Rastreia pasta de origem para limpeza posterior
+                            source_folders.add(operation.source.parent)
+
+                            # Cria pasta de destino se não existir
+                            operation.destination.parent.mkdir(parents=True, exist_ok=True)
+                            _move_file(operation.source, operation.destination)
+
+                            if operation.operation_type == 'move_rename':
+                                self.logger.action(
+                                    _("Moved and renamed: %(source)s → %(target)s") % {
+                                        'source': operation.source, 'target': operation.destination,
+                                    }
+                                )
+                                stats['moved'] += 1
+                                stats['renamed'] += 1
+                            else:
+                                self.logger.action(
+                                    _("Moved: %(source)s → %(target)s") % {
+                                        'source': operation.source, 'target': operation.destination,
+                                    }
+                                )
+                                stats['moved'] += 1
+                            completed_ops.append(operation)
+
+                        elif operation.operation_type == 'rename':
+                            operation.source.rename(operation.destination)
+                            self.logger.action(
+                                _("Renamed: %(source)s → %(target)s") % {
+                                    'source': operation.source.name, 'target': operation.destination.name,
+                                }
+                            )
+                            stats['renamed'] += 1
+                            completed_ops.append(operation)
+
+                except Exception as e:
+                    self.logger.error(_("Failed to process %(path)s: %(error)s") % {
+                        'path': operation.source, 'error': e,
+                    })
+                    stats["failed"] += 1
+
+                    # Rollback reversible operations on failure. Deletes are last and
+                    # cannot be restored, so a delete failure only aborts the tail.
+                    if operation.operation_type != "delete" and completed_ops and not dry_run:
+                        self.logger.warning(
+                            ngettext(
+                                "Failure detected, reverting %d completed operation...",
+                                "Failure detected, reverting %d completed operations...",
+                                len(completed_ops),
+                            ) % len(completed_ops)
+                        )
+                        reverted = self._rollback(completed_ops)
+                        # Estatísticas refletem o estado FINAL: o que foi revertido
+                        # não conta como concluído (antes as reversões eram somadas
+                        # a 'failed', inflando o número, e renamed/moved eram
+                        # zerados mesmo numa reversão parcial).
+                        stats["reverted"] = reverted
+                        stats["renamed"] = 0
+                        stats["moved"] = 0
+                    break
+        except KeyboardInterrupt:
+            # The operation under way counts once its file has left the source.
+            if (
+                not dry_run
+                and operation is not None
+                and operation.operation_type != 'delete'
+                and operation not in completed_ops
+                and not os.path.lexists(operation.source)
+                and os.path.lexists(operation.destination)
+            ):
+                completed_ops.append(operation)
+            if completed_ops and not dry_run:
+                self.logger.warning(
+                    ngettext(
+                        "Interrupted, reverting %d completed operation...",
+                        "Interrupted, reverting %d completed operations...",
+                        len(completed_ops),
+                    ) % len(completed_ops)
+                )
+                self._rollback(completed_ops)
+            raise
 
         # Remove pastas vazias após mover arquivos.
         # SEMPRE limitado ao diretório de trabalho: sem essa âncora a subida na

@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from jellyfix.core import renamer as renamer_module
 from jellyfix.core.renamer import RenameOperation, Renamer
 from jellyfix.core.scanner import scan_library
 from jellyfix.utils.config import Config, set_config
@@ -597,3 +598,34 @@ def test_cross_filesystem_move_keeps_symlink(tmp_path, config, monkeypatch):
     assert destination.readlink() == target
     assert not os.path.lexists(source)
     assert target.read_bytes() == b"video"
+
+
+@pytest.mark.parametrize("interrupted", ["second-move", "first-log"])
+def test_interrupt_reverts_applied_moves(tmp_path, config, monkeypatch, interrupted):
+    first, second = tmp_path / "a.mkv", tmp_path / "b.mkv"
+    for video in (first, second):
+        video.write_bytes(b"video")
+    renamer = Renamer()
+    renamer.work_dir = tmp_path
+    renamer.operations = [
+        RenameOperation(first, tmp_path / "A" / "a.mkv", "move", "test"),
+        RenameOperation(second, tmp_path / "B" / "b.mkv", "move", "test"),
+    ]
+    if interrupted == "first-log":
+        monkeypatch.setattr(renamer.logger, "action", MagicMock(side_effect=[KeyboardInterrupt(), None]))
+    else:
+        real_move = renamer_module._move_file
+
+        def move(source, destination):
+            if source == second:
+                raise KeyboardInterrupt
+            real_move(source, destination)
+
+        monkeypatch.setattr(renamer_module, "_move_file", move)
+
+    with pytest.raises(KeyboardInterrupt):
+        renamer.execute_operations(dry_run=False)
+
+    assert first.read_bytes() == b"video"
+    assert second.read_bytes() == b"video"
+    assert not (tmp_path / "A" / "a.mkv").exists()
