@@ -489,10 +489,12 @@ def test_existing_destination_skipped(tmp_path, config):
 def test_failure_reverts_earlier_moves(tmp_path, config):
     moved = tmp_path / "Alien.1979.mkv"
     moved.write_bytes(b"video")
+    library = tmp_path / "Movies"
+    library.mkdir()
     renamer = Renamer()
     renamer.work_dir = tmp_path
     renamer.operations = [
-        RenameOperation(moved, tmp_path / "Alien (1979)" / "Alien (1979).mkv", "move_rename", "test"),
+        RenameOperation(moved, library / "Alien (1979)" / "Alien (1979).mkv", "move_rename", "test"),
         RenameOperation(tmp_path / "missing.mkv", tmp_path / "other.mkv", "rename", "test"),
     ]
 
@@ -500,7 +502,7 @@ def test_failure_reverts_earlier_moves(tmp_path, config):
 
     assert (stats["failed"], stats["reverted"], stats["moved"]) == (1, 1, 0)
     assert moved.read_bytes() == b"video"
-    assert not (tmp_path / "Alien (1979)" / "Alien (1979).mkv").exists()
+    assert list(library.iterdir()) == []
 
 
 def test_foreign_forced_never_deleted(tmp_path, config):
@@ -628,4 +630,4 @@ def test_interrupt_reverts_applied_moves(tmp_path, config, monkeypatch, interrup
 
     assert first.read_bytes() == b"video"
     assert second.read_bytes() == b"video"
-    assert not (tmp_path / "A" / "a.mkv").exists()
+    assert not (tmp_path / "A").exists()

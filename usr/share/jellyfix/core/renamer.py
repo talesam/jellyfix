@@ -1893,6 +1893,7 @@ class Renamer:
 
         # Rollback log: stores completed operations for reversal on failure
         completed_ops: List[RenameOperation] = []
+        created_folders: List[Path] = []
 
         # Irreversible deletes run last. If a reversible operation fails, abort
         # before deleting anything.
@@ -1932,7 +1933,10 @@ class Renamer:
                             # Rastreia pasta de origem para limpeza posterior
                             source_folders.add(operation.source.parent)
 
-                            # Cria pasta de destino se não existir
+                            folder = operation.destination.parent
+                            while not folder.exists():
+                                created_folders.append(folder)
+                                folder = folder.parent
                             operation.destination.parent.mkdir(parents=True, exist_ok=True)
                             _move_file(operation.source, operation.destination)
 
@@ -1979,7 +1983,7 @@ class Renamer:
                                 len(completed_ops),
                             ) % len(completed_ops)
                         )
-                        reverted = self._rollback(completed_ops)
+                        reverted = self._rollback(completed_ops, created_folders)
                         # Estatísticas refletem o estado FINAL: o que foi revertido
                         # não conta como concluído (antes as reversões eram somadas
                         # a 'failed', inflando o número, e renamed/moved eram
@@ -2007,7 +2011,7 @@ class Renamer:
                         len(completed_ops),
                     ) % len(completed_ops)
                 )
-                self._rollback(completed_ops)
+                self._rollback(completed_ops, created_folders)
             raise
 
         # Remove pastas vazias após mover arquivos.
@@ -2046,10 +2050,11 @@ class Renamer:
 
         return stats
 
-    def _rollback(self, completed_ops: List[RenameOperation]) -> int:
+    def _rollback(self, completed_ops: List[RenameOperation], created_folders: List[Path]) -> int:
         """Reverte operações concluídas em ordem inversa.
 
-        Move/rename operations are reversed (destination → source).
+        Move/rename operations are reversed (destination → source), then the
+        folders the run created are removed where they are empty again.
         Delete operations cannot be reversed and are logged as warnings.
 
         Returns:
@@ -2073,6 +2078,11 @@ class Renamer:
                 self.logger.error(_("Failed to revert %(path)s: %(error)s") % {
                     'path': op.destination, 'error': e,
                 })
+        for folder in sorted(created_folders, key=lambda p: len(p.parts), reverse=True):
+            try:
+                folder.rmdir()
+            except OSError as e:
+                self.logger.debug(f"Kept created folder {folder}: {e}")
         return reverted
 
     def _plan_mirabel_fixes(self, subtitle_files: List[Path]) -> List[Path]:
