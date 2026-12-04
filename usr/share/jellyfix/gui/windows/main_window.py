@@ -707,6 +707,15 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         config_manager.remove_recent_library(str(current))
         config_manager.add_recent_library(str(work_dir))
 
+    def on_execution_failed(self, error):
+        """Report a run that stopped on an error and plan again: part of it may have changed the disk."""
+        self.hide_loading()
+        dialog = Adw.AlertDialog(heading=_("Execution Failed"), body=error)
+        dialog.add_response("ok", _("OK"))
+        dialog.present(self)
+        self._rescan()
+        return GLib.SOURCE_REMOVE
+
     def _reset_to_welcome(self):
         """Volta a janela ao estado inicial depois de organizar.
 

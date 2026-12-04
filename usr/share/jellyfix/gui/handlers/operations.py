@@ -445,7 +445,7 @@ class OperationsHandler:
                 self.logger.error(f"Execution failed: {e}")
                 import traceback
                 traceback.print_exc()
-                GLib.idle_add(self._on_execution_error, str(e))
+                GLib.idle_add(self.window.on_execution_failed, str(e))
 
         # Run in background thread
         thread = threading.Thread(target=execute_task, daemon=True)
@@ -464,24 +464,5 @@ class OperationsHandler:
         """
         if callback:
             callback(operations, stats=stats, work_dir=work_dir)
-
-        return False  # Remove from GLib idle queue
-
-    def _on_execution_error(self, error: str):
-        """
-        Handle execution error.
-
-        Args:
-            error: Error message
-        """
-        if hasattr(self.window, "hide_loading"):
-            self.window.hide_loading()
-
-        dialog = Adw.AlertDialog(
-            heading=_("Execution Failed"),
-            body=error
-        )
-        dialog.add_response("ok", _("OK"))
-        dialog.present(self.window)
 
         return False  # Remove from GLib idle queue

@@ -240,3 +240,13 @@ def test_rescan_during_run_waits():
 
     window._scan.assert_called_once_with(Path("/library"))
     assert window._rescan_pending is False
+
+
+def test_failed_run_plans_again():
+    window = SimpleNamespace(hide_loading=Mock(), _rescan=Mock())
+
+    with patch("jellyfix.gui.windows.main_window.Adw.AlertDialog") as alert:
+        JellyfixMainWindow.on_execution_failed(window, "disk full")
+
+    alert.return_value.present.assert_called_once_with(window)
+    window._rescan.assert_called_once_with()

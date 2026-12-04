@@ -87,3 +87,17 @@ def test_run_drops_plan_started_before_it():
 
     callback.assert_not_called()
     assert handler.operations == ["confirmed"]
+
+
+def test_run_error_reaches_the_window():
+    handler, renamer = _planning_handler([])
+    renamer.return_value.execute_operations.side_effect = OSError("disk full")
+    handler.window = Mock()
+    handler.config = SimpleNamespace(dry_run=False, fetch_metadata=False)
+    queued = []
+    with patch("jellyfix.gui.handlers.operations.threading.Thread", _Inline), \
+            patch("jellyfix.gui.handlers.operations.Renamer", renamer), \
+            patch("jellyfix.gui.handlers.operations.GLib.idle_add", lambda *args: queued.append(args)):
+        handler.execute_operations(operations=["confirmed"], complete_callback=Mock())
+
+    assert queued == [(handler.window.on_execution_failed, "disk full")]
