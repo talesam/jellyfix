@@ -1,5 +1,7 @@
 """Tests for core/renamer.py safety behavior."""
 
+import errno
+import os
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -322,3 +324,29 @@ def test_season_pack_files_follow_episodes(tmp_path, config):
     destination = _destination(_plan(root), pack / "folder.jpg")
 
     assert destination == root / "Dark" / "Season 01" / "folder.jpg"
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores directory permissions")
+@pytest.mark.parametrize("cross_device", [False, True], ids=["same-fs", "cross-fs"])
+def test_failed_move_leaves_no_copy(tmp_path, config, monkeypatch, cross_device):
+    source = tmp_path / "Others" / "Alien.1979.1080p.mkv"
+    source.parent.mkdir()
+    source.write_bytes(b"video")
+    source.parent.chmod(0o555)
+    destination = tmp_path / "Alien (1979)" / "Alien (1979) - 1080p.mkv"
+    if cross_device:
+        def rename_across_devices(self, target):
+            raise OSError(errno.EXDEV, os.strerror(errno.EXDEV))
+        monkeypatch.setattr(Path, "rename", rename_across_devices)
+    renamer = Renamer()
+    renamer.work_dir = tmp_path
+    renamer.operations = [RenameOperation(source, destination, "move_rename", "test")]
+
+    try:
+        stats = renamer.execute_operations(dry_run=False)
+    finally:
+        source.parent.chmod(0o755)
+
+    assert stats["failed"] == 1
+    assert source.read_bytes() == b"video"
+    assert not destination.exists()

@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import Optional, List, Dict
 from dataclasses import dataclass
+import errno
 import re
 import shutil
 
@@ -28,6 +29,22 @@ def _title_key(name: str) -> str:
     """Comparable form of a title or folder name: no provider tags, separators as spaces."""
     name = _RE_PROVIDER_ID_TAG.sub(" ", name).replace(".", " ").replace("_", " ")
     return clean_filename(name).lower()
+
+
+def _move_file(source: Path, destination: Path) -> None:
+    """Move a file, copying only across filesystems and never leaving two copies."""
+    try:
+        source.rename(destination)
+        return
+    except OSError as e:
+        if e.errno != errno.EXDEV:
+            raise
+    try:
+        shutil.copy2(source, destination)
+        source.unlink()
+    except BaseException:
+        destination.unlink(missing_ok=True)
+        raise
 
 
 def map_to_tmdb_episode(season: int, ep_start: int, ep_end: int,
@@ -2013,7 +2030,7 @@ class Renamer:
 
                         # Cria pasta de destino se não existir
                         operation.destination.parent.mkdir(parents=True, exist_ok=True)
-                        shutil.move(str(operation.source), str(operation.destination))
+                        _move_file(operation.source, operation.destination)
 
                         if operation.operation_type == 'move_rename':
                             self.logger.action(
@@ -2108,7 +2125,7 @@ class Renamer:
 
                 if op.destination.exists():
                     op.source.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.move(str(op.destination), str(op.source))
+                    _move_file(op.destination, op.source)
                     self.logger.action(f"Revertido: {op.destination} → {op.source}")
                     reverted += 1
             except Exception as e:
