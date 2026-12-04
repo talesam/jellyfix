@@ -17,6 +17,7 @@ from rich.console import Console
 from rich.table import Table
 from rich.panel import Panel
 from rich.text import Text
+from rich.markup import escape
 from rich import box
 
 from ..core.scanner import ScanResult
@@ -391,7 +392,7 @@ def show_error(message: str):
     Args:
         message: Error message
     """
-    console.print(f"\n[bold red]❌ {message}[/bold red]\n")
+    console.print(f"\n[bold red]❌ {escape(message)}[/bold red]\n")
 
 
 def show_warning(message: str):
@@ -401,7 +402,7 @@ def show_warning(message: str):
     Args:
         message: Warning message
     """
-    console.print(f"\n[bold yellow]⚠️  {message}[/bold yellow]\n")
+    console.print(f"\n[bold yellow]⚠️  {escape(message)}[/bold yellow]\n")
 
 
 def show_success(message: str):
@@ -411,7 +412,7 @@ def show_success(message: str):
     Args:
         message: Success message
     """
-    console.print(f"\n[bold green]✅ {message}[/bold green]\n")
+    console.print(f"\n[bold green]✅ {escape(message)}[/bold green]\n")
 
 
 def show_info(message: str):
@@ -421,4 +422,4 @@ def show_info(message: str):
     Args:
         message: Info message
     """
-    console.print(f"\n[bold cyan]ℹ️  {message}[/bold cyan]\n")
+    console.print(f"\n[bold cyan]ℹ️  {escape(message)}[/bold cyan]\n")

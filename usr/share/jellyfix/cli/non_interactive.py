@@ -140,9 +140,9 @@ class NonInteractiveCLI:
                 num = Text(f"  {i:>3}. ", style="bold white")
                 tag = Text(f"[{label}]", style=style)
                 console.print(num + tag)
-                console.print(f"        {op.source.name}", style="dim")
+                console.print(f"        {op.source.name}", style="dim", markup=False)
                 if op.destination:
-                    console.print(f"        → {op.destination.name}", style="green")
+                    console.print(f"        → {op.destination.name}", style="green", markup=False)
 
         console.print()
     

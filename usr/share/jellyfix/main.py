@@ -154,7 +154,7 @@ def show_help():
     console.print()
     console.print("  [bold green]Metadata:[/bold green]")
     console.print("    • Fetches from TMDB/TVDB")
-    console.print("    • Adds IDs to folders: [tmdbid-12345]")
+    console.print("    • Adds IDs to folders: \\[tmdbid-12345]")
     console.print("    • Downloads posters and metadata")
     console.print()
 

@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Optional
 import questionary
 from questionary import Style
+from rich.markup import escape
 
 from ..core.scanner import LibraryScanner
 from ..core.renamer import Renamer
@@ -267,7 +268,7 @@ class InteractiveCLI:
             task_id = progress.add_task(_("Downloading..."), total=len(selected_videos))
 
             def on_progress(vpath, idx, total):
-                progress.update(task_id, description=_("Downloading for: {}").format(vpath.name))
+                progress.update(task_id, description=escape(_("Downloading for: {}").format(vpath.name)))
                 progress.update(task_id, completed=idx)
 
             batch_results = subtitle_manager.download_subtitles_batch(
@@ -378,7 +379,7 @@ class InteractiveCLI:
         while True:
             console.clear()
             console.print("\n[bold cyan]" + _("📂 Directory Browser") + "[/bold cyan]\n")
-            console.print("[dim]" + _("Current:") + f"[/dim] [yellow]{current_dir}[/yellow]\n")
+            console.print("[dim]" + _("Current:") + f"[/dim] [yellow]{escape(str(current_dir))}[/yellow]\n")
 
             # List directories
             try:
@@ -615,7 +616,7 @@ class InteractiveCLI:
 
             os_accounts = self.config_manager.get_opensubtitles_accounts()
             os_users = ", ".join(account['username'] for account in os_accounts)
-            os_status = ("[green]✓ " + _("Configured") + f" ({os_users})[/green]"
+            os_status = ("[green]✓ " + _("Configured") + f" ({escape(os_users)})[/green]"
                          if os_accounts else "[red]✗ " + _("Not configured") + "[/red]")
 
             console.print(f"[bold]TMDB API Key:[/bold] {tmdb_status}")
@@ -811,7 +812,7 @@ class InteractiveCLI:
 
                 if total_results > 0:
                     first_movie = data['results'][0]
-                    console.print("\n[dim]" + _("Example:") + f" {first_movie.get('title')} ({first_movie.get('release_date', 'N/A')[:4]})[/dim]")
+                    console.print("\n[dim]" + _("Example:") + f" {escape(str(first_movie.get('title')))} ({first_movie.get('release_date', 'N/A')[:4]})[/dim]")
 
             elif response.status_code == 401:
                 show_error(_("Invalid API key!"))
@@ -907,7 +908,7 @@ class InteractiveCLI:
 
 • [green]{_("Fetches metadata")}[/green]
   - {_("Searches year and IDs via TMDB/TVDB")}
-  - {_("Adds IDs to folders [tmdbid-12345]")}
+  - {escape(_("Adds IDs to folders [tmdbid-12345]"))}
 
 • [green]{_("Quality detection")}[/green]
   - {_("Adds quality tags (1080p, 720p, etc) to filenames")}
