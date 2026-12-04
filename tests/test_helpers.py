@@ -304,6 +304,25 @@ def test_subtitle_language_tokens(stem, language):
     assert parse_subtitle_name(stem)["language"] == language
 
 
+@pytest.mark.parametrize(
+    ("stem", "base_name", "flags"),
+    [
+        ("Movie.por.forced", "Movie", {"forced": True, "hearing_impaired": False, "default": False}),
+        ("Movie.eng.sdh", "Movie", {"forced": False, "hearing_impaired": True, "default": False}),
+        ("Movie.por.default", "Movie", {"forced": False, "hearing_impaired": False, "default": True}),
+        ("My Movie.eng.forced", "My Movie", {"forced": True, "hearing_impaired": False, "default": False}),
+        ("Movie.pt-PT", "Movie", {"forced": False, "hearing_impaired": False, "default": False}),
+        ("Movie.pt_PT", "Movie", {"forced": False, "hearing_impaired": False, "default": False}),
+        ("Movie Name", "Movie Name", {"forced": False, "hearing_impaired": False, "default": False}),
+    ],
+)
+def test_subtitle_name_base_and_flags(stem, base_name, flags):
+    info = parse_subtitle_name(stem)
+
+    assert info["base_name"] == base_name
+    assert {key: info[key] for key in flags} == flags
+
+
 # ─── calculate_subtitle_quality ──────────────────────────────────────
 
 class TestCalculateSubtitleQuality:
@@ -347,8 +366,6 @@ class TestCalculateSubtitleQuality:
 
         assert calculate_subtitle_quality(large) > calculate_subtitle_quality(small)
 
-
-# ─── read_subtitle_text ──────────────────────────────────────────────
 
 @pytest.mark.parametrize(
     ("data", "max_bytes", "expected"),
