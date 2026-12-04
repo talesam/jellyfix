@@ -409,6 +409,8 @@ class OperationsHandler:
             return
 
         self.logger.info(f"Executing {len(ops)} operations")
+        # A scan or plan still running describes the library before this run.
+        self._plan_generation += 1
 
         def execute_task():
             """Background execution task"""

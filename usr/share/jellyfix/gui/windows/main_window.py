@@ -87,6 +87,10 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         self._manual_metadata = {}
         # Widgets of the running subtitle batch's progress dialog, None when idle.
         self.batch_progress = None
+        # Busy while the loading state shows or a confirmation is open: no other
+        # library opens, and a rescan asked for meanwhile runs once the window is free.
+        self._confirming = False
+        self._rescan_pending = False
 
         # Window properties
         self.set_title(_("Jellyfix"))
@@ -185,7 +189,9 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
 
     def show_loading(self, title, detail=""):
         """Show a modal loading state over the complete window."""
-        self.hide_loading()
+        if self._success_timeout_id is not None:
+            GLib.source_remove(self._success_timeout_id)
+            self._success_timeout_id = None
         self.loading_card.remove_css_class("success-state")
         self.success_mark.set_visible(False)
         self.loading_spinner.set_visible(True)
@@ -208,6 +214,20 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         self.loading_card.remove_css_class("success-state")
         self.loading_overlay.set_visible(False)
         self.split_view.set_sensitive(True)
+        self._run_deferred_rescan_when_idle()
+
+    def _is_busy(self):
+        return self._confirming or not self.split_view.get_sensitive()
+
+    def _run_deferred_rescan_when_idle(self):
+        """Run a deferred rescan after the handler that ended the busy state, unless it started another task."""
+        if self._rescan_pending:
+            GLib.idle_add(self._run_deferred_rescan)
+
+    def _run_deferred_rescan(self):
+        if self._rescan_pending and not self._is_busy() and not self._destroyed:
+            self._rescan()
+        return GLib.SOURCE_REMOVE
 
     def show_success(self, operation_count):
         """Show a centered transient success state after execution."""
@@ -352,7 +372,11 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         self._scan(directory)
 
     def _rescan(self):
-        """Plan the current directory again, keeping the selection and manual corrections."""
+        """Plan the current directory again, keeping the selection and manual corrections; waits while busy."""
+        if self._is_busy():
+            self._rescan_pending = True
+            return
+        self._rescan_pending = False
         self._scan(self.operations_handler.current_directory)
 
     def _scan(self, directory):
@@ -377,7 +401,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         Args:
             paths: List of file/folder paths to process
         """
-        if not self.split_view.get_sensitive():
+        if self._is_busy():
             self._report_open_failure(
                 _("Jellyfix Is Busy"),
                 _("Open the items again when the current task ends."),
@@ -593,10 +617,17 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         """Present the rich operation summary before changing files."""
         from .operation_confirmation_window import OperationConfirmationWindow
 
-        OperationConfirmationWindow(
+        dialog = OperationConfirmationWindow(
             operations=operations,
             on_confirm=self._execute_operations_with_loading,
-        ).present(self)
+        )
+        dialog.connect("closed", self._on_confirmation_closed)
+        self._confirming = True
+        dialog.present(self)
+
+    def _on_confirmation_closed(self, _dialog):
+        self._confirming = False
+        self._run_deferred_rescan_when_idle()
 
     def _execute_operations_with_loading(self, operations):
         """Execute the confirmed operations under the blocking loading state."""
@@ -1280,34 +1311,45 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         videos = [operation.source]
         if metadata.media_type == "tvshow":
             videos += self._find_same_series_videos(operations, operation.source)
+        # Kept from now on, so a plan made while this one runs applies it too.
+        previous = {video: self._manual_metadata.get(video) for video in videos}
+        self._manual_metadata.update(dict.fromkeys(videos, metadata))
         self.show_loading(_("Applying the chosen title…"), metadata.title)
         self.operations_handler.correct_operations(
             operations,
             dict.fromkeys(videos, metadata),
             complete_callback=lambda corrected, replanned: self._on_correction_planned(
-                operation.source, metadata, corrected, replanned
+                operation.source, metadata, previous, corrected, replanned
             ),
         )
 
-    def _on_correction_planned(self, video_source, metadata, operations, replanned):
+    def _on_correction_planned(self, video_source, metadata, previous, operations, replanned):
         """
         Show the plan with the chosen title, or say why the title does not fit the video.
 
         Args:
             video_source: The video the user corrected
             metadata: The Metadata the user chose
+            previous: Each corrected video's earlier manual choice, None for none
             operations: The plan with the correction
             replanned: Each video the correction could name, with its new operations
         """
+        applied = replanned if video_source in replanned else {}
+        for video, earlier in previous.items():
+            if video in applied:
+                continue
+            if earlier is None:
+                self._manual_metadata.pop(video, None)
+            else:
+                self._manual_metadata[video] = earlier
         self.hide_loading()
-        if video_source not in replanned:
+        if not applied:
             # Typically a file without SxxExx in its name chosen as a series.
             self._show_toast(
                 _("Could not apply \"{}\" to {}").format(metadata.title, video_source.name), timeout=4
             )
             return
 
-        self._manual_metadata.update(dict.fromkeys(replanned, metadata))
         self.operations_handler.operations = operations
         self.operations_list.set_operations(operations)
         self.preview_panel.show_operation(replanned[video_source][0])

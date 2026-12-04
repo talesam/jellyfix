@@ -66,3 +66,24 @@ def test_execute_runs_given_empty_list():
     handler.execute_operations(operations=[], complete_callback=callback)
 
     callback.assert_called_once_with(["confirmed"], dry_run=True)
+
+
+def test_run_drops_plan_started_before_it():
+    handler, renamer = _planning_handler([["before the run"]])
+    renamer.return_value.execute_operations.return_value = {"failed": 0, "skipped": 0}
+    handler.operations = ["confirmed"]
+    queued = []
+    callback = Mock()
+    with patch("jellyfix.gui.handlers.operations.threading.Thread", _Inline), \
+            patch("jellyfix.gui.handlers.operations.Renamer", renamer), \
+            patch("jellyfix.gui.handlers.operations.GLib.idle_add", lambda *args: queued.append(args)):
+        handler.generate_operations(complete_callback=callback)
+        plan_result = queued.pop()
+        handler.config = SimpleNamespace(dry_run=False, fetch_metadata=False)
+        handler.execute_operations(operations=["confirmed"], complete_callback=Mock())
+
+    function, *args = plan_result
+    function(*args)
+
+    callback.assert_not_called()
+    assert handler.operations == ["confirmed"]

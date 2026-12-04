@@ -87,9 +87,7 @@ def test_correction_drops_stale_folder_rename(tmp_path):
 
 
 def _opening_window():
-    return SimpleNamespace(
-        _start_scan=Mock(), _report_open_failure=Mock(), split_view=SimpleNamespace(get_sensitive=lambda: True)
-    )
+    return SimpleNamespace(_start_scan=Mock(), _report_open_failure=Mock(), _is_busy=lambda: False)
 
 
 def test_open_paths_scans_common_folder(tmp_path):
@@ -127,6 +125,7 @@ def test_choice_planned_in_worker(tmp_path):
     window = SimpleNamespace(
         logger=Mock(),
         show_loading=Mock(),
+        _manual_metadata={},
         operations_handler=SimpleNamespace(operations=[video], correct_operations=Mock()),
     )
 
@@ -139,12 +138,32 @@ def test_choice_planned_in_worker(tmp_path):
 
 
 def test_unusable_choice_keeps_plan(tmp_path):
+    clip = tmp_path / "clip.mkv"
     window = SimpleNamespace(
-        hide_loading=Mock(), _show_toast=Mock(), _manual_metadata={}, operations_list=Mock()
+        hide_loading=Mock(), _show_toast=Mock(), _manual_metadata={clip: ALIEN}, operations_list=Mock()
     )
 
-    JellyfixMainWindow._on_correction_planned(window, tmp_path / "clip.mkv", ALIEN, [], {})
+    JellyfixMainWindow._on_correction_planned(window, clip, HEAT, {clip: ALIENS}, [], {})
 
     window._show_toast.assert_called_once()
     window.operations_list.set_operations.assert_not_called()
-    assert window._manual_metadata == {}
+    assert window._manual_metadata == {clip: ALIENS}
+
+
+def test_rescan_during_correction_keeps_it(tmp_path):
+    video = RenameOperation(tmp_path / "Alien.1979.mkv", tmp_path / "Aliens (1986)" / "Aliens.mkv", "move", "")
+    handler = SimpleNamespace(operations=[video], correct_operations=Mock(), generate_operations=Mock())
+    window = SimpleNamespace(
+        logger=Mock(),
+        show_loading=Mock(),
+        _manual_metadata={},
+        selected_folders=[],
+        selected_files=[],
+        on_operations_generated=Mock(),
+        operations_handler=handler,
+    )
+    JellyfixMainWindow._on_metadata_changed(window, video, ALIEN)
+
+    JellyfixMainWindow.on_scan_complete(window, SimpleNamespace(total_files=1))
+
+    assert handler.generate_operations.call_args.kwargs["corrections"] == {video.source: ALIEN}

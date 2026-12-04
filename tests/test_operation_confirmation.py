@@ -112,6 +112,7 @@ def test_partial_run_replans_the_renamed_library(tmp_path, monkeypatch):
     )
     window._follow_renamed_library = lambda work_dir: JellyfixMainWindow._follow_renamed_library(window, work_dir)
     window._rescan = lambda: JellyfixMainWindow._rescan(window)
+    window._is_busy = lambda: False
     stats = {"renamed": 2, "moved": 0, "deleted": 0, "failed": 1, "skipped": 0, "reverted": 0}
 
     with patch("jellyfix.gui.windows.main_window.Adw.AlertDialog"):
@@ -192,12 +193,24 @@ def test_confirmed_list_is_executed():
     )
 
 
-def test_open_is_refused_while_busy(tmp_path):
+def _busy_window(*, confirming=False, loading=False):
     window = SimpleNamespace(
-        split_view=SimpleNamespace(get_sensitive=lambda: False),
+        _confirming=confirming,
+        split_view=SimpleNamespace(get_sensitive=lambda: not loading),
         _report_open_failure=Mock(),
         _start_scan=Mock(),
+        _scan=Mock(),
+        _destroyed=False,
+        _rescan_pending=False,
+        operations_handler=SimpleNamespace(current_directory=Path("/library")),
     )
+    window._is_busy = lambda: JellyfixMainWindow._is_busy(window)
+    window._rescan = lambda: JellyfixMainWindow._rescan(window)
+    return window
+
+
+def test_open_is_refused_while_confirming(tmp_path):
+    window = _busy_window(confirming=True)
 
     JellyfixMainWindow.load_paths(window, [str(tmp_path)])
 
@@ -214,3 +227,16 @@ def test_toast_file_name_is_plain():
     toast = window.toast_overlay.add_toast.call_args.args[0]
     assert toast.get_use_markup() is False
     assert toast.get_title().endswith("Tom & Jerry <1>.por.srt")
+
+
+def test_rescan_during_run_waits():
+    window = _busy_window(loading=True)
+
+    JellyfixMainWindow._rescan(window)
+    window._scan.assert_not_called()
+
+    window.split_view = SimpleNamespace(get_sensitive=lambda: True)
+    JellyfixMainWindow._run_deferred_rescan(window)
+
+    window._scan.assert_called_once_with(Path("/library"))
+    assert window._rescan_pending is False
