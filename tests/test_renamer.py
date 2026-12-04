@@ -444,6 +444,22 @@ def test_manual_movie_takes_flagged_subtitles(tmp_path, config):
     assert _destination(ops, root / "Matrix.1999.pt-BR.srt") == folder / f"{folder.name}.por.srt"
 
 
+@pytest.mark.parametrize("remove_non_media", [False, True], ids=["keep", "remove"])
+def test_manual_movie_leaves_container_files(tmp_path, config, remove_non_media):
+    from jellyfix.core.metadata import Metadata
+
+    config.remove_non_media = remove_non_media
+    root = tmp_path / "Filmes"
+    root.mkdir()
+    for name in ("Matrix.1999.mkv", "Matrix.1999.nfo", "Zodiac.2007.mkv", "Zodiac.2007.nfo", "folder.jpg", "notes.txt"):
+        (root / name).write_bytes(b"x")
+    metadata = Metadata(title="Matrix", year=1999, tmdb_id=603, media_type="movie")
+
+    ops = Renamer().replan_for_video_with_metadata(root / "Matrix.1999.mkv", metadata, work_dir=root)
+
+    assert {op.source.name for op in ops} == {"Matrix.1999.mkv", "Matrix.1999.nfo"}
+
+
 SRT = "1\n00:00:01,000 --> 00:00:02,000\nHello there, my friend.\n\n" * 5
 
 

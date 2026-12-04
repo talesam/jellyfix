@@ -384,21 +384,27 @@ class Renamer:
                 if normalize_spaces(file_stem) == video_normalized or file_stem == video_stem_original:
                     related_files.append(file_path)
 
-        # Coleta TODOS os arquivos extras da pasta (Jellyfin convention: backdrop.jpg, folder.jpg, etc.)
-        # que não correspondem ao stem do vídeo mas devem acompanhar a mudança de pasta
+        # The folder's other files (backdrop.jpg, folder.jpg, movie.nfo) follow
+        # the video only out of its own folder: a folder that keeps other
+        # media, or holds the new one, keeps them (the _plan_extra_files rule).
+        folder = video_path.parent
+        shared = folder.resolve() in new_video_op.destination.parent.resolve().parents or any(
+            path != video_path
+            and is_video_file(path)
+            and not path.name.startswith('.')
+            and not is_extras_path(path, folder)
+            for path in folder.iterdir()
+        )
         folder_extras = []
-        for file_path in video_path.parent.iterdir():
-            if not file_path.is_file():
-                continue
-            if file_path == video_path:
-                continue
-            if file_path.name.startswith("."):
-                continue
-            if is_video_file(file_path) or is_subtitle_file(file_path):
-                continue
-            if file_path in related_files:
-                continue
-            folder_extras.append(file_path)
+        if not shared:
+            folder_extras = [
+                file_path for file_path in folder.iterdir()
+                if file_path.is_file()
+                and not file_path.name.startswith(".")
+                and not is_video_file(file_path)
+                and not is_subtitle_file(file_path)
+                and file_path not in related_files
+            ]
 
         # Separa por tipo
         subtitle_files = [f for f in related_files if is_subtitle_file(f)]
