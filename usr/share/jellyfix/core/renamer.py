@@ -2413,9 +2413,9 @@ class Renamer:
         # Grupo 1: base_name, Grupo 2: código do idioma, Grupo 3: .forced (opcional)
         mirabel_patterns = [
             # Português: pt-BR, br, pt_BR, etc → por
-            (re.compile(r"^(.+?)\.(pt-BR|pt-br|br|BR|pt_BR|pt_br)\.hi(\.forced)?\.srt$", re.IGNORECASE), "por"),
+            (re.compile(r"^(.+?)\.(pt-BR|br|pt_BR)\.hi(\.forced)?\.srt$", re.IGNORECASE), "por"),
             # Inglês: en, EN → eng
-            (re.compile(r"^(.+?)\.(en|EN)\.hi(\.forced)?\.srt$", re.IGNORECASE), "eng"),
+            (re.compile(r"^(.+?)\.(en)\.hi(\.forced)?\.srt$", re.IGNORECASE), "eng"),
         ]
 
         # Inicializa o mapa de informações Mirabel
