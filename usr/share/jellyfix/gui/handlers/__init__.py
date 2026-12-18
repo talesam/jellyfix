@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # gui/handlers/__init__.py - Handlers package
 #
@@ -8,4 +7,4 @@
 
 from .operations import OperationsHandler
 
-__all__ = ['OperationsHandler']
+__all__ = ["OperationsHandler"]

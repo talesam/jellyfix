@@ -9,6 +9,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk  # noqa: E402
 
 from ...utils.i18n import _  # noqa: E402
+from .dialog_signals import connect_to_dialog
 from .simulation_window import OPERATION_STYLES  # noqa: E402
 
 
@@ -21,25 +22,26 @@ def count_operations(operations) -> dict:
     return counts
 
 
-class OperationConfirmationWindow(Adw.Window):
+class OperationConfirmationWindow(Adw.Dialog):
     """Show a semantic summary before applying filesystem changes."""
 
-    def __init__(self, parent, operations, on_confirm):
-        super().__init__(transient_for=parent, modal=True)
+    def __init__(self, operations, on_confirm):
+        super().__init__()
 
         self.operations = list(operations or [])
         self.on_confirm = on_confirm
 
         self.set_title(_("Review changes"))
-        self.set_default_size(620, 500)
-        self.set_resizable(False)
+        self.set_content_width(620)
 
         toolbar = Adw.ToolbarView()
         header = Adw.HeaderBar()
-        header.set_title_widget(Adw.WindowTitle(
-            title=_("Review changes"),
-            subtitle=_("Confirm what Jellyfix will do"),
-        ))
+        header.set_title_widget(
+            Adw.WindowTitle(
+                title=_("Review changes"),
+                subtitle=_("Confirm what Jellyfix will do"),
+            )
+        )
         toolbar.add_top_bar(header)
 
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
@@ -55,7 +57,7 @@ class OperationConfirmationWindow(Adw.Window):
 
         content.append(self._build_actions())
         toolbar.set_content(content)
-        self.set_content(toolbar)
+        self.set_child(toolbar)
 
     def _build_heading(self) -> Gtk.Widget:
         heading = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -170,7 +172,7 @@ class OperationConfirmationWindow(Adw.Window):
         actions.set_margin_top(4)
 
         cancel = Gtk.Button(label=_("Cancel"))
-        cancel.connect("clicked", lambda *_args: self.close())
+        cancel.connect("clicked", lambda button: button.get_ancestor(Adw.Dialog).close())
         actions.append(cancel)
 
         apply_button = Gtk.Button()
@@ -180,7 +182,7 @@ class OperationConfirmationWindow(Adw.Window):
         apply_button.set_child(content)
         apply_button.add_css_class("suggested-action")
         apply_button.add_css_class("pill")
-        apply_button.connect("clicked", self._on_apply_clicked)
+        connect_to_dialog(apply_button, "clicked", OperationConfirmationWindow._on_apply_clicked)
         actions.append(apply_button)
         return actions
 
@@ -188,4 +190,4 @@ class OperationConfirmationWindow(Adw.Window):
         callback = self.on_confirm
         self.close()
         if callback:
-            callback()
+            callback(self.operations)

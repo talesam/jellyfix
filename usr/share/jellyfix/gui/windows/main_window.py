@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # gui/windows/main_window.py - Main application window
 #
@@ -20,11 +19,13 @@ gi.require_version("Adw", "1")
 
 import os
 import threading
+from gettext import ngettext
 from pathlib import Path
 
-from gi.repository import Adw, GLib, Gtk, Pango
+from gi.repository import Adw, Gdk, GLib, Gtk, Pango
 
 from ...core.subtitle_manager import SubtitleManager
+from ...utils.helpers import is_subtitle_file
 from ...utils.i18n import _
 from ...utils.logger import get_logger
 from ..handlers import OperationsHandler
@@ -34,6 +35,39 @@ from ..widgets.preview_panel import PreviewPanel
 
 
 SUCCESS_DISPLAY_DURATION_MS = 1200
+
+
+def execution_problems(stats) -> list:
+    """Describe the operations a run failed, reverted or skipped, one line each."""
+    lines = []
+    if stats.get("failed"):
+        lines.append(
+            ngettext(
+                "%d operation failed.",
+                "%d operations failed.",
+                stats["failed"],
+            )
+            % stats["failed"]
+        )
+    if stats.get("reverted"):
+        lines.append(
+            ngettext(
+                "%d completed operation was reverted.",
+                "%d completed operations were reverted.",
+                stats["reverted"],
+            )
+            % stats["reverted"]
+        )
+    if stats.get("skipped"):
+        lines.append(
+            ngettext(
+                "%d operation was skipped because its destination exists.",
+                "%d operations were skipped because their destinations exist.",
+                stats["skipped"],
+            )
+            % stats["skipped"]
+        )
+    return lines
 
 
 class JellyfixMainWindow(Adw.ApplicationWindow):
@@ -56,10 +90,21 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         self._success_timeout_id = None
         # Contador de buscas de poster: descarta resultados de seleções antigas
         self._poster_generation = 0
+        # The library's selection and manual TMDB choices (video Path -> Metadata)
+        # last until another library is opened, so a rescan keeps both.
+        self.selected_folders = []
+        self.selected_files = []
+        self._manual_metadata = {}
+        # Widgets of the running subtitle batch's progress dialog, None when idle.
+        self.batch_progress = None
+        # Busy while the loading state shows or a confirmation is open: no other
+        # library opens, and a rescan asked for meanwhile runs once the window is free.
+        self._confirming = False
+        self._rescan_pending = False
 
         # Window properties
         self.set_title(_("Jellyfix"))
-        self.set_default_size(1200, 800)
+        self.set_default_size(1200, 720)
 
         # Initialize operations handler
         self.operations_handler = OperationsHandler(self)
@@ -71,6 +116,29 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         self._build_ui()
 
         self.connect("close-request", self._on_close_request)
+
+        # A folder dropped anywhere on the window opens, whichever page shows.
+        drop_target = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
+        drop_target.connect("enter", self._on_drag_enter)
+        drop_target.connect("leave", self._on_drag_leave)
+        drop_target.connect("drop", self._on_drop)
+        self.add_controller(drop_target)
+
+    def _on_drag_enter(self, _drop_target, _x, _y):
+        self.dashboard.highlight_drop_zone(True)
+        return Gdk.DragAction.COPY
+
+    def _on_drag_leave(self, _drop_target):
+        self.dashboard.highlight_drop_zone(False)
+
+    def _on_drop(self, _drop_target, value, _x, _y):
+        """Open the dropped files and folders; items without a local path are skipped."""
+        self.dashboard.highlight_drop_zone(False)
+        paths = [Path(file.get_path()) for file in value.get_files() if file.get_path()]
+        if not paths:
+            return False
+        self.load_paths(paths)
+        return True
 
     def _on_close_request(self, *_args):
         """Mark window as destroyed so background threads can short-circuit."""
@@ -154,7 +222,9 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
 
     def show_loading(self, title, detail=""):
         """Show a modal loading state over the complete window."""
-        self.hide_loading()
+        if self._success_timeout_id is not None:
+            GLib.source_remove(self._success_timeout_id)
+            self._success_timeout_id = None
         self.loading_card.remove_css_class("success-state")
         self.success_mark.set_visible(False)
         self.loading_spinner.set_visible(True)
@@ -163,6 +233,8 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         self.loading_detail.set_visible(bool(detail))
         self.loading_overlay.set_visible(True)
         self.loading_spinner.start()
+        # The overlay stops the pointer; an insensitive view also stops the keyboard.
+        self.split_view.set_sensitive(False)
 
     def hide_loading(self):
         """Hide the modal loading state."""
@@ -174,6 +246,21 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         self.success_mark.set_visible(False)
         self.loading_card.remove_css_class("success-state")
         self.loading_overlay.set_visible(False)
+        self.split_view.set_sensitive(True)
+        self._run_deferred_rescan_when_idle()
+
+    def _is_busy(self):
+        return self._confirming or not self.split_view.get_sensitive()
+
+    def _run_deferred_rescan_when_idle(self):
+        """Run a deferred rescan after the handler that ended the busy state, unless it started another task."""
+        if self._rescan_pending:
+            GLib.idle_add(self._run_deferred_rescan)
+
+    def _run_deferred_rescan(self):
+        if self._rescan_pending and not self._is_busy() and not self._destroyed:
+            self._rescan()
+        return GLib.SOURCE_REMOVE
 
     def show_success(self, operation_count):
         """Show a centered transient success state after execution."""
@@ -183,7 +270,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         self.loading_spinner.set_visible(False)
         self.loading_title.set_label(_("Changes applied successfully"))
         self.loading_detail.set_label(
-            _("{} operations completed").format(operation_count)
+            ngettext("%d operation completed", "%d operations completed", operation_count) % operation_count
         )
         self.loading_detail.set_visible(True)
         self.loading_overlay.set_visible(True)
@@ -218,8 +305,8 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         self.content_stack.set_hexpand(True)
 
         self.dashboard = DashboardView(
-            on_scan_clicked=self.on_scan_library,
-            on_process_clicked=self.on_process_files,
+            on_add_library=self.on_scan_library,
+            on_open_paths=self.load_paths,
         )
         self.content_stack.add_named(self.dashboard, "welcome")
 
@@ -245,6 +332,8 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
 
         menu_button = Gtk.MenuButton()
         menu_button.set_icon_name("open-menu-symbolic")
+        menu_button.set_tooltip_text(_("Main Menu"))
+        menu_button.update_property([Gtk.AccessibleProperty.LABEL], [_("Main Menu")])
         menu_button.set_menu_model(self._create_menu())
         header.pack_end(menu_button)
 
@@ -254,13 +343,13 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         self.preview_panel = PreviewPanel()
         self.preview_panel.set_vexpand(True)
         self.preview_panel.set_hexpand(True)
-        self.preview_panel.set_metadata_callback(self._on_metadata_changed)
+        self.preview_panel.set_search_title_callback(self._open_title_search)
         self.preview_panel.set_download_subs_callback(self.on_download_subtitles)
 
         toolbar.set_content(self.preview_panel)
 
         return toolbar
-    
+
     # ── Menu ────────────────────────────────────────────────────────────────
 
     def _create_menu(self):
@@ -291,147 +380,96 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
 
         return menu
 
-    def on_scan_library(self, widget=None):
+    def on_scan_library(self):
+        """Choose a folder and plan it."""
+        self.operations_handler.select_directory(callback=self._start_scan)
+
+    def _start_scan(self, directory, selection=()):
         """
-        Handle scan library request.
+        Plan a library from scratch: manual corrections of the previous one are dropped.
 
         Args:
-            widget: Widget that triggered the action (may contain selected_directory)
-        """
-        self.logger.info("Scan library requested")
-
-        # Check if directory was pre-selected (from dashboard drag-drop or recent)
-        if widget and hasattr(widget, 'selected_directory'):
-            directory = widget.selected_directory
-            
-            # Check for selected paths (specific files/folders from drag-drop)
-            if hasattr(widget, 'selected_paths') and widget.selected_paths:
-                files = [p for p in widget.selected_paths if p.is_file()]
-                folders = [p for p in widget.selected_paths if p.is_dir()]
-                
-                if files:
-                    self.selected_files = files
-                    self.logger.info(f"Selected specific files: {[f.name for f in files]}")
-                
-                if folders:
-                    self.selected_folders = folders
-                    self.logger.info(f"Selected specific folders: {[f.name for f in folders]}")
-            
-            self.logger.info(f"Using pre-selected directory: {directory}")
-            self._start_scan(directory)
-            return
-
-        # Open directory chooser
-        def on_directory_selected(directory):
-            """Callback when directory is selected"""
-            self._start_scan(directory)
-
-        self.operations_handler.select_directory(callback=on_directory_selected)
-
-    def _start_scan(self, directory):
-        """
-        Start scanning a directory.
-
-        Args:
-            directory: Path to directory to scan
+            directory: Folder to scan
+            selection: Files and folders below it to limit the plan to; empty plans it all
         """
         from ...utils.config_manager import ConfigManager
 
-        # Ensure directory is a Path object
-        if not isinstance(directory, Path):
-            directory = Path(directory)
+        directory = Path(directory)
+        self.selected_folders = [p for p in selection if p.is_dir()]
+        self.selected_files = [p for p in selection if p.is_file()]
+        self._manual_metadata = {}
 
-        self.logger.info(f"Directory selected: {directory}")
+        ConfigManager().add_recent_library(str(directory))
+        self.dashboard.refresh_recent_libraries()
+        self._scan(directory)
 
-        # Update operations handler current directory
+    def _rescan(self):
+        """Plan the current directory again, keeping the selection and manual corrections; waits while busy."""
+        if self._is_busy():
+            self._rescan_pending = True
+            return
+        self._rescan_pending = False
+        self._scan(self.operations_handler.current_directory)
+
+    def _scan(self, directory):
+        self.logger.info(f"Scanning: {directory}")
         self.operations_handler.current_directory = directory
-
-        # Add to recent libraries
-        config_manager = ConfigManager()
-        config_manager.add_recent_library(str(directory))
-
-        # Refresh dashboard recent libraries
-        if hasattr(self.dashboard, 'refresh_recent_libraries'):
-            self.dashboard.refresh_recent_libraries()
-
         self.show_loading(
             _("Loading library…"),
             _("Scanning files…"),
         )
-
-        # Scan directory
-        self.operations_handler.scan_directory(
-            directory=directory,
-            complete_callback=self.on_scan_complete
-        )
+        self.operations_handler.scan_directory(directory=directory, complete_callback=self.on_scan_complete)
 
     def load_paths(self, paths):
         """
-        Load paths passed from command line (via file manager extension).
+        Plan the given files and folders (command line, file manager, drop or recent library).
+
+        One folder is planned whole; anything else plans the folder that holds
+        every item, limited to them.
 
         Args:
             paths: List of file/folder paths to process
         """
-
-        if not paths:
-            self.logger.warning("load_paths called with empty paths")
+        # An open dialog (a title search) holds the current plan; another library would replace it.
+        if self._is_busy() or self.get_visible_dialog() is not None:
+            self._report_open_failure(
+                _("Jellyfix Is Busy"),
+                _("Open the items again when the current task ends."),
+            )
+            return
+        path_objects = [Path(p) for p in paths]
+        missing = [p for p in path_objects if not p.exists()]
+        present = [p for p in path_objects if p.exists()]
+        if missing:
+            self._report_open_failure(
+                ngettext("Item Not Found", "Items Not Found", len(missing)),
+                "\n".join(str(p) for p in missing),
+            )
+        if not present:
             return
 
-        self.logger.info(f"Loading {len(paths)} path(s) from command line")
-        for p in paths:
-            self.logger.debug(f"  Path: {p}")
+        if len(present) == 1 and present[0].is_dir():
+            self._start_scan(present[0])
+            return
 
-        # Convert all paths to Path objects
-        path_objects = [Path(p) for p in paths]
+        directory = Path(os.path.commonpath([p if p.is_dir() else p.parent for p in present]))
+        if directory.parent == directory:
+            # Scanning the filesystem root to reach items on separate trees is never meant.
+            self._report_open_failure(
+                _("No Common Folder"),
+                _("The selected items share no folder; open them separately."),
+            )
+            return
+        self._start_scan(directory, present)
 
-        # Check if we have folders selected
-        folders = [p for p in path_objects if p.is_dir()]
-        files = [p for p in path_objects if p.is_file()]
+    def _show_toast(self, title, timeout=3):
+        """Show a toast whose title is plain text: file names and titles are no markup."""
+        self.toast_overlay.add_toast(Adw.Toast(title=title, use_markup=False, timeout=timeout))
 
-        self.logger.debug(f"Found {len(folders)} folders and {len(files)} files")
-
-        # Store selected items for filtering later
-        self.selected_folders = []
-        self.selected_files = []
-
-        if folders:
-            # If folders are selected, use the first folder as the directory to scan
-            # This is the most common case when right-clicking on a folder
-            self.logger.debug(f"Folders: {[str(f) for f in folders]}")
-            if len(folders) == 1:
-                directory = folders[0]  # Scan THIS folder, not its parent
-                self.logger.info(f"Single folder selected, scanning: {directory}")
-                # No filtering needed for single folder
-            else:
-                # Multiple folders - scan parent but filter to selected folders only
-                try:
-                    directory = Path(os.path.commonpath([str(f) for f in folders]))
-                except ValueError:
-                    directory = folders[0].parent
-                self.logger.info(f"Multiple folders selected, scanning parent: {directory}")
-                self.logger.info(f"Will filter to only these folders: {[str(f) for f in folders]}")
-                # Store selected folders for filtering
-                self.selected_folders = folders
-        else:
-            # Only files selected - use their common parent
-            parent_dirs = set(p.parent for p in files)
-            if len(parent_dirs) == 1:
-                directory = parent_dirs.pop()
-            else:
-                try:
-                    directory = Path(os.path.commonpath([str(d) for d in parent_dirs]))
-                except ValueError:
-                    directory = files[0].parent
-            self.logger.info(f"Files selected, using parent: {directory}")
-            self.logger.info(f"Will filter to only these files: {[f.name for f in files]}")
-            # Store selected files for filtering
-            self.selected_files = files
-
-        self.logger.info(f"Will scan directory: {directory}")
-
-        # Start scan after a short delay to ensure UI is ready
-        from gi.repository import GLib
-        GLib.timeout_add(100, lambda: self._start_scan(directory) or False)
+    def _report_open_failure(self, heading, body):
+        dialog = Adw.AlertDialog(heading=heading, body=body)
+        dialog.add_response("ok", _("OK"))
+        dialog.present(self)
 
     def on_scan_complete(self, files):
         """
@@ -440,24 +478,11 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         Args:
             files: ScanResult from scan
         """
-        # Apply folder/file filtering if selected
-        has_folders = hasattr(self, 'selected_folders') and self.selected_folders
-        has_files = hasattr(self, 'selected_files') and self.selected_files
-        
-        if has_folders or has_files:
-            self.logger.info("Filtering scan results...")
+        if self.selected_folders or self.selected_files:
             files = self._filter_scan_result(files)
-            
-            # Clear filters
-            if hasattr(self, 'selected_folders'):
-                self.selected_folders = []
-            if hasattr(self, 'selected_files'):
-                self.selected_files = []
-        else:
-            self.logger.debug("No filtering - processing all files from scan")
 
         # Get file counts from ScanResult
-        total_files = files.total_files if hasattr(files, 'total_files') else len(files)
+        total_files = files.total_files if hasattr(files, "total_files") else len(files)
 
         self.logger.success(f"Scan found {total_files} files")
 
@@ -469,7 +494,8 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         # Generate operations with filtered scan result
         self.operations_handler.generate_operations(
             scan_result=files,
-            complete_callback=self.on_operations_generated
+            corrections=dict(self._manual_metadata),
+            complete_callback=self.on_operations_generated,
         )
 
     def on_operations_generated(self, operations):
@@ -483,13 +509,11 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
 
         self.logger.success(f"{len(operations)} operations generated")
 
-        # Show success toast
-        toast = Adw.Toast(title=_("{} operations ready").format(len(operations)))
-        toast.set_timeout(3)  # 3 seconds
-        self.toast_overlay.add_toast(toast)
+        self._show_toast(ngettext("%d operation ready", "%d operations ready", len(operations)) % len(operations))
 
-        # Display operations in list view
+        # Display operations in list view; the preview showed an operation of the old plan.
         self.operations_list.set_operations(operations)
+        self.preview_panel.clear()
 
         # Switch to operations view
         self.content_stack.set_visible_child_name("operations")
@@ -506,30 +530,31 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             Filtered ScanResult
         """
         from ...core.scanner import ScanResult
-        
-        selected_folders = getattr(self, 'selected_folders', []) or []
-        selected_files = getattr(self, 'selected_files', []) or []
-        
+
+        selected_folders = self.selected_folders
+        selected_files = self.selected_files
+
         # Convert selected files to resolved paths for robust comparison
-        # Also create a set of selected file stems (names without extension) 
+        # Also create a set of selected file stems (names without extension)
         # to catch related files (like subtitles) if we decide to
         resolved_files = set()
         selected_stems = set()
-        
+
         for f in selected_files:
             try:
                 path = Path(f).resolve()
-                resolved_files.add(path)
-                selected_stems.add(path.stem)
-            except Exception:
-                pass
+            except (OSError, RuntimeError):
+                # A symbolic link loop names no file to keep.
+                continue
+            resolved_files.add(path)
+            selected_stems.add(path.stem)
 
         def is_selected(file_path):
             """Check if file matches selection filters"""
             try:
                 file_path = Path(file_path)
                 file_resolved = file_path.resolve()
-                
+
                 # Check file filter first
                 if selected_files:
                     if file_resolved in resolved_files:
@@ -537,7 +562,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
 
                     # Include subtitles whose stem starts with a selected video's stem
                     # e.g. "movie.mkv" selected → include "movie.por.srt", "movie.eng.srt"
-                    if file_path.suffix.lower() in (".srt", ".ass", ".ssa", ".sub", ".vtt"):
+                    if is_subtitle_file(file_path):
                         file_stem = file_path.stem
                         for stem in selected_stems:
                             if file_stem == stem or file_stem.startswith(stem + "."):
@@ -550,7 +575,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
                             folder_resolved = folder.resolve()
                             if file_resolved == folder_resolved or folder_resolved in file_resolved.parents:
                                 return True
-                        except Exception:
+                        except (OSError, RuntimeError):
                             if str(file_path).startswith(str(folder)):
                                 return True
 
@@ -565,7 +590,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
                 # No filters active
                 return True
 
-            except Exception as e:
+            except (OSError, RuntimeError) as e:
                 self.logger.warning(f"Error checking file {file_path}: {e}")
                 return False
 
@@ -611,7 +636,8 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         if self.operations_handler.config.dry_run:
             self.logger.info("Simulating operations (dry-run)")
             self.operations_handler.execute_operations(
-                complete_callback=self.on_execution_complete
+                operations=operations,
+                complete_callback=self.on_execution_complete,
             )
             return
 
@@ -621,80 +647,108 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         """Present the rich operation summary before changing files."""
         from .operation_confirmation_window import OperationConfirmationWindow
 
-        OperationConfirmationWindow(
-            parent=self,
+        dialog = OperationConfirmationWindow(
             operations=operations,
             on_confirm=self._execute_operations_with_loading,
-        ).present()
+        )
+        dialog.connect("closed", self._on_confirmation_closed)
+        self._confirming = True
+        dialog.present(self)
 
-    def _execute_operations_with_loading(self):
-        """Execute planned operations under the blocking loading state."""
+    def _on_confirmation_closed(self, _dialog):
+        self._confirming = False
+        self._run_deferred_rescan_when_idle()
+
+    def _execute_operations_with_loading(self, operations):
+        """Execute the confirmed operations under the blocking loading state."""
         self.logger.info("Executing operations")
         self.show_loading(
             _("Applying changes…"),
             _("Organizing files safely…"),
         )
         self.operations_handler.execute_operations(
-            complete_callback=self.on_execution_complete
+            operations=operations,
+            complete_callback=self.on_execution_complete,
         )
 
-    def on_process_files(self, widget=None):
-        """
-        Handle process files button click.
-
-        Args:
-            widget: Widget that triggered the action
-        """
-        self.logger.info("Process files requested")
-
-        # Check if we have operations
-        if not self.operations_handler.operations:
-            self.logger.warning("No operations to process. Scan library first.")
-            return
-
-        # Em simulação segue direto, sem confirmação: nada é tocado.
-        if self.operations_handler.config.dry_run:
-            self.logger.info("Simulating operations (dry-run)")
-            self.operations_handler.execute_operations(
-                complete_callback=self.on_execution_complete
-            )
-            return
-
-        self._show_operation_confirmation(self.operations_handler.operations)
-
-    def on_execution_complete(self, results, dry_run=False):
+    def on_execution_complete(self, operations, dry_run=False, stats=None, work_dir=None):
         """
         Handle execution completion.
 
         Args:
-            results: Execution results
+            operations: The operations that were run or previewed
             dry_run: Whether this was a dry run
+            stats: Renamer.execute_operations counts of a real run
+            work_dir: The chosen folder's path after a real run
         """
         self.hide_loading()
+        if work_dir is not None:
+            self._follow_renamed_library(Path(work_dir))
 
         if dry_run:
-            self.logger.info(f"Dry-run complete: {len(results)} operations previewed")
+            self.logger.info(f"Dry-run complete: {len(operations)} operations previewed")
             # Janela dedicada: mostra arquivo por arquivo o que sai e o que
             # entra, com as mesmas cores do modo CLI. A lista principal
             # continua carregada para aplicar de verdade em seguida.
             from .simulation_window import SimulationWindow
 
             SimulationWindow(
-                parent=self,
-                operations=results,
+                operations=operations,
                 work_dir=self.operations_handler.current_directory,
-            ).present()
+            ).present(self)
             return
-        else:
-            self.logger.success(f"Execution complete: {len(results)} operations")
 
+        problems = execution_problems(stats)
+        if problems:
+            # Part of the plan ran, so it is planned again from the disk.
+            dialog = Adw.AlertDialog(
+                heading=_("Some changes were not applied"),
+                body="\n".join(problems),
+            )
+            dialog.add_response("ok", _("OK"))
+            dialog.present(self)
+            self._rescan()
+            return
+
+        self.logger.success(f"Execution complete: {len(operations)} operations")
         # Trabalho concluído: os caminhos em memória já não existem mais no
         # disco. Manter a lista carregada dava a impressão de que ainda havia
         # algo pendente e permitia reaplicar operações sobre arquivos que já
         # foram movidos. Volta para a tela inicial, pronta para um novo scan.
-        if not dry_run:
-            self._reset_to_welcome()
-            self.show_success(len(results))
+        self._reset_to_welcome()
+        self.show_success(len(operations))
+
+    def _follow_renamed_library(self, work_dir):
+        """Move the library path, the selection below it and its recent entry to the chosen folder's new name."""
+        from ...utils.config_manager import ConfigManager
+
+        current = Path(self.operations_handler.current_directory)
+        if work_dir == current.resolve():
+            return
+        # Keep the user's spelling of the path, through a link to a folder above the library.
+        spelled = current.parent / work_dir.name
+        if spelled.resolve() == work_dir:
+            work_dir = spelled
+
+        def follow(path):
+            return work_dir / path.relative_to(current) if path.is_relative_to(current) else path
+
+        self.selected_folders = [follow(p) for p in self.selected_folders]
+        self.selected_files = [follow(p) for p in self.selected_files]
+        self._manual_metadata = {follow(video): metadata for video, metadata in self._manual_metadata.items()}
+        self.operations_handler.current_directory = work_dir
+        config_manager = ConfigManager()
+        config_manager.remove_recent_library(str(current))
+        config_manager.add_recent_library(str(work_dir))
+
+    def on_execution_failed(self, error):
+        """Report a run that stopped on an error and plan again: part of it may have changed the disk."""
+        self.hide_loading()
+        dialog = Adw.AlertDialog(heading=_("Execution Failed"), body=error)
+        dialog.add_response("ok", _("OK"))
+        dialog.present(self)
+        self._rescan()
+        return GLib.SOURCE_REMOVE
 
     def _reset_to_welcome(self):
         """Volta a janela ao estado inicial depois de organizar.
@@ -703,46 +757,28 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         overlay de progresso ainda aberto e o estado do handler, e mostra de
         novo a tela de boas-vindas com as bibliotecas recentes atualizadas.
         """
+        # The run replaced the plan a deferred rescan was waiting to refresh.
+        self._rescan_pending = False
         self.hide_loading()
 
-        # Encerra qualquer diálogo/progresso de lote que tenha ficado aberto
-        bp = getattr(self, "batch_progress", None)
-        if bp:
-            try:
-                if bp.get("pulse_id"):
-                    GLib.source_remove(bp["pulse_id"])
-                if bp.get("spinner"):
-                    bp["spinner"].stop()
-                if bp.get("window"):
-                    bp["window"].close()
-            except Exception as e:
-                self.logger.debug(f"Could not close batch progress: {e}")
-            finally:
-                self.batch_progress = None
+        self._close_batch_progress()
 
         # Limpa operações e seleção
-        try:
-            self.operations_list.clear()
-        except Exception as e:
-            self.logger.debug(f"Could not clear operations list: {e}")
-
+        self.operations_list.clear()
         self.operations_handler.operations = []
-        self.operations_handler.scanned_files = []
 
         if hasattr(self, "preview_panel"):
-            try:
-                self.preview_panel.clear()
-            except Exception as e:
-                self.logger.debug(f"Could not clear preview panel: {e}")
+            self.preview_panel.clear()
 
         # Limpa filtros de seleção de pastas/arquivos do scan anterior
         self.selected_folders = []
         self.selected_files = []
+        self._manual_metadata = {}
 
         # Atualiza recentes e volta para a tela inicial
         try:
             self.dashboard.refresh_recent_libraries()
-        except Exception as e:
+        except OSError as e:
             self.logger.debug(f"Could not refresh recent libraries: {e}")
 
         self.content_stack.set_visible_child_name("welcome")
@@ -772,9 +808,8 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         pelo nome do arquivo — usa diretamente metadata.poster_path/tmdb_id.
         """
         expected_operation = self.preview_panel.current_operation
-        if not self.operations_handler.image_manager:
-            return
-        if not getattr(metadata, 'poster_path', None) or not getattr(metadata, 'tmdb_id', None):
+        image_manager = self.operations_handler.image_manager
+        if not getattr(metadata, "poster_path", None) or not getattr(metadata, "tmdb_id", None):
             GLib.idle_add(
                 self._hide_poster_if_current,
                 expected_operation,
@@ -785,16 +820,14 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             try:
                 if self._destroyed:
                     return
-                poster_path = self.operations_handler.image_manager.download_poster(
-                    metadata, size='medium'
-                )
+                poster_path = image_manager.download_poster(metadata, size="medium")
                 if poster_path and not self._destroyed:
                     GLib.idle_add(
                         self._load_poster_if_current,
                         poster_path,
                         expected_operation,
                     )
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - worker thread: a failed poster only leaves the preview without one
                 self.logger.error(f"Erro ao baixar poster: {e}")
 
         threading.Thread(target=fetch_task, daemon=True).start()
@@ -821,7 +854,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         import re
 
         from ...core.detector import MediaType, detect_media_type
-        from ...utils.helpers import clean_filename, extract_year
+        from ...utils.helpers import clean_filename, extract_year, parse_destination_for_search
 
         # Cada clique invalida as buscas anteriores que ainda estejam na fila:
         # sem isso, clicar rápido em vários itens empilhava threads que se
@@ -832,26 +865,10 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
 
         # Try to extract TMDB ID from destination path
         tmdb_id = None
-        tmdb_match = re.search(r'\[tmdbid-(\d+)\]', str(operation.destination))
+        tmdb_match = re.search(r"\[tmdbid-(\d+)\]", str(operation.destination))
         if tmdb_match:
             tmdb_id = int(tmdb_match.group(1))
             self.logger.debug(f"Found TMDB ID: {tmdb_id}")
-
-        # ATALHO: o cache de imagem é indexado por tmdb_id, que já está no
-        # destino planejado. Se o poster está em disco, mostra na hora — antes
-        # cada clique pagava um GET no TMDB só para redescobrir poster_path
-        # (~0,3-0,5s, ou pendurado se a API estivesse lenta).
-        image_manager = self.operations_handler.image_manager
-        if tmdb_id and image_manager:
-            cached_poster = image_manager.get_cached_images(tmdb_id).get('poster')
-            if cached_poster:
-                self.preview_panel.load_poster(Path(cached_poster))
-                return
-
-        # Check if metadata fetcher is available
-        if not self.operations_handler.metadata_fetcher:
-            self.logger.debug("No metadata fetcher available")
-            return
 
         # Detect media type
         media_info = detect_media_type(operation.source)
@@ -860,6 +877,26 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         # Only fetch for movies and TV shows
         if media_info.media_type not in (MediaType.MOVIE, MediaType.TVSHOW):
             self.logger.debug("Not a movie or episode, skipping poster fetch")
+            return
+        # The plan, which a manual correction may have changed, decides the kind:
+        # the TMDB id in the destination belongs to it.
+        if parse_destination_for_search(operation.destination)["is_episode"]:
+            media_type = MediaType.TVSHOW
+        else:
+            media_type = MediaType.MOVIE
+
+        # Posters are cached by media type and TMDB id, both known here, so a
+        # cached poster shows without a TMDB request.
+        image_manager = self.operations_handler.image_manager
+        if tmdb_id:
+            cached_poster = image_manager.get_cached_images(media_type.value, tmdb_id).get("poster")
+            if cached_poster:
+                self.preview_panel.load_poster(Path(cached_poster))
+                return
+
+        fetcher = self.operations_handler.metadata_fetcher
+        if not fetcher:
+            self.logger.debug("No metadata fetcher available")
             return
 
         # Get clean title and year
@@ -873,72 +910,68 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
                 if self._destroyed or generation != self._poster_generation:
                     return
                 metadata = None
-                is_movie = media_info.media_type == MediaType.MOVIE
+                is_movie = media_type == MediaType.MOVIE
 
                 # Try by ID first
                 if tmdb_id:
                     if is_movie:
                         self.logger.info(f"Fetching movie by TMDB ID: {tmdb_id}")
                         try:
-                            metadata = self.operations_handler.metadata_fetcher.get_movie_by_id(tmdb_id)
-                        except Exception as e:
+                            metadata = fetcher.get_movie_by_id(tmdb_id)
+                        except Exception as e:  # noqa: BLE001 - tmdbv3api raises TMDbException beside requests' errors
                             self.logger.debug(f"get_movie_by_id failed: {e}")
                             # Fallback to search
-                            metadata = self.operations_handler.metadata_fetcher.search_movie(title, year)
+                            metadata = fetcher.search_movie(title, year)
                     else:
                         self.logger.info(f"Fetching TV show by TMDB ID: {tmdb_id}")
                         try:
-                            metadata = self.operations_handler.metadata_fetcher.get_tvshow_by_id(tmdb_id)
-                        except Exception as e:
+                            metadata = fetcher.get_tvshow_by_id(tmdb_id)
+                        except Exception as e:  # noqa: BLE001 - tmdbv3api raises TMDbException beside requests' errors
                             self.logger.debug(f"get_tvshow_by_id failed: {e}")
                             # Fallback to search
-                            metadata = self.operations_handler.metadata_fetcher.search_tvshow(title, year)
+                            metadata = fetcher.search_tvshow(title, year)
                 else:
                     if is_movie:
                         self.logger.info(f"Searching movie: {title} ({year})")
-                        metadata = self.operations_handler.metadata_fetcher.search_movie(title, year)
+                        metadata = fetcher.search_movie(title, year)
                     else:
                         self.logger.info(f"Searching TV show: {title}")
-                        metadata = self.operations_handler.metadata_fetcher.search_tvshow(title, year)
+                        metadata = fetcher.search_tvshow(title, year)
 
                 if self._destroyed or generation != self._poster_generation:
                     return
 
                 if metadata:
                     self.logger.debug(f"Got metadata: {metadata}")
-                    if self.operations_handler.image_manager:
-                        self.logger.debug("Downloading poster...")
-                        poster_path = self.operations_handler.image_manager.download_poster(
-                            metadata, size='medium'
+                    poster_path = image_manager.download_poster(metadata, size="medium")
+                    if poster_path and not self._destroyed:
+                        self.logger.info(f"Poster downloaded: {poster_path}")
+                        GLib.idle_add(
+                            self._load_poster_if_current,
+                            poster_path,
+                            operation,
                         )
-                        if poster_path and not self._destroyed:
-                            self.logger.info(f"Poster downloaded: {poster_path}")
-                            GLib.idle_add(
-                                self._load_poster_if_current,
-                                poster_path,
-                                operation,
-                            )
-                        elif not poster_path:
-                            self.logger.warning("Poster download returned None")
-                    else:
-                        self.logger.warning("No image manager available")
+                    elif not poster_path:
+                        self.logger.warning("Poster download returned None")
                 else:
                     self.logger.warning("No metadata found for movie")
 
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - worker thread: a failed poster only leaves the preview without one
                 self.logger.error(f"Could not fetch poster: {e}")
                 import traceback
+
                 traceback.print_exc()
 
         # Run in background thread
         import threading
+
         thread = threading.Thread(target=fetch_task, daemon=True)
         thread.start()
 
     def on_download_batch_subtitles(self, operations):
         """
-        Handle batch subtitle download request.
-        
+        Download subtitles for each video, with a progress dialog that can cancel.
+
         Args:
             operations: List of RenameOperation instances (videos)
         """
@@ -946,392 +979,275 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             return
 
         self.logger.info(f"Batch subtitle download requested for {len(operations)} videos")
-        
+
         if not self.subtitle_manager.is_available():
-            dialog = Adw.MessageDialog(
-                transient_for=self,
+            dialog = Adw.AlertDialog(
                 heading=_("Feature Unavailable"),
-                body=_("The 'subliminal' library is not installed.\nPlease install it to use this feature.")
+                body=_("The 'subliminal' library is not installed.\nPlease install it to use this feature."),
             )
             dialog.add_response("ok", _("OK"))
-            dialog.present()
+            dialog.present(self)
             return
 
-        # Show progress dialog
-        # Since Adw doesn't have a built-in progress dialog, we can use a custom Gtk.Window 
-        # or use the Toast overlay with a spinner, but for batch operations a modal dialog is better.
-        # Let's creating a simple modal window.
-        
-        progress_window = Gtk.Window(transient_for=self, modal=True)
-        progress_window.set_title("")
-        progress_window.set_titlebar(Gtk.Box())  # Hide title bar
-        progress_window.set_default_size(400, 200)
-        progress_window.set_resizable(False)
-        
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        box.set_margin_top(24)
+        box.set_margin_top(12)
         box.set_margin_bottom(24)
         box.set_margin_start(24)
         box.set_margin_end(24)
-        
-        # Status Label
+
         status_label = Gtk.Label(label=_("Preparing..."))
         status_label.set_wrap(True)
         status_label.set_justify(Gtk.Justification.CENTER)
         box.append(status_label)
 
-        # Spinner for activity indication
-        spinner = Gtk.Spinner()
+        spinner = Adw.Spinner()
         spinner.set_size_request(32, 32)
-        spinner.set_halign(Gtk.Align.CENTER)
-        spinner.start()
         box.append(spinner)
 
-        # Progress bar (only visible for multiple files)
         progress_bar = Gtk.ProgressBar()
-        progress_bar.set_fraction(0.0)
         progress_bar.set_show_text(True)
-        if len(operations) > 1:
-            box.append(progress_bar)
-        
-        # Current file label
-        file_label = Gtk.Label(label="")
-        file_label.set_wrap(True)
+        progress_bar.set_visible(len(operations) > 1)
+        box.append(progress_bar)
+
+        file_label = Gtk.Label()
         file_label.add_css_class("dim-label")
         file_label.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
         box.append(file_label)
-        
-        progress_window.set_child(box)
-        progress_window.present()
-        
-        # Store for updating
-        self._batch_source_files = [op.source for op in operations]
-        self.batch_progress = {
-            "window": progress_window,
+
+        cancel_button = Gtk.Button(label=_("Cancel"))
+        cancel_button.set_halign(Gtk.Align.CENTER)
+        cancel_button.add_css_class("pill")
+        box.append(cancel_button)
+
+        toolbar = Adw.ToolbarView()
+        toolbar.add_top_bar(Adw.HeaderBar())
+        toolbar.set_content(box)
+
+        progress_dialog = Adw.Dialog(title=_("Downloading Subtitles"), content_width=420)
+        progress_dialog.set_child(toolbar)
+
+        # Closing the dialog (Cancel, Escape, the close button) stops the batch
+        # before its next video; the one being searched finishes first.
+        cancelled = threading.Event()
+
+        def on_progress_closed(dialog):
+            cancelled.set()
+            if self.batch_progress and self.batch_progress["dialog"] is dialog:
+                self.batch_progress = None
+
+        progress_dialog.connect("closed", on_progress_closed)
+        cancel_button.connect("clicked", lambda button: button.get_ancestor(Adw.Dialog).close())
+        progress_dialog.present(self)
+
+        # Every callback of this batch gets its own progress, so a cancelled batch
+        # finishing late leaves the next batch's dialog alone.
+        progress = {
+            "dialog": progress_dialog,
             "status": status_label,
             "bar": progress_bar,
-            "spinner": spinner,
             "file": file_label,
             "total": len(operations),
-            "current": 0,
+        }
+        self.batch_progress = progress
+        # Written by the worker only; read on the main loop once the worker is done.
+        tally = {
             "success": 0,
             "downloaded": 0,
-            "pulse_id": None,
+            "partial_ops": [],
+            "failed_ops": [],
         }
 
         def batch_task():
-            """Background batch download task"""
+            import re
+
+            from ...utils.config import get_config
+            from ...utils.helpers import parse_operation_for_search
+
             try:
-                import re
-
-                from ...utils.config import get_config
-
                 config = get_config()
-                requested_langs = set(config.kept_languages) if config.kept_languages else {'por', 'eng'}
+                requested_langs = set(config.kept_languages) if config.kept_languages else {"por", "eng"}
 
                 for i, op in enumerate(operations):
                     if self._destroyed:
                         return
-                    # Update status to show current file being processed
-                    GLib.idle_add(self._update_batch_status, i, op.source.name)
-                    
-                    from ...utils.helpers import parse_operation_for_search
+                    if cancelled.is_set():
+                        break
+                    GLib.idle_add(self._update_batch_status, progress, i, op.source.name)
 
-                    # Extract TMDB ID from path
-                    tmdb_match = re.search(r'\[tmdbid-(\d+)\]', str(op.destination))
+                    tmdb_match = re.search(r"\[tmdbid-(\d+)\]", str(op.destination))
                     tmdb_id = int(tmdb_match.group(1)) if tmdb_match else None
 
                     # Título vem do arquivo de ORIGEM (ver _open_manual_subtitle_search)
                     parsed = parse_operation_for_search(op)
-                    tmdb_title = parsed['title']
-                    tmdb_year = parsed['year']
-                    is_episode = parsed['is_episode']
-                    season = parsed['season']
-                    episode_num = parsed['episode']
-                    
+                    is_episode = parsed["is_episode"]
+
                     # Original do TMDB primeiro (é como os provedores indexam),
                     # traduzido como fallback — mesma regra da CLI.
                     search_titles = self.subtitle_manager.resolve_search_titles(
-                        op.destination, tmdb_title, is_episode, tmdb_id=tmdb_id
+                        op.destination, parsed["title"], is_episode, tmdb_id=tmdb_id
                     )
-                    self.logger.info(f"TMDB info for subtitle search: titles={search_titles}, year={tmdb_year}, episode={is_episode}")
-
-                    # Collect existing subtitle files before download
-                    existing_subs = set(
-                        f.name
-                        for f in op.source.parent.iterdir()
-                        if f.is_file()
-                        and f.suffix.lower() in (".srt", ".ass", ".ssa", ".sub", ".vtt")
+                    self.logger.info(
+                        f"TMDB info for subtitle search: titles={search_titles}, year={parsed['year']}, episode={is_episode}"
                     )
 
-                    # Download with TMDB metadata
-                    try:
-                        results = self.subtitle_manager.download_subtitles(
-                            op.source,
-                            tmdb_title=search_titles[0] if search_titles else None,
-                            search_titles=search_titles,
-                            tmdb_year=tmdb_year,
-                            tmdb_id=tmdb_id,
-                            is_episode=is_episode,
-                            season=season,
-                            episode=episode_num,
-                        )
-                        if results:
-                            found_langs = set(results.keys())
+                    existing_subs = {f.name for f in op.source.parent.iterdir() if f.is_file() and is_subtitle_file(f)}
 
-                            # Count only truly new subtitle files
-                            new_subs = (
-                                set(
-                                    f.name
-                                    for f in op.source.parent.iterdir()
-                                    if f.is_file()
-                                    and f.suffix.lower()
-                                    in (".srt", ".ass", ".ssa", ".sub", ".vtt")
-                                )
-                                - existing_subs
-                            )
-                            bp = getattr(self, "batch_progress", None)
-                            if bp is None:
-                                return  # Window closed mid-batch
-                            bp["downloaded"] += len(new_subs)
+                    results = self.subtitle_manager.download_subtitles(
+                        op.source,
+                        tmdb_title=search_titles[0] if search_titles else None,
+                        search_titles=search_titles,
+                        tmdb_year=parsed["year"],
+                        tmdb_id=tmdb_id,
+                        is_episode=is_episode,
+                        season=parsed["season"],
+                        episode=parsed["episode"],
+                    )
 
-                            # Check if we got all requested languages
-                            missing = requested_langs - found_langs
-                            if missing:
-                                # Partial success - save for manual search
-                                bp.setdefault('partial_ops', []).append({
-                                    'op': op,
-                                    'missing': missing,
-                                    'found': found_langs
-                                })
-                                bp['partial'] = bp.get('partial', 0) + 1
-                            else:
-                                # Full success
-                                bp['success'] += 1
+                    if results:
+                        new_subs = {
+                            f.name for f in op.source.parent.iterdir() if f.is_file() and is_subtitle_file(f)
+                        } - existing_subs
+                        tally["downloaded"] += len(new_subs)
+                        missing = requested_langs - set(results)
+                        if missing:
+                            tally["partial_ops"].append({"op": op, "missing": missing})
                         else:
-                            # No subtitles found at all
-                            bp = getattr(self, "batch_progress", None)
-                            if bp is None:
-                                return
-                            bp.setdefault('failed_ops', []).append(op)
-                    except Exception as e:
-                        self.logger.error(f"Error downloading for {op.source.name}: {e}")
+                            tally["success"] += 1
+                    else:
+                        tally["failed_ops"].append(op)
 
-                    # Update progress bar after each file is processed
-                    if self._destroyed:
-                        return
-                    GLib.idle_add(self._update_batch_progress, i + 1)
+                    GLib.idle_add(self._update_batch_progress, progress, i + 1)
 
-                # Finish
                 if not self._destroyed:
-                    GLib.idle_add(self._on_batch_complete)
+                    GLib.idle_add(self._on_batch_complete, progress, operations, tally, cancelled.is_set())
 
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - worker thread: any failure must reach the UI
                 self.logger.error(f"Batch download failed: {e}")
                 if not self._destroyed:
-                    GLib.idle_add(self._on_batch_error, str(e))
-                
-        # Run in background thread
-        import threading
-        thread = threading.Thread(target=batch_task, daemon=True)
-        thread.start()
+                    GLib.idle_add(self._on_batch_error, progress, str(e))
 
-    def _pulse_progress(self):
-        """Pulse progress bar for indeterminate status"""
-        # getattr + checagem de None: o overlay pode ter sido encerrado por
-        # _reset_to_welcome(), que deixa o atributo existindo como None.
-        bp = getattr(self, 'batch_progress', None)
-        if bp and bp.get('bar'):
-            bp['bar'].pulse()
-            return True
-        return False
+        threading.Thread(target=batch_task, daemon=True).start()
 
-    def _update_batch_status(self, index, filename):
-        """Update status text and current file label (before download)"""
-        bp = getattr(self, 'batch_progress', None)
-        if not bp:
+    def _close_batch_progress(self, progress=None):
+        """Close the shown batch progress; given a batch's ``progress``, only while that batch is shown."""
+        bp = self.batch_progress
+        if bp is None or (progress is not None and bp is not progress):
             return
-        try:
-            total = bp["total"]
-            bp["status"].set_text(
-                _("Searching subtitles ({}/{})").format(index + 1, total)
+        self.batch_progress = None
+        bp["dialog"].force_close()
+
+    def _update_batch_status(self, progress, index, filename):
+        """Show the video being searched."""
+        progress["status"].set_text(_("Searching subtitles ({}/{})").format(index + 1, progress["total"]))
+        progress["file"].set_text(filename)
+        return GLib.SOURCE_REMOVE
+
+    def _update_batch_progress(self, progress, completed):
+        """Advance the progress bar after a video was searched."""
+        fraction = completed / progress["total"]
+        progress["bar"].set_fraction(fraction)
+        progress["bar"].set_text(f"{int(fraction * 100)}%")
+        return GLib.SOURCE_REMOVE
+
+    def _on_batch_complete(self, progress, operations, tally, cancelled):
+        """Summarize the batch and offer a manual search for what is missing."""
+        self._close_batch_progress(progress)
+
+        total = len(operations)
+        success = tally["success"]
+        downloaded = tally["downloaded"]
+        partial_ops = tally["partial_ops"]
+        failed_ops = tally["failed_ops"]
+
+        downloaded_text = ngettext("Downloaded %d subtitle.", "Downloaded %d subtitles.", downloaded) % downloaded
+
+        if cancelled:
+            heading = _("Download Cancelled")
+            body = downloaded_text
+            show_manual = False
+        elif downloaded == 0:
+            heading = _("No Subtitles Found")
+            body = _("Could not find any subtitles automatically.\nTry manual search?")
+            show_manual = True
+        elif partial_ops:
+            heading = _("Partial Success")
+            missing_langs = sorted(set().union(*(item["missing"] for item in partial_ops)))
+            body = _("{downloaded}\n\nMissing languages: {languages}\nTry manual search?").format(
+                downloaded=downloaded_text, languages=", ".join(missing_langs)
             )
-            bp["file"].set_text(filename)
-        except (KeyError, AttributeError):
-            # Window was closed between idle_add scheduling and execution
-            return
+            show_manual = True
+        elif failed_ops:
+            heading = _("Partial Success")
+            body = ngettext(
+                "{downloaded}\nAll languages found for {success} of {total} video.\nTry manual search for missing?",
+                "{downloaded}\nAll languages found for {success} of {total} videos.\nTry manual search for missing?",
+                total,
+            ).format(downloaded=downloaded_text, success=success, total=total)
+            show_manual = True
+        else:
+            heading = _("Download Complete")
+            body = ngettext(
+                "{downloaded}\nAll languages found for {success} video.",
+                "{downloaded}\nAll languages found for {success} videos.",
+                success,
+            ).format(downloaded=downloaded_text, success=success)
+            show_manual = False
 
-    def _update_batch_progress(self, completed):
-        """Update progress bar after a file has been processed"""
-        bp = getattr(self, "batch_progress", None)
-        if not bp:
-            return
-        try:
-            total = bp['total']
-            fraction = completed / total if total else 0
-            bp["bar"].set_fraction(fraction)
-            bp["bar"].set_text(f"{int(fraction * 100)}%")
-        except (KeyError, AttributeError, ZeroDivisionError):
-            return
+        dialog = Adw.AlertDialog(heading=heading, body=body)
+        if show_manual:
+            dialog.add_response("manual", _("Manual Search"))
+            dialog.set_response_appearance("manual", Adw.ResponseAppearance.SUGGESTED)
+        dialog.add_response("ok", _("OK"))
+        dialog.set_response_appearance("ok", Adw.ResponseAppearance.SUGGESTED)
 
-    def _on_batch_complete(self):
-        """Handle batch completion"""
-        bp = getattr(self, 'batch_progress', None)
-        if bp:
-            # Stop spinner
-            try:
-                bp["spinner"].stop()
-            except (KeyError, AttributeError):
-                pass
-
-            # Stop pulsing if active
-            if bp.get('pulse_id'):
-                try:
-                    GLib.source_remove(bp['pulse_id'])
-                except Exception:
-                    pass
-
-            try:
-                bp['window'].close()
-            except (KeyError, AttributeError):
-                pass
-            
-            total = bp.get('total', 0)
-            success = bp.get('success', 0)
-            downloaded = bp.get('downloaded', 0)
-            partial = bp.get('partial', 0)
-            partial_ops = bp.get('partial_ops', [])
-            failed_ops = bp.get('failed_ops', [])
-
-            # Store for manual search
-            self._last_partial_ops = partial_ops
-            self._last_failed_ops = failed_ops
-
-            try:
-                del self.batch_progress
-            except AttributeError:
-                pass
-            
-            # Determine message and options based on results
-            sub_word = _("subtitle") if downloaded == 1 else _("subtitles")
-            vid_word = _("video") if success == 1 else _("videos")
-            
-            if downloaded == 0:
-                heading = _("No Subtitles Found")
-                body = _("Could not find any subtitles automatically.\nTry manual search?")
-                show_manual = True
-            elif partial > 0 or failed_ops:
-                # Some languages missing
-                heading = _("Partial Success")
-                
-                # Build detailed message
+        # The new subtitles need operations of their own, so the plan is rebuilt;
+        # after a manual search, only once that dialog closes.
+        def on_response(_dialog, response):
+            if response == "manual":
                 if partial_ops:
-                    missing_langs = set()
-                    for item in partial_ops:
-                        missing_langs.update(item['missing'])
-                    missing_str = ", ".join(sorted(missing_langs))
-                    body = _("Downloaded {} {}.\n\nMissing languages: {}\nTry manual search?").format(
-                        downloaded, sub_word, missing_str
-                    )
+                    target = partial_ops[0]["op"]
+                elif failed_ops:
+                    target = failed_ops[0]
                 else:
-                    total_word = _("video") if total == 1 else _("videos")
-                    body = _("Downloaded {} {} for {} of {} {}.\nTry manual search for missing?").format(
-                        downloaded, sub_word, success, total, total_word
-                    )
-                show_manual = True
-            else:
-                heading = _("Download Complete")
-                body = _("Downloaded {} {} for {} {} (all languages).").format(
-                    downloaded, sub_word, success, vid_word
-                )
-                show_manual = False
-            
-            # Show summary dialog
-            dialog = Adw.MessageDialog(
-                transient_for=self,
-                heading=heading,
-                body=body
-            )
-            
-            if show_manual:
-                dialog.add_response("manual", _("Manual Search"))
-                dialog.set_response_appearance("manual", Adw.ResponseAppearance.SUGGESTED)
+                    target = operations[0]
+                self._open_manual_subtitle_search(target, rescan=downloaded > 0)
+            elif downloaded:
+                self._rescan()
 
-            dialog.add_response("ok", _("OK"))
-            dialog.set_response_appearance("ok", Adw.ResponseAppearance.SUGGESTED)
-            
-            def on_response(dialog, response):
-                if response == "manual":
-                    # Open manual search for first item with missing languages
-                    if self._last_partial_ops:
-                        self._open_manual_subtitle_search(self._last_partial_ops[0]['op'])
-                    elif self._last_failed_ops:
-                        self._open_manual_subtitle_search(self._last_failed_ops[0])
-                    else:
-                        self._open_manual_subtitle_search()
-                # Rescan to pick up new subtitles; preserve original selection
-                # so non-media delete ops are not lost
-                if hasattr(self, "_batch_source_files") and self._batch_source_files:
-                    del self._batch_source_files
-                    if hasattr(self.operations_handler, "current_directory"):
-                        self._start_scan(self.operations_handler.current_directory)
-            
-            dialog.connect("response", on_response)
-            dialog.present()
+        dialog.connect("response", on_response)
+        dialog.present(self)
+        return GLib.SOURCE_REMOVE
 
-    def _on_batch_error(self, error_msg):
-        """Handle batch error"""
-        bp = getattr(self, 'batch_progress', None)
-        if bp:
-            if bp.get('pulse_id'):
-                try:
-                    GLib.source_remove(bp['pulse_id'])
-                except Exception:
-                    pass
-            try:
-                bp['window'].close()
-            except (KeyError, AttributeError):
-                pass
-            try:
-                del self.batch_progress
-            except AttributeError:
-                pass
-            
-        dialog = Adw.MessageDialog(
-            transient_for=self,
-            heading=_("Batch Error"),
-            body=_("An error occurred during batch download:\n{}").format(error_msg)
+    def _on_batch_error(self, progress, error_msg):
+        """Report a batch that stopped on an unexpected error."""
+        self._close_batch_progress(progress)
+        dialog = Adw.AlertDialog(
+            heading=_("Batch Error"), body=_("An error occurred during batch download:\n{}").format(error_msg)
         )
         dialog.add_response("ok", _("OK"))
-        dialog.present()
+        dialog.present(self)
+        return GLib.SOURCE_REMOVE
 
     def on_download_subtitles(self, operation):
         """
         Handle download subtitles request (single file).
         Redirects to batch handler for consistent UX.
-        
+
         Args:
             operation: RenameOperation instance
         """
         self.on_download_batch_subtitles([operation])
 
-    def _open_manual_subtitle_search(self, operation=None):
+    def _open_manual_subtitle_search(self, operation, rescan=False):
         """
-        Open manual subtitle search dialog.
+        Open the manual subtitle search for one video.
 
         Args:
-            operation: Optional RenameOperation to search for. If None, uses current selection.
+            operation: RenameOperation of the video
+            rescan: Rebuild the plan when the dialog closes even if it downloads nothing
         """
         from .subtitle_search_dialog import SubtitleSearchDialog
         from ...utils.helpers import parse_operation_for_search
-
-        # Get operation from current selection if not provided
-        if operation is None:
-            operation = self.preview_panel.current_operation
-
-        if operation is None:
-            self.logger.warning("No operation selected for manual subtitle search")
-            return
 
         # IMPORTANTE: a busca parte do ARQUIVO DE ORIGEM, não do destino.
         # Quando o match do TMDB erra (ex.: "Dr.STONE" identificado como
@@ -1339,113 +1255,38 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         # que existe justamente para corrigir o erro, vinha pré-preenchida com
         # ele e continuava procurando a série errada.
         parsed = parse_operation_for_search(operation)
+        # A download can end after the dialog closed; whichever comes last rescans.
+        downloaded = []
+        closed = []
+
+        def on_download(path):
+            downloaded.append(path)
+            self._on_manual_subtitle_downloaded(path)
+            if closed and not self._destroyed:
+                self._rescan()
+
+        def on_closed(_dialog):
+            closed.append(True)
+            if (rescan or downloaded) and not self._destroyed:
+                self._rescan()
 
         dialog = SubtitleSearchDialog(
-            parent=self,
             video_path=operation.source,
-            initial_query=parsed['title'],
-            is_episode=parsed['is_episode'],
-            season=parsed['season'],
-            episode=parsed['episode'],
-            year=parsed['year'],
-            on_download=lambda path: self._on_manual_subtitle_downloaded(path)
+            initial_query=parsed["title"],
+            is_episode=parsed["is_episode"],
+            season=parsed["season"],
+            episode=parsed["episode"],
+            year=parsed["year"],
+            on_download=on_download,
         )
-        dialog.present()
-    
+        dialog.connect("closed", on_closed)
+        dialog.present(self)
+
     def _on_manual_subtitle_downloaded(self, path):
         """Handle subtitle downloaded from manual search"""
         if path:
             self.logger.success(f"Subtitle downloaded: {path.name}")
-            toast = Adw.Toast(title=_("Subtitle downloaded: {}").format(path.name))
-            toast.set_timeout(3)
-            self.toast_overlay.add_toast(toast)
-
-
-    def _replan_video_ops(self, operations, video_source, metadata, renamer):
-        """
-        Re-planeja as operações de UM vídeo (e arquivos relacionados) com o
-        metadata escolhido, substituindo as operações antigas na lista in-place.
-
-        Returns:
-            Lista das novas operações (vazia se o vídeo não foi encontrado
-            ou o re-planejamento falhou).
-        """
-        import re
-
-        from ...utils.helpers import is_subtitle_file, is_video_file, normalize_spaces
-
-        video_stem_original = video_source.stem
-        video_normalized = normalize_spaces(video_stem_original)
-
-        # Find indices of all operations related to this video
-        related_indices = []
-        video_index = None
-
-        for i, op in enumerate(operations):
-            if op.source == video_source:
-                # This is the video itself
-                video_index = i
-                related_indices.append(i)
-            else:
-                # Check if this operation is related to the video
-                file_stem = op.source.stem
-
-                # For subtitles, remove language code before comparing
-                if is_subtitle_file(op.source):
-                    base_match = re.match(r'(.+?)\.([a-z]{2,3}\d?)(\.forced)?$', file_stem, re.IGNORECASE)
-                    if base_match:
-                        file_base = base_match.group(1)
-                    else:
-                        file_base = file_stem
-
-                    if normalize_spaces(file_base) == video_normalized or file_base == video_stem_original:
-                        related_indices.append(i)
-
-                # For NFO and image files, compare full stem
-                elif op.source.suffix.lower() in ['.nfo', '.jpg', '.png', '.jpeg']:
-                    if normalize_spaces(file_stem) == video_normalized or file_stem == video_stem_original:
-                        related_indices.append(i)
-
-                # Convention files in the same folder (backdrop.jpg, folder.jpg, etc.)
-                # that don't match video stem — they're handled by replan_for_video_with_metadata
-                if op.source.parent == video_source.parent and i not in related_indices:
-                    if not is_video_file(op.source) and not is_subtitle_file(op.source):
-                        related_indices.append(i)
-
-        if video_index is None:
-            self.logger.warning(f"Video operation not found in list: {video_source.name}")
-            return []
-
-        # Re-plan operations for this video with the new metadata
-        # This will respect ALL config settings (remove_foreign_subs, organize_folders, etc.)
-        new_operations = renamer.replan_for_video_with_metadata(
-            video_path=video_source,
-            metadata=metadata,
-            work_dir=getattr(self.operations_handler, "current_directory", None),
-        )
-
-        if not new_operations:
-            self.logger.warning(f"Failed to re-plan operations for {video_source.name}")
-            return []
-
-        # Remove old related operations (in reverse order to maintain indices)
-        for i in sorted(related_indices, reverse=True):
-            del operations[i]
-
-        # Insert new operations at the position where the video was
-        insert_position = min(related_indices)
-        for i, new_op in enumerate(new_operations):
-            operations.insert(insert_position + i, new_op)
-
-        # Log what was updated
-        self.logger.info(f"Replaced {len(related_indices)} old operations with {len(new_operations)} new operations")
-        for new_op in new_operations:
-            if new_op.operation_type == 'delete':
-                self.logger.info(f"  - DELETE: {new_op.source.name} ({new_op.reason})")
-            else:
-                self.logger.info(f"  - {new_op.operation_type.upper()}: {new_op.source.name} → {new_op.destination.name}")
-
-        return new_operations
+            self._show_toast(_("Subtitle downloaded: {}").format(path.name))
 
     def _find_same_series_videos(self, operations, video_source):
         """
@@ -1459,7 +1300,7 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
         from ...utils.helpers import is_video_file, normalize_spaces
 
         ref = detect_media_type(video_source)
-        ref_title = normalize_spaces(ref.title or '').lower()
+        ref_title = normalize_spaces(ref.title or "").lower()
         if not ref_title:
             return []
 
@@ -1473,76 +1314,97 @@ class JellyfixMainWindow(Adw.ApplicationWindow):
             mi = detect_media_type(src)
             if not mi.is_tvshow():
                 continue
-            if normalize_spaces(mi.title or '').lower() == ref_title:
+            if normalize_spaces(mi.title or "").lower() == ref_title:
                 siblings.append(src)
         return siblings
 
+    def _open_title_search(self, operation):
+        """Let the user pick the TMDB title for one operation's video by hand."""
+        from .search_dialog import SearchDialog
+        from ...utils.helpers import parse_operation_for_search
+
+        parsed = parse_operation_for_search(operation)
+        SearchDialog(
+            image_manager=self.operations_handler.image_manager,
+            query=parsed["title"],
+            is_movie=not parsed["is_episode"],
+            on_select=lambda metadata: self._on_metadata_changed(operation, metadata),
+        ).present(self)
+
     def _on_metadata_changed(self, operation, metadata):
         """
-        Handle metadata change from SearchDialog.
-        Re-plans all operations for the video using the new metadata, respecting all config settings.
-        Para séries, aplica o mesmo metadata a TODOS os episódios da série.
+        Replan the video with the title the user chose; a series' other episodes follow it.
 
         Args:
-            operation: RenameOperation to update
+            operation: RenameOperation of the video
             metadata: New Metadata selected by user
         """
-        from ...core.renamer import Renamer
-
         self.logger.info(f"Re-planning operations with new metadata: {metadata.title} ({metadata.year})")
-
-        # Get current operations list
         operations = self.operations_handler.operations
-        video_source = operation.source
+        videos = [operation.source]
+        if metadata.media_type == "tvshow":
+            videos += self._find_same_series_videos(operations, operation.source)
+        # Kept from now on, so a plan made while this one runs applies it too.
+        previous = {video: self._manual_metadata.get(video) for video in videos}
+        self._manual_metadata.update(dict.fromkeys(videos, metadata))
+        self.show_loading(_("Applying the chosen title…"), metadata.title)
+        self.operations_handler.correct_operations(
+            operations,
+            dict.fromkeys(videos, metadata),
+            complete_callback=lambda corrected, replanned: self._on_correction_planned(
+                operation.source, metadata, previous, corrected, replanned
+            ),
+            failed_callback=lambda: self._restore_manual_choices(previous, keep={}),
+        )
 
-        # Create a Renamer instance with the current metadata_fetcher (preserves cache)
-        renamer = Renamer(metadata_fetcher=self.operations_handler.metadata_fetcher)
+    def _restore_manual_choices(self, previous, keep):
+        """Put back each video's earlier manual choice, except for the videos in ``keep``."""
+        for video, earlier in previous.items():
+            if video in keep:
+                continue
+            if earlier is None:
+                self._manual_metadata.pop(video, None)
+            else:
+                self._manual_metadata[video] = earlier
 
-        new_operations = self._replan_video_ops(operations, video_source, metadata, renamer)
-        if not new_operations:
-            # Caso típico: usuário marcou como série um arquivo sem SxxExx no nome,
-            # então não há como montar o nome do episódio.
-            toast = Adw.Toast(
-                title=_("Could not apply \"{}\" to {}").format(metadata.title, video_source.name)
-            )
-            toast.set_timeout(4)
-            self.toast_overlay.add_toast(toast)
+    def _on_correction_planned(self, video_source, metadata, previous, operations, replanned):
+        """
+        Show the plan with the chosen title, or say why the title does not fit the video.
+
+        Args:
+            video_source: The video the user corrected
+            metadata: The Metadata the user chose
+            previous: Each corrected video's earlier manual choice, None for none
+            operations: The plan with the correction
+            replanned: Each video the correction could name, with its new operations
+        """
+        applied = replanned if video_source in replanned else {}
+        self._restore_manual_choices(previous, keep=applied)
+        self.hide_loading()
+        if not applied:
+            # Typically a file without SxxExx in its name chosen as a series.
+            self._show_toast(_('Could not apply "{}" to {}').format(metadata.title, video_source.name), timeout=4)
             return
 
-        # SÉRIE: propaga a escolha para os demais episódios da mesma série.
-        # Sem isso o usuário tinha que abrir o SearchDialog episódio por episódio.
-        episodes_updated = 0
-        if metadata.media_type == "tvshow":
-            for sibling in self._find_same_series_videos(operations, video_source):
-                if self._replan_video_ops(operations, sibling, metadata, renamer):
-                    episodes_updated += 1
-            if episodes_updated:
-                self.logger.info(
-                    f"Série: metadata aplicado também a {episodes_updated} outro(s) episódio(s)"
-                )
-
-        # Update the operations handler
         self.operations_handler.operations = operations
-
-        # Refresh the UI
         self.operations_list.set_operations(operations)
-
-        # Update preview with the first new operation (the video)
-        self.preview_panel.show_operation(new_operations[0])
-
-        # Baixa o poster diretamente do metadata escolhido pelo usuário.
-        # Não chamamos _try_fetch_poster aqui porque ele re-detecta o tipo
-        # e re-pesquisa pelo nome do arquivo original (ex: "Escape 2 Africa"),
-        # ignorando a escolha manual. O metadata já tem poster_path e tmdb_id.
+        self.preview_panel.show_operation(replanned[video_source][0])
+        # The chosen metadata has the poster; a search by the file name would ignore the choice.
         self._fetch_poster_from_metadata(metadata)
 
-        # Show success toast with count of operations
+        episodes_updated = len(replanned) - 1
         if episodes_updated:
-            title = _("Updated: {title} ({year}) - applied to {count} episodes").format(
-                title=metadata.title, year=metadata.year, count=episodes_updated + 1
-            )
+            count = episodes_updated + 1
+            title = ngettext(
+                "Updated: {title} ({year}) - applied to {count} episode",
+                "Updated: {title} ({year}) - applied to {count} episodes",
+                count,
+            ).format(title=metadata.title, year=metadata.year, count=count)
         else:
-            title = f"Updated: {metadata.title} ({metadata.year}) - {len(new_operations)} operations"
-        toast = Adw.Toast(title=title)
-        toast.set_timeout(3)
-        self.toast_overlay.add_toast(toast)
+            count = len(replanned[video_source])
+            title = ngettext(
+                "Updated: {title} ({year}) - {count} operation",
+                "Updated: {title} ({year}) - {count} operations",
+                count,
+            ).format(title=metadata.title, year=metadata.year, count=count)
+        self._show_toast(title)

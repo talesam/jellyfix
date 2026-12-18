@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # cli/display.py - Rich-based display formatting for CLI
 #
@@ -12,15 +11,15 @@ in the terminal using the Rich library for beautiful output.
 """
 
 from pathlib import Path
-from typing import List
 from rich.console import Console
 from rich.table import Table
 from rich.panel import Panel
 from rich.text import Text
+from rich.markup import escape
 from rich import box
 
 from ..core.scanner import ScanResult
-from ..core.renamer import Renamer, RenameOperation
+from ..core.renamer import Renamer
 from ..utils.i18n import _
 
 
@@ -28,13 +27,8 @@ from ..utils.i18n import _
 console = Console()
 
 
-def show_banner(version: str = "1.0.0"):
-    """
-    Display application banner.
-    
-    Args:
-        version: Application version
-    """
+def show_banner():
+    """Display application banner."""
     console.clear()
     banner = Text()
     banner.append("\n╔══════════════════════════════════════════════════════════╗\n", style="bold blue")
@@ -60,11 +54,7 @@ def show_scan_results(result: ScanResult):
     """
     console.clear()
     console.print("\n")
-    console.print(Panel.fit(
-        "📊 " + _("Scan Results"),
-        style="bold green",
-        border_style="green"
-    ))
+    console.print(Panel.fit("📊 " + _("Scan Results"), style="bold green", border_style="green"))
 
     # Main statistics table with tree-like structure
     stats_table = Table(show_header=True, header_style="bold cyan", box=box.ROUNDED)
@@ -100,7 +90,9 @@ def show_scan_results(result: ScanResult):
         actions_text = "[yellow]💡 " + _("Suggested actions:") + "[/yellow]\n\n"
 
         if result.variant_subtitles:
-            actions_text += f"• {len(result.variant_subtitles)} " + _("subtitle variants (.lang2, .lang3) can be processed") + "\n"
+            actions_text += (
+                f"• {len(result.variant_subtitles)} " + _("subtitle variants (.lang2, .lang3) can be processed") + "\n"
+            )
 
         if result.no_lang_subtitles:
             actions_text += f"• {len(result.no_lang_subtitles)} " + _("subtitles without language code") + "\n"
@@ -108,11 +100,7 @@ def show_scan_results(result: ScanResult):
         if result.foreign_subtitles:
             actions_text += f"• {len(result.foreign_subtitles)} " + _("foreign subtitles can be removed") + "\n"
 
-        console.print(Panel(
-            actions_text,
-            title=_("Suggestions"),
-            border_style="yellow"
-        ))
+        console.print(Panel(actions_text, title=_("Suggestions"), border_style="yellow"))
 
 
 def show_operation_preview(renamer: Renamer, limit: int = 50):
@@ -135,18 +123,16 @@ def show_operation_preview(renamer: Renamer, limit: int = 50):
 
     console.clear()
     console.print("\n")
-    console.print(Panel.fit(
-        "📋 " + _("Operation Preview ({} files)").format(total),
-        style="bold yellow",
-        border_style="yellow"
-    ))
+    console.print(
+        Panel.fit("📋 " + _("Operation Preview ({} files)").format(total), style="bold yellow", border_style="yellow")
+    )
 
     # ANSI color codes
-    GREEN = '\033[92m'
-    RED = '\033[91m'
-    DIM = '\033[2m'
-    BOLD = '\033[1m'
-    RESET = '\033[0m'
+    GREEN = "\033[92m"
+    RED = "\033[91m"
+    DIM = "\033[2m"
+    BOLD = "\033[1m"
+    RESET = "\033[0m"
 
     # Separate operations by type
     video_ops = []
@@ -172,43 +158,34 @@ def show_operation_preview(renamer: Renamer, limit: int = 50):
         # Find all subtitles that belong to this video
         related_subs = []
         for sub_op in subtitle_ops[:]:  # Iterate over a copy
-            sub_stem_base = sub_op.source.stem.split('.')[0]  # Get base name before .lang.srt
+            sub_stem_base = sub_op.source.stem.split(".")[0]  # Get base name before .lang.srt
             # Check if subtitle matches video (same base name or starts with video name)
-            if (sub_op.source.parent == video_parent and
-                (sub_stem_base == video_stem or
-                 sub_op.source.stem.startswith(video_stem + '.') or
-                 video_stem.startswith(sub_stem_base))):
+            if sub_op.source.parent == video_parent and (
+                sub_stem_base == video_stem
+                or sub_op.source.stem.startswith(video_stem + ".")
+                or video_stem.startswith(sub_stem_base)
+            ):
                 related_subs.append(sub_op)
                 subtitle_ops.remove(sub_op)
 
-        groups.append({
-            'video': video_op,
-            'subtitles': related_subs
-        })
+        groups.append({"video": video_op, "subtitles": related_subs})
 
     # Add orphan subtitles as standalone groups
     for sub_op in subtitle_ops:
-        groups.append({
-            'video': None,
-            'subtitles': [sub_op]
-        })
+        groups.append({"video": None, "subtitles": [sub_op]})
 
     # Add other operations (NFO, images, etc.)
     for other_op in other_ops:
-        groups.append({
-            'video': None,
-            'subtitles': [],
-            'other': other_op
-        })
+        groups.append({"video": None, "subtitles": [], "other": other_op})
 
     # Display grouped operations
     print()
     displayed = 0
 
     for i, group in enumerate(groups[:limit], 1):
-        video_op = group.get('video')
-        subtitles = group.get('subtitles', [])
-        other_op = group.get('other')
+        video_op = group.get("video")
+        subtitles = group.get("subtitles", [])
+        other_op = group.get("other")
 
         if video_op:
             # Video operation - color number by op type
@@ -222,7 +199,7 @@ def show_operation_preview(renamer: Renamer, limit: int = 50):
             # Related subtitles (indented)
             for sub_op in subtitles:
                 sub_icon = _get_operation_icon(sub_op.operation_type)
-                if sub_op.operation_type == 'delete':
+                if sub_op.operation_type == "delete":
                     print(f"      📄 {RED}🗑️  DELETE:{RESET} {RED}{sub_op.source.name}{RESET}")
                 else:
                     print(f"      📄 {sub_icon}")
@@ -234,7 +211,7 @@ def show_operation_preview(renamer: Renamer, limit: int = 50):
             # Other file operation (NFO, images, etc.)
             op_color = _get_operation_color(other_op.operation_type)
             op_type_icon = _get_operation_icon(other_op.operation_type)
-            if other_op.operation_type == 'delete':
+            if other_op.operation_type == "delete":
                 print(f"{BOLD}{op_color}{i}.{RESET} 📁 {RED}🗑️  DELETE:{RESET} {RED}{other_op.source.name}{RESET}")
             else:
                 print(f"{BOLD}{op_color}{i}.{RESET} 📁 {op_type_icon}")
@@ -247,7 +224,7 @@ def show_operation_preview(renamer: Renamer, limit: int = 50):
             for sub_op in subtitles:
                 sub_icon = _get_operation_icon(sub_op.operation_type)
                 sub_color = _get_operation_color(sub_op.operation_type)
-                if sub_op.operation_type == 'delete':
+                if sub_op.operation_type == "delete":
                     print(f"{BOLD}{sub_color}{i}.{RESET} 📄 {RED}🗑️  DELETE:{RESET} {RED}{sub_op.source.name}{RESET}")
                 else:
                     print(f"{BOLD}{sub_color}{i}.{RESET} 📄 {sub_icon}")
@@ -262,10 +239,10 @@ def show_operation_preview(renamer: Renamer, limit: int = 50):
         console.print("\n[dim]... " + _("and {} more groups").format(len(groups) - limit) + "[/dim]\n")
 
     # Group by operation type for summary
-    renames = [op for op in operations if op.operation_type == 'rename']
-    moves = [op for op in operations if op.operation_type == 'move']
-    move_renames = [op for op in operations if op.operation_type == 'move_rename']
-    deletes = [op for op in operations if op.operation_type == 'delete']
+    renames = [op for op in operations if op.operation_type == "rename"]
+    moves = [op for op in operations if op.operation_type == "move"]
+    move_renames = [op for op in operations if op.operation_type == "move_rename"]
+    deletes = [op for op in operations if op.operation_type == "delete"]
 
     # Summary table
     console.print("\n")
@@ -291,8 +268,8 @@ def _get_operation_icon(op_type: str) -> str:
     GREEN = "\033[92m"
     YELLOW = "\033[93m"
     BLUE = "\033[94m"
-    RED = '\033[91m'
-    RESET = '\033[0m'
+    RED = "\033[91m"
+    RESET = "\033[0m"
 
     icons = {
         "move_rename": f"{YELLOW}\U0001f4e6\u270f\ufe0f  MOVE+RENAME{RESET}",
@@ -323,63 +300,30 @@ def op_op_path(path: Path) -> str:
     return path_str
 
 
-def _show_operation_summary(operations: List[RenameOperation]):
-    """
-    Show summary of operations by type.
-    
-    Args:
-        operations: List of RenameOperation objects
-    """
-    # Count by type
-    counts = {}
-    for op in operations:
-        op_type = op.operation_type
-        counts[op_type] = counts.get(op_type, 0) + 1
-    
-    # Create summary
-    summary = Table(title=_("Summary"), box=box.ROUNDED, show_header=False)
-    summary.add_column("Type", style="cyan")
-    summary.add_column("Count", justify="right", style="yellow")
-    
-    type_names = {
-        'move_rename': '📦✏️  ' + _('Move + Rename'),
-        'move': '📦 ' + _('Move'),
-        'rename': '✏️  ' + _('Rename'),
-        'delete': '🗑️  ' + _('Delete')
-    }
-    
-    for op_type, count in sorted(counts.items()):
-        name = type_names.get(op_type, op_type)
-        summary.add_row(name, str(count))
-    
-    console.print("\n")
-    console.print(summary)
-
-
 def show_execution_results(stats: dict):
     """
     Display execution results.
-    
+
     Args:
         stats: Dictionary with execution statistics
     """
     table = Table(title=_("✅ Execution Results"), box=box.ROUNDED)
     table.add_column(_("Action"), style="cyan")
     table.add_column(_("Count"), justify="right", style="green")
-    
-    if stats.get('renamed', 0) > 0:
-        table.add_row(_("Renamed"), str(stats['renamed']))
-    if stats.get('moved', 0) > 0:
-        table.add_row(_("Moved"), str(stats['moved']))
-    if stats.get('deleted', 0) > 0:
-        table.add_row(_("Deleted"), str(stats['deleted']))
-    if stats.get('cleaned', 0) > 0:
-        table.add_row(_("Cleaned folders"), str(stats['cleaned']))
-    if stats.get('failed', 0) > 0:
-        table.add_row("[red]" + _("Failed") + "[/red]", "[red]" + str(stats['failed']) + "[/red]")
-    if stats.get('skipped', 0) > 0:
-        table.add_row("[yellow]" + _("Skipped") + "[/yellow]", "[yellow]" + str(stats['skipped']) + "[/yellow]")
-    
+
+    if stats.get("renamed", 0) > 0:
+        table.add_row(_("Renamed"), str(stats["renamed"]))
+    if stats.get("moved", 0) > 0:
+        table.add_row(_("Moved"), str(stats["moved"]))
+    if stats.get("deleted", 0) > 0:
+        table.add_row(_("Deleted"), str(stats["deleted"]))
+    if stats.get("cleaned", 0) > 0:
+        table.add_row(_("Cleaned folders"), str(stats["cleaned"]))
+    if stats.get("failed", 0) > 0:
+        table.add_row("[red]" + _("Failed") + "[/red]", "[red]" + str(stats["failed"]) + "[/red]")
+    if stats.get("skipped", 0) > 0:
+        table.add_row("[yellow]" + _("Skipped") + "[/yellow]", "[yellow]" + str(stats["skipped"]) + "[/yellow]")
+
     console.print("\n")
     console.print(table)
 
@@ -387,38 +331,38 @@ def show_execution_results(stats: dict):
 def show_error(message: str):
     """
     Display error message.
-    
+
     Args:
         message: Error message
     """
-    console.print(f"\n[bold red]❌ {message}[/bold red]\n")
+    console.print(f"\n[bold red]❌ {escape(message)}[/bold red]\n")
 
 
 def show_warning(message: str):
     """
     Display warning message.
-    
+
     Args:
         message: Warning message
     """
-    console.print(f"\n[bold yellow]⚠️  {message}[/bold yellow]\n")
+    console.print(f"\n[bold yellow]⚠️  {escape(message)}[/bold yellow]\n")
 
 
 def show_success(message: str):
     """
     Display success message.
-    
+
     Args:
         message: Success message
     """
-    console.print(f"\n[bold green]✅ {message}[/bold green]\n")
+    console.print(f"\n[bold green]✅ {escape(message)}[/bold green]\n")
 
 
 def show_info(message: str):
     """
     Display info message.
-    
+
     Args:
         message: Info message
     """
-    console.print(f"\n[bold cyan]ℹ️  {message}[/bold cyan]\n")
+    console.print(f"\n[bold cyan]ℹ️  {escape(message)}[/bold cyan]\n")

@@ -120,7 +120,7 @@ statuspage {
 /* Badge styling for quality tags */
 .badge {
     background-color: alpha(@accent_bg_color, 0.2);
-    color: @accent_fg_color;
+    color: @accent_color;
     border-radius: 6px;
     padding: 4px 12px;
     font-weight: bold;
@@ -152,22 +152,11 @@ statuspage {
 
 .badge.accent {
     background-color: alpha(@accent_bg_color, 0.3);
-    color: @accent_fg_color;
+    color: @accent_color;
     border-radius: 4px;
     padding: 2px 6px;
     font-size: 0.75em;
     font-weight: bold;
-}
-
-/* Subtitle language heading */
-.subtitle-lang-heading {
-    font-weight: 600;
-    font-size: 1em;
-}
-
-/* Subtitle result row */
-.subtitle-result-row:selected {
-    background-color: alpha(@accent_bg_color, 0.15);
 }
 
 /* Caption text */
@@ -243,23 +232,33 @@ statuspage {
 }
 
 /* ===== Operation rows hierarchy ===== */
-row.video-row {
+listview.operations {
+    background: none;
+}
+
+listview.operations > row {
+    padding: 0;
+}
+
+.operation-row {
+    padding: 8px 12px;
+}
+
+.operation-row.video-row {
     font-weight: 500;
 }
 
-row.subtitle-row {
+.operation-row.subtitle-row {
     background-color: alpha(@view_bg_color, 0.4);
 }
 
-/* Linha clicada na lista de operações — destaque persistente até o próximo
-   clique. Adw.ActionRow não mantém estado "selecionado" por padrão. */
-row.row-selected {
-    background-color: alpha(@accent_bg_color, 0.25);
-    border-left: 3px solid @accent_bg_color;
+/* A subtitle listed right under its video. */
+.operation-row.follows-video {
+    padding-left: 36px;
 }
 
-row.row-selected:hover {
-    background-color: alpha(@accent_bg_color, 0.35);
+listview.operations > row:selected > .operation-row {
+    box-shadow: inset 3px 0 @accent_bg_color;
 }
 
 /* ===== Preview action buttons row ===== */
@@ -310,6 +309,16 @@ row.row-selected:hover {
     padding: 2px 8px;
     font-size: 0.8em;
     font-weight: 700;
+}
+
+listview.sim-list {
+    background: none;
+    padding: 6px 12px 12px;
+}
+
+listview.sim-list > row {
+    padding: 3px 0;
+    background: none;
 }
 
 .sim-row {

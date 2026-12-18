@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # cli/app.py - CLI application orchestrator
 #
@@ -19,7 +18,7 @@ from ..utils.i18n import _
 def run_cli():
     """
     Main CLI entry point.
-    
+
     Determines the mode (interactive vs non-interactive) based on
     configuration and runs the appropriate CLI handler.
     """
@@ -28,19 +27,17 @@ def run_cli():
 
     # Setup logger
     logger_instance = Logger(
-        log_file=config.log_file if hasattr(config, 'log_file') else None,
-        verbose=config.verbose,
-        quiet=config.quiet
+        log_file=config.log_file if hasattr(config, "log_file") else None, verbose=config.verbose, quiet=config.quiet
     )
     set_logger(logger_instance)
     logger = get_logger()
-    
+
     try:
         # Determine mode based on config
         if config.interactive:
             # Interactive mode with menus
             from .interactive import InteractiveCLI
-            
+
             cli = InteractiveCLI(config)
             if config.workdir_explicit:
                 # --workdir provided: go directly to processing
@@ -50,7 +47,7 @@ def run_cli():
                 return cli.run_direct() or 0
             else:
                 # No workdir: show main menu
-                cli.run()
+                return cli.run()
         else:
             # Non-interactive scriptable mode
             from .non_interactive import NonInteractiveCLI
@@ -58,16 +55,16 @@ def run_cli():
             cli = NonInteractiveCLI(config)
             return cli.run() or 0
 
-
     except KeyboardInterrupt:
         logger.info("\n" + _("Operation cancelled by user"))
         return 1
-        
-    except Exception as e:
+
+    except Exception as e:  # noqa: BLE001 - top level: report any failure without a traceback
         logger.error(_("Unexpected error: %s") % str(e))
         if config.verbose:
             import traceback
+
             traceback.print_exc()
         return 1
-    
+
     return 0

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # gui/widgets/operations_list.py - Operations list view
 #
@@ -16,97 +15,171 @@ Shows:
 """
 
 import gi
-gi.require_version('Gtk', '4.0')
-gi.require_version('Adw', '1')
 
-from gi.repository import Gtk, Adw, GLib
-from typing import Optional, Callable, List
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+
+from bisect import bisect_left
+from gettext import ngettext
+from types import SimpleNamespace
+from typing import Optional
+from collections.abc import Callable
+
+from gi.repository import Adw, Gio, GObject, Gtk, Pango
 
 from ...utils.i18n import _
 from ...utils.config import get_config
 from ...core.renamer import RenameOperation
+from ...utils.helpers import is_image_file, is_subtitle_file, is_video_file
 
 
-def _markup_escape(value) -> str:
-    return GLib.markup_escape_text(str(value))
+class OperationItem(GObject.Object):
+    """One planned operation in the list model."""
 
+    # A subtitle shown right under its video is indented.
+    indented = GObject.Property(type=bool, default=False)
 
-class OperationRow(Adw.ActionRow):
-    """Single operation row"""
-
-    def __init__(self, operation: RenameOperation, index: int, is_subtitle: bool = False):
-        """
-        Initialize operation row.
-
-        Args:
-            operation: RenameOperation instance
-            index: Operation index
-            is_subtitle: Whether this is a subtitle (for indentation)
-        """
+    def __init__(self, operation: RenameOperation, video: Optional["OperationItem"] = None):
         super().__init__()
-
         self.operation = operation
-        self.index = index
+        # The video this subtitle is grouped under, if any.
+        self.video = video
+        self.indented = video is not None
+        self.search_key = f"{operation.source.name}\n{operation.destination.name}".lower()
 
-        # Set title to source filename
-        self.set_title(_markup_escape(operation.source.name))
 
-        # Set subtitle to destination
+def _grouped(operations: list[RenameOperation]) -> list[OperationItem]:
+    """Each video followed by the subtitles named after it, then the other subtitles, then the rest."""
+    videos = [op for op in operations if is_video_file(op.source)]
+    subtitles = [op for op in operations if is_subtitle_file(op.source)]
+    others = [op for op in operations if not is_video_file(op.source) and not is_subtitle_file(op.source)]
+
+    # Subtitles by stem, sorted, so the ones starting with a video's stem form one range.
+    by_stem = sorted(range(len(subtitles)), key=lambda index: subtitles[index].source.stem)
+    stems = [subtitles[index].source.stem for index in by_stem]
+    claimed = set()
+    items = []
+    for video in videos:
+        video_item = OperationItem(video)
+        items.append(video_item)
+        stem = video.source.stem
+        matches = []
+        position = bisect_left(stems, stem)
+        while position < len(stems) and stems[position].startswith(stem):
+            if by_stem[position] not in claimed:
+                matches.append(by_stem[position])
+            position += 1
+        claimed.update(matches)
+        items.extend(OperationItem(subtitles[index], video_item) for index in sorted(matches))
+    items.extend(OperationItem(sub) for index, sub in enumerate(subtitles) if index not in claimed)
+    items.extend(OperationItem(other) for other in others)
+    return items
+
+
+def _mark_indented(visible) -> None:
+    """Indent a subtitle only where the row shown above it is its video."""
+    previous = None
+    for item in visible:
+        indented = item.video is not None and item.video is previous
+        if item.indented != indented:
+            item.indented = indented
+        previous = item
+
+
+def _matches(item: OperationItem, shown) -> bool:
+    if shown.kinds and item.operation.operation_type not in shown.kinds:
+        return False
+    return not shown.search or shown.search in item.search_key
+
+
+def _setup_row(_factory, list_item):
+    row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+    row.add_css_class("operation-row")
+    row.icon = Gtk.Image()
+    row.append(row.icon)
+    texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True, valign=Gtk.Align.CENTER)
+    row.title = Gtk.Label(xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR)
+    texts.append(row.title)
+    row.subtitle = Gtk.Label(xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR)
+    row.subtitle.add_css_class("dim-label")
+    row.subtitle.add_css_class("caption")
+    texts.append(row.subtitle)
+    row.append(texts)
+    list_item.set_child(row)
+
+
+def _on_indent_changed(item, _param, row):
+    if item.indented:
+        row.add_css_class("follows-video")
+    else:
+        row.remove_css_class("follows-video")
+
+
+def _unbind_row(_factory, list_item):
+    list_item.get_item().disconnect(list_item.get_child().indent_handler)
+
+
+def _bind_row(_factory, list_item):
+    item = list_item.get_item()
+    operation = item.operation
+    row = list_item.get_child()
+
+    if operation.operation_type == "delete":
+        subtitle = _("Will be deleted")
+    else:
         dest_name = operation.destination.name
         if operation.source.parent != operation.destination.parent:
-            # Different folder, show relative path
             dest_name = f"{operation.destination.parent.name}/{dest_name}"
+        subtitle = f"→ {dest_name}"
 
-        self.set_subtitle(f"→ {_markup_escape(dest_name)}")
+    classes = ["operation-row"]
+    if is_video_file(operation.source):
+        icon_name = "video-x-generic-symbolic"
+        classes.append("video-row")
+    elif is_subtitle_file(operation.source):
+        icon_name = "text-x-generic-symbolic"
+        classes.append("subtitle-row")
+    elif is_image_file(operation.source):
+        icon_name = "image-x-generic-symbolic"
+    elif operation.operation_type == "delete":
+        icon_name = "user-trash-symbolic"
+    elif operation.operation_type in ("move", "move_rename"):
+        icon_name = "folder-symbolic"
+    else:
+        icon_name = "document-edit-symbolic"
+    if operation.operation_type == "delete":
+        classes.append("error")
+    elif operation.will_overwrite:
+        classes.append("warning")
+    if item.indented:
+        classes.append("follows-video")
 
-        # Determine file type and icon based on extension
-        ext = operation.source.suffix.lower()
-        
-        # Video extensions
-        video_exts = {'.mp4', '.mkv', '.avi', '.mov', '.wmv', '.flv', '.webm', '.m4v', '.ts', '.mpg', '.mpeg'}
-        # Subtitle extensions
-        subtitle_exts = {'.srt', '.sub', '.ass', '.ssa', '.vtt'}
-        # Image extensions
-        image_exts = {'.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp'}
-        
-        if ext in video_exts:
-            icon_name = 'video-x-generic-symbolic'
-            self.add_css_class('video-row')
-        elif ext in subtitle_exts:
-            icon_name = 'text-x-generic-symbolic'
-            self.add_css_class('subtitle-row')
-        elif ext in image_exts:
-            icon_name = 'image-x-generic-symbolic'
-        elif operation.operation_type == 'delete':
-            icon_name = 'user-trash-symbolic'
-        elif operation.operation_type == 'move' or operation.operation_type == 'move_rename':
-            icon_name = 'folder-symbolic'
-        else:
-            icon_name = 'document-edit-symbolic'
+    row.set_css_classes(classes)
+    row.indent_handler = item.connect("notify::indented", _on_indent_changed, row)
+    row.icon.set_from_icon_name(icon_name)
+    row.title.set_label(operation.source.name)
+    row.subtitle.set_label(subtitle)
+    list_item.set_accessible_label(f"{operation.source.name}, {subtitle}")
 
-        prefix_icon = Gtk.Image.new_from_icon_name(icon_name)
-        self.add_prefix(prefix_icon)
 
-        # Add visual styling for operation type
-        if operation.operation_type == 'delete':
-            self.add_css_class('error')
-        elif operation.will_overwrite:
-            self.add_css_class('warning')
-        
-        # Indent subtitles slightly
-        if is_subtitle:
-            self.set_margin_start(24)
-
-        # Make row activatable
-        self.set_activatable(True)
+# Rename and move each include the operations that do both.
+_FILTER_KINDS = {
+    "all": (),
+    "rename": ("rename", "move_rename"),
+    "move": ("move", "move_rename"),
+    "delete": ("delete",),
+}
 
 
 class OperationsListView(Gtk.Box):
     """Operations list view widget"""
 
-    def __init__(self, on_operation_selected: Optional[Callable] = None,
-                 on_apply_clicked: Optional[Callable] = None,
-                 on_download_subs_clicked: Optional[Callable] = None):
+    def __init__(
+        self,
+        on_operation_selected: Callable | None = None,
+        on_apply_clicked: Callable | None = None,
+        on_download_subs_clicked: Callable | None = None,
+    ):
         """
         Initialize operations list.
 
@@ -120,16 +193,9 @@ class OperationsListView(Gtk.Box):
         self.on_operation_selected = on_operation_selected
         self.on_apply_clicked = on_apply_clicked
         self.on_download_subs_clicked = on_download_subs_clicked
-        self.operations: List[RenameOperation] = []
-        self.filtered_operations: List[RenameOperation] = []
-        self.current_filter = "all"  # all, rename, move, delete
-        self.search_text = ""
-        # Tracks (row, handler_id) so we can disconnect on every rebuild.
-        self._row_handlers: List = []
-        # Linha atualmente selecionada — recebe a classe CSS .row-selected
-        # para feedback visual ao usuário (Adw.ActionRow não mantém estado
-        # selecionado nativamente em PreferencesGroup).
-        self._selected_row: Optional[OperationRow] = None
+        self.operations: list[RenameOperation] = []
+        # What the search and the type buttons let through; kinds is empty for All.
+        self._shown = SimpleNamespace(search="", kinds=())
 
         # Set expansion - CRITICAL for layout
         self.set_vexpand(True)
@@ -165,6 +231,7 @@ class OperationsListView(Gtk.Box):
         # Search entry
         self.search_entry = Gtk.SearchEntry()
         self.search_entry.set_placeholder_text(_("Search..."))
+        self.search_entry.update_property([Gtk.AccessibleProperty.LABEL], [_("Search operations")])
         self.search_entry.connect("search-changed", self._on_search_changed)
         toolbar.append(self.search_entry)
 
@@ -222,32 +289,41 @@ class OperationsListView(Gtk.Box):
 
         self.append(toolbar)
 
-        # Scrolled window
-        scrolled = Gtk.ScrolledWindow()
-        scrolled.set_vexpand(True)
-        scrolled.set_hexpand(True)
-        scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        # A list view builds rows only for what is on screen, so a plan of
+        # thousands of operations loads and filters without delay.
+        self._store = Gio.ListStore(item_type=OperationItem)
+        self._filter = Gtk.CustomFilter.new(_matches, self._shown)
+        self._visible = Gtk.FilterListModel(model=self._store, filter=self._filter)
+        self._selection = Gtk.SingleSelection(model=self._visible, autoselect=False, can_unselect=True)
+        self._selected_item = None
+        self._selection.connect("notify::selected", self._on_selection_changed)
 
-        # Operations list container
-        self.operations_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.operations_box.set_spacing(0)
+        factory = Gtk.SignalListItemFactory()
+        factory.connect("setup", _setup_row)
+        factory.connect("bind", _bind_row)
+        factory.connect("unbind", _unbind_row)
+        list_view = Gtk.ListView(model=self._selection, factory=factory, show_separators=True)
+        list_view.add_css_class("operations")
+        list_view.update_property([Gtk.AccessibleProperty.LABEL], [_("Operations")])
 
-        # Empty state
-        self.empty_state = Adw.StatusPage(
-            icon_name="document-properties-symbolic",
-            title=_("No Operations"),
-            description=_("Scan a directory to generate operations")
+        scrolled = Gtk.ScrolledWindow(vexpand=True, hexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        scrolled.add_css_class("card")
+        scrolled.set_overflow(Gtk.Overflow.HIDDEN)
+        scrolled.set_margin_start(12)
+        scrolled.set_margin_end(12)
+        scrolled.set_child(list_view)
+
+        self.list_stack = Gtk.Stack(vexpand=True)
+        self.list_stack.add_named(
+            Adw.StatusPage(
+                icon_name="document-properties-symbolic",
+                title=_("No Operations"),
+                description=_("Scan a directory to generate operations"),
+            ),
+            "empty",
         )
-        self.operations_box.append(self.empty_state)
-
-        # Operations group (hidden initially)
-        self.operations_group = Adw.PreferencesGroup()
-        self.operations_group.set_visible(False)
-
-        self.operations_box.append(self.operations_group)
-
-        scrolled.set_child(self.operations_box)
-        self.append(scrolled)
+        self.list_stack.add_named(scrolled, "list")
+        self.append(self.list_stack)
 
         # Status bar with apply button
         self.status_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
@@ -265,16 +341,12 @@ class OperationsListView(Gtk.Box):
         # Simulação (dry-run): deixa conferir o que será feito SEM tocar nos
         # arquivos. Fica ao lado do botão Aplicar, que é onde a dúvida aparece.
         self.dry_run_label = Gtk.Label(label=_("Simulation"))
-        self.dry_run_label.set_tooltip_text(
-            _("Preview every change without touching any file")
-        )
+        self.dry_run_label.set_tooltip_text(_("Preview every change without touching any file"))
         self.status_bar.append(self.dry_run_label)
 
         self.dry_run_switch = Gtk.Switch()
         self.dry_run_switch.set_valign(Gtk.Align.CENTER)
-        self.dry_run_switch.set_tooltip_text(
-            _("Preview every change without touching any file")
-        )
+        self.dry_run_switch.set_tooltip_text(_("Preview every change without touching any file"))
         self.dry_run_switch.set_active(bool(get_config().dry_run))
         self.dry_run_switch.connect("notify::active", self._on_dry_run_toggled)
         self.status_bar.append(self.dry_run_switch)
@@ -300,18 +372,18 @@ class OperationsListView(Gtk.Box):
         self._refresh_apply_button()
         try:
             from ...utils.config_manager import ConfigManager
-            ConfigManager().set('gui_dry_run', ativo)
-        except Exception as e:  # preferência é conveniência, nunca quebra o app
+
+            ConfigManager().set("gui_dry_run", ativo)
+        except OSError as e:  # preferência é conveniência, nunca quebra o app
             import logging
+
             logging.getLogger(__name__).debug("Não foi possível salvar gui_dry_run: %s", e)
 
     def _refresh_apply_button(self):
         """Deixa explícito no botão se vai simular ou aplicar de verdade."""
         dry = bool(get_config().dry_run)
         self.apply_content.set_label(_("Simulate") if dry else _("Apply"))
-        self.apply_content.set_icon_name(
-            "view-reveal-symbolic" if dry else "emblem-ok-symbolic"
-        )
+        self.apply_content.set_icon_name("view-reveal-symbolic" if dry else "emblem-ok-symbolic")
         if dry:
             self.apply_button.remove_css_class("suggested-action")
         else:
@@ -325,20 +397,11 @@ class OperationsListView(Gtk.Box):
     def _on_download_batch_clicked(self, button):
         """Handle download batch button click"""
         if self.on_download_subs_clicked and self.operations:
-            # Pass all operations, or maybe just filtered ones?
-            # User probably expects what they see to be processed, or all available.
-            # Let's pass filtered operations to be consistent with "what I see is what I get"
-            # BUT, we only want video operations.
-            video_exts = {'.mp4', '.mkv', '.avi', '.mov', '.wmv', '.flv', '.webm', '.m4v', '.ts', '.mpg', '.mpeg'}
-            
-            videos = [
-                op for op in self.filtered_operations 
-                if op.source.suffix.lower() in video_exts
-            ]
-            
+            # The videos the filters show, as the user sees them.
+            videos = [item.operation for item in self._visible if is_video_file(item.operation.source)]
             self.on_download_subs_clicked(videos)
 
-    def set_operations(self, operations: List[RenameOperation]):
+    def set_operations(self, operations: list[RenameOperation]):
         """
         Set operations to display.
 
@@ -346,187 +409,70 @@ class OperationsListView(Gtk.Box):
             operations: List of RenameOperation instances
         """
         self.operations = operations
-        self._apply_filters()
+        self._store.splice(0, self._store.get_n_items(), _grouped(operations))
+        self._update_status()
 
         # Enable/disable apply button
         self.apply_button.set_sensitive(len(operations) > 0)
-        
+
         # Enable/disable download button
         self.download_subs_btn.set_sensitive(len(operations) > 0)
 
-    def _apply_filters(self):
-        """Apply current filters and search to operations"""
-        # Start with all operations
-        filtered = self.operations
-
-        # Apply type filter
-        if self.current_filter != "all":
-            if self.current_filter == "rename":
-                # Rename e move_rename contêm renomeação
-                filtered = [op for op in filtered if op.operation_type in ('rename', 'move_rename')]
-            elif self.current_filter == "move":
-                # Move e move_rename contêm movimentação
-                filtered = [op for op in filtered if op.operation_type in ('move', 'move_rename')]
-            else:
-                filtered = [op for op in filtered if op.operation_type == self.current_filter]
-
-        # Apply search filter
-        if self.search_text:
-            search_lower = self.search_text.lower()
-            filtered = [
-                op for op in filtered
-                if search_lower in op.source.name.lower()
-                or search_lower in op.destination.name.lower()
-            ]
-
-        self.filtered_operations = filtered
-        self._update_display()
-
-    def _update_display(self):
-        """Update the display with filtered operations, grouped by video"""
-        operations = self.filtered_operations
-
-        # Disconnect handlers from previous rows before the old group is dropped,
-        # so we don't leave stale connections holding references to `self`.
-        for row, handler_id in self._row_handlers:
-            try:
-                row.disconnect(handler_id)
-            except (TypeError, RuntimeError):
-                # Row already destroyed by GTK — handler is gone too.
-                pass
-        self._row_handlers = []
-        # As linhas antigas vão ser descartadas; esquece a seleção anterior.
-        self._selected_row = None
-
-        # Clear existing rows - rebuild the group instead of removing children
-        # Remove old group from operations_box
-        self.operations_box.remove(self.operations_group)
-
-        # Create new operations group
-        self.operations_group = Adw.PreferencesGroup()
-        self.operations_group.set_visible(False)
-
-        # Add new group to box
-        self.operations_box.append(self.operations_group)
-
-        if not operations:
-            # Show empty state
-            self.empty_state.set_visible(True)
-            self.operations_group.set_visible(False)
+    def _update_status(self):
+        """Show the list or its empty state, and count what the filters show by type."""
+        shown_ops = self._visible.get_n_items()
+        self.list_stack.set_visible_child_name("list" if shown_ops else "empty")
+        if not shown_ops:
             self.status_label.set_text("")
             return
 
-        # Hide empty state, show operations
-        self.empty_state.set_visible(False)
-        self.operations_group.set_visible(True)
-
-        # Separate videos from subtitles and other files
-        video_exts = {'.mp4', '.mkv', '.avi', '.mov', '.wmv', '.flv', '.webm', '.m4v', '.ts', '.mpg', '.mpeg'}
-        subtitle_exts = {'.srt', '.sub', '.ass', '.ssa', '.vtt'}
-        
-        videos = []
-        subtitles = []
-        others = []
-        
-        for op in operations:
-            ext = op.source.suffix.lower()
-            if ext in video_exts:
-                videos.append(op)
-            elif ext in subtitle_exts:
-                subtitles.append(op)
-            else:
-                others.append(op)
-        
-        # Group subtitles with their videos by matching base name
-        # Build a sorted list: video, then its subtitles, then next video, etc.
-        grouped_operations = []
-        used_subtitle_indices = set()  # Use indices since RenameOperation isn't hashable
-        
-        for video in videos:
-            grouped_operations.append((video, False))  # (operation, is_subtitle)
-            
-            # Find matching subtitles (same base name without extension)
-            video_stem = video.source.stem
-            for idx, sub in enumerate(subtitles):
-                if idx in used_subtitle_indices:
-                    continue
-                # Check if subtitle matches video (starts with video name)
-                sub_stem = sub.source.stem
-                # Remove language codes like .por, .eng from subtitle stem
-                base_sub = sub_stem
-                for lang in ['.por', '.eng', '.spa', '.fre', '.ger', '.ita', '.jpn', '.chi', '.kor']:
-                    if base_sub.lower().endswith(lang):
-                        base_sub = base_sub[:-4]
-                        break
-                
-                if base_sub == video_stem or sub_stem.startswith(video_stem):
-                    grouped_operations.append((sub, True))
-                    used_subtitle_indices.add(idx)
-        
-        # Add remaining subtitles (not matched to videos)
-        for idx, sub in enumerate(subtitles):
-            if idx not in used_subtitle_indices:
-                grouped_operations.append((sub, False))
-        
-        # Add other files at the end
-        for other in others:
-            grouped_operations.append((other, False))
-        
-        # Add operation rows in grouped order
-        for i, (operation, is_subtitle) in enumerate(grouped_operations):
-            row = OperationRow(operation, i, is_subtitle=is_subtitle)
-
-            # Connect activation signal and track it for future disconnect.
-            handler_id = row.connect("activated", self._on_row_activated)
-            self._row_handlers.append((row, handler_id))
-
-            self.operations_group.add(row)
-
-        # Update status
-        total_ops = len(self.operations)
-        shown_ops = len(operations)
-
-        rename_count = sum(1 for op in operations if op.operation_type == 'rename')
-        move_count = sum(1 for op in operations if op.operation_type == 'move')
-        delete_count = sum(1 for op in operations if op.operation_type == 'delete')
+        counts = {}
+        for item in self._visible:
+            operation_type = item.operation.operation_type
+            counts[operation_type] = counts.get(operation_type, 0) + 1
 
         status_parts = []
-        if rename_count:
-            status_parts.append(f"{rename_count} " + _("rename"))
-        if move_count:
-            status_parts.append(f"{move_count} " + _("move"))
-        if delete_count:
-            status_parts.append(f"{delete_count} " + _("delete"))
+        if counts.get("rename"):
+            status_parts.append(ngettext("%d rename", "%d renames", counts["rename"]) % counts["rename"])
+        if counts.get("move"):
+            status_parts.append(ngettext("%d move", "%d moves", counts["move"]) % counts["move"])
+        if counts.get("move_rename"):
+            status_parts.append(
+                ngettext("%d move and rename", "%d moves and renames", counts["move_rename"]) % counts["move_rename"]
+            )
+        if counts.get("delete"):
+            status_parts.append(ngettext("%d deletion", "%d deletions", counts["delete"]) % counts["delete"])
 
+        total_ops = len(self.operations)
         if shown_ops < total_ops:
-            status_text = _("Showing {} of {} operations").format(shown_ops, total_ops)
+            status_text = ngettext(
+                "Showing %(shown)d of %(total)d operation",
+                "Showing %(shown)d of %(total)d operations",
+                total_ops,
+            ) % {"shown": shown_ops, "total": total_ops}
         else:
-            status_text = _("Total: {} operations").format(total_ops)
+            status_text = ngettext("Total: %d operation", "Total: %d operations", total_ops) % total_ops
 
         if status_parts:
             status_text += f" ({', '.join(status_parts)})"
 
         self.status_label.set_text(status_text)
 
-    def _on_row_activated(self, row: OperationRow):
-        """
-        Handle row activation.
-
-        Args:
-            row: Activated row
-        """
-        # Remove o destaque da linha anterior antes de aplicar na nova.
-        if self._selected_row is not None and self._selected_row is not row:
-            try:
-                self._selected_row.remove_css_class("row-selected")
-            except (RuntimeError, TypeError):
-                # Linha antiga já foi destruída pelo GTK
-                pass
-        row.add_css_class("row-selected")
-        self._selected_row = row
-
+    def _on_selection_changed(self, selection, _param):
+        # Filtering moves the selected row and notifies again; the preview only follows a new item.
+        item = selection.get_selected_item()
+        if item is self._selected_item:
+            return
+        self._selected_item = item
+        if item is None:
+            return
         if self.on_operation_selected:
-            self.on_operation_selected(row.operation, row.index)
+            self.on_operation_selected(item.operation, selection.get_selected())
+
+    def _refilter(self, change):
+        self._filter.changed(change)
+        _mark_indented(self._visible)
+        self._update_status()
 
     def _on_search_changed(self, entry: Gtk.SearchEntry):
         """
@@ -535,8 +481,14 @@ class OperationsListView(Gtk.Box):
         Args:
             entry: Search entry widget
         """
-        self.search_text = entry.get_text()
-        self._apply_filters()
+        old, new = self._shown.search, entry.get_text().lower()
+        self._shown.search = new
+        if new.startswith(old):
+            self._refilter(Gtk.FilterChange.MORE_STRICT)
+        elif old.startswith(new):
+            self._refilter(Gtk.FilterChange.LESS_STRICT)
+        else:
+            self._refilter(Gtk.FilterChange.DIFFERENT)
 
     def _on_filter_changed(self, button: Gtk.ToggleButton, filter_type: str):
         """
@@ -547,9 +499,12 @@ class OperationsListView(Gtk.Box):
             filter_type: Filter type (all, rename, move, delete)
         """
         if button.get_active():
-            self.current_filter = filter_type
-            self._apply_filters()
+            self._shown.kinds = _FILTER_KINDS[filter_type]
+            self._refilter(Gtk.FilterChange.DIFFERENT)
 
     def clear(self):
-        """Clear all operations"""
+        """Clear all operations, the search and the type filter."""
+        self.search_entry.set_text("")
+        self._shown.search = ""
+        self.filter_all_btn.set_active(True)
         self.set_operations([])

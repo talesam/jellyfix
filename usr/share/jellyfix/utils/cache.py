@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # cache.py - Cache management with automatic expiration
 #
@@ -13,7 +12,7 @@ with automatic expiration after a configurable number of days.
 Usage:
     from utils.cache import CacheManager
 
-    cache = CacheManager()
+    cache = CacheManager(Path.home() / '.jellyfix' / 'cache' / 'images')
 
     # Save content
     path = cache.save("poster_12345", image_bytes, ext='jpg')
@@ -26,64 +25,83 @@ Usage:
 """
 
 from pathlib import Path
-from typing import Optional, Dict, Any
+from typing import Any
 import json
 import hashlib
 import logging
-from datetime import datetime, timedelta
+import threading
+from datetime import UTC, datetime, timedelta
+
+from .atomic_write import write_atomically
 
 _log = logging.getLogger(__name__)
 
 
-class CacheManager:
-    """Manages file caching with automatic expiration"""
+def _entry_time(entry: dict) -> datetime:
+    """When an index entry was saved; earlier versions wrote local time without its offset."""
+    return datetime.fromisoformat(entry["timestamp"]).astimezone()
 
-    def __init__(self, cache_dir: Optional[Path] = None, expiration_days: int = 30):
+
+class CacheManager:
+    """Manages file caching with automatic expiration.
+
+    Poster threads share one instance: every method that reads or changes
+    ``index`` holds ``_lock``.
+    """
+
+    def __init__(self, cache_dir: Path, expiration_days: int = 30):
         """
         Initialize cache manager.
 
         Args:
-            cache_dir: Directory for cache storage (default: ~/.jellyfix/cache)
+            cache_dir: Directory the manager owns whole: clear_all empties it
             expiration_days: Days until cached files expire (default: 30)
         """
-        self.cache_dir = cache_dir or Path.home() / '.jellyfix' / 'cache'
+        self.cache_dir = cache_dir
         self.cache_dir.mkdir(parents=True, exist_ok=True)
 
-        self.index_file = self.cache_dir / 'index.json'
+        self.index_file = self.cache_dir / "index.json"
         self.expiration_days = expiration_days
-        self.index: Dict[str, Dict[str, Any]] = {}
+        self.index: dict[str, dict[str, Any]] = {}
+        self._lock = threading.RLock()
 
         self._load_index()
         self._cleanup_expired()
 
     def _load_index(self):
-        """Load cache index from JSON file"""
-        if self.index_file.exists():
-            try:
-                with open(self.index_file, 'r', encoding='utf-8') as f:
-                    self.index = json.load(f)
-            except (json.JSONDecodeError, OSError) as e:
-                _log.warning("Cache index %s unreadable (%s) — starting fresh", self.index_file, e)
-                self.index = {}
-        else:
-            self.index = {}
+        """Load the index; one that cannot be read or parsed starts the cache fresh."""
+        try:
+            with open(self.index_file, encoding="utf-8") as f:
+                index = json.load(f)
+            if not isinstance(index, dict):
+                raise ValueError(f"top level is {type(index).__name__}, not an object")
+        except FileNotFoundError:
+            index = {}
+        except (ValueError, OSError) as e:
+            _log.warning("Cache index %s unreadable (%s) — starting fresh", self.index_file, e)
+            index = {}
+        self.index = {
+            key: entry
+            for key, entry in index.items()
+            if isinstance(entry, dict) and isinstance(entry.get("path"), str) and "timestamp" in entry
+        }
 
     def _save_index(self):
-        """Save cache index to JSON file"""
+        """Atomically replace the index file; the caller holds ``_lock``."""
+        content = json.dumps(self.index, indent=2, ensure_ascii=False).encode("utf-8")
         try:
-            with open(self.index_file, 'w', encoding='utf-8') as f:
-                json.dump(self.index, f, indent=2, ensure_ascii=False)
+            write_atomically(self.index_file, content)
         except OSError as e:
             _log.warning("Could not save cache index %s: %s", self.index_file, e)
 
     def _cleanup_expired(self):
         """Remove expired cache entries"""
         expired_keys = []
-        now = datetime.now()
+        now = datetime.now(UTC)
 
         for key, entry in self.index.items():
             try:
-                cached_time = datetime.fromisoformat(entry['timestamp'])
+                cached_time = _entry_time(entry)
                 if now - cached_time > timedelta(days=self.expiration_days):
                     expired_keys.append(key)
             except (KeyError, ValueError):
@@ -104,12 +122,11 @@ class CacheManager:
         Args:
             key: Cache key to remove
         """
-        if key in self.index:
-            file_path = Path(self.index[key]['path'])
-            file_path.unlink(missing_ok=True)
-            del self.index[key]
+        entry = self.index.pop(key, None)
+        if entry and entry.get("path"):
+            Path(entry["path"]).unlink(missing_ok=True)
 
-    def _generate_filename(self, key: str, ext: str = 'dat') -> str:
+    def _generate_filename(self, key: str, ext: str = "dat") -> str:
         """
         Generate a unique filename for a cache key.
 
@@ -120,10 +137,10 @@ class CacheManager:
         Returns:
             Filename (e.g., 'abc123def456.jpg')
         """
-        hash_digest = hashlib.md5(key.encode()).hexdigest()
+        hash_digest = hashlib.sha256(key.encode()).hexdigest()
         return f"{hash_digest}.{ext}"
 
-    def get(self, key: str) -> Optional[str]:
+    def get(self, key: str) -> str | None:
         """
         Get cached file path if exists and not expired.
 
@@ -133,34 +150,35 @@ class CacheManager:
         Returns:
             Path to cached file, or None if not found/expired
         """
-        if key not in self.index:
-            return None
+        with self._lock:
+            if key not in self.index:
+                return None
 
-        entry = self.index[key]
-        file_path = Path(entry['path'])
+            entry = self.index[key]
+            file_path = Path(entry["path"])
 
-        # Check if file exists
-        if not file_path.exists():
-            del self.index[key]
-            self._save_index()
-            return None
+            # Check if file exists
+            if not file_path.exists():
+                del self.index[key]
+                self._save_index()
+                return None
 
-        # Check expiration
-        try:
-            cached_time = datetime.fromisoformat(entry['timestamp'])
-            if datetime.now() - cached_time > timedelta(days=self.expiration_days):
+            # Check expiration
+            try:
+                cached_time = _entry_time(entry)
+                if datetime.now(UTC) - cached_time > timedelta(days=self.expiration_days):
+                    self._remove_entry(key)
+                    self._save_index()
+                    return None
+            except (KeyError, ValueError):
+                # Invalid timestamp, remove entry
                 self._remove_entry(key)
                 self._save_index()
                 return None
-        except (KeyError, ValueError):
-            # Invalid timestamp, remove entry
-            self._remove_entry(key)
-            self._save_index()
-            return None
 
-        return str(file_path)
+            return str(file_path)
 
-    def save(self, key: str, content: bytes, ext: str = 'dat') -> Path:
+    def save(self, key: str, content: bytes, ext: str = "dat") -> Path:
         """
         Save content to cache and return path.
 
@@ -172,90 +190,32 @@ class CacheManager:
         Returns:
             Path to cached file
         """
-        filename = self._generate_filename(key, ext)
-        file_path = self.cache_dir / filename
+        with self._lock:
+            filename = self._generate_filename(key, ext)
+            file_path = self.cache_dir / filename
 
-        # Write content to file
-        file_path.write_bytes(content)
+            write_atomically(file_path, content)
 
-        # Update index
-        self.index[key] = {
-            'path': str(file_path),
-            'timestamp': datetime.now().isoformat(),
-            'size': len(content),
-            'ext': ext
-        }
-        self._save_index()
+            # Update index
+            self.index[key] = {
+                "path": str(file_path),
+                "timestamp": datetime.now(UTC).isoformat(),
+                "size": len(content),
+                "ext": ext,
+            }
+            self._save_index()
 
-        return file_path
-
-    def exists(self, key: str) -> bool:
-        """
-        Check if a key exists in cache and is not expired.
-
-        Args:
-            key: Cache key
-
-        Returns:
-            True if key exists and is valid, False otherwise
-        """
-        return self.get(key) is not None
+            return file_path
 
     def clear_all(self):
-        """Clear entire cache (remove all files and index)"""
-        # Remove all cached files
-        for entry in self.index.values():
-            file_path = Path(entry['path'])
-            file_path.unlink(missing_ok=True)
-
-        # Clear index
-        self.index = {}
-        self._save_index()
-
-    def clear_expired(self):
-        """Clear only expired entries"""
-        self._cleanup_expired()
+        """Remove every file in the cache directory, indexed or not."""
+        with self._lock:
+            for file_path in self.cache_dir.iterdir():
+                if file_path.is_file():
+                    file_path.unlink(missing_ok=True)
+            self.index = {}
 
     def get_cache_size(self) -> int:
-        """
-        Get total size of cache in bytes.
-
-        Returns:
-            Total cache size in bytes
-        """
-        total_size = 0
-        for entry in self.index.values():
-            total_size += entry.get('size', 0)
-        return total_size
-
-    def get_cache_stats(self) -> Dict[str, Any]:
-        """
-        Get cache statistics.
-
-        Returns:
-            Dictionary with cache stats (total_files, total_size, oldest_entry)
-        """
-        if not self.index:
-            return {
-                'total_files': 0,
-                'total_size': 0,
-                'oldest_entry': None
-            }
-
-        total_size = self.get_cache_size()
-
-        # Find oldest entry
-        oldest_time = None
-        for entry in self.index.values():
-            try:
-                entry_time = datetime.fromisoformat(entry['timestamp'])
-                if oldest_time is None or entry_time < oldest_time:
-                    oldest_time = entry_time
-            except (KeyError, ValueError):
-                pass
-
-        return {
-            'total_files': len(self.index),
-            'total_size': total_size,
-            'oldest_entry': oldest_time.isoformat() if oldest_time else None
-        }
+        """Bytes on disk of every file clear_all removes."""
+        with self._lock:
+            return sum(file_path.stat().st_size for file_path in self.cache_dir.iterdir() if file_path.is_file())

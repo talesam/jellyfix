@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # gui/widgets/dashboard.py - Dashboard view with Welcome Screen
 #
@@ -14,12 +13,16 @@ Displays:
 """
 
 import gi
-gi.require_version('Gtk', '4.0')
-gi.require_version('Adw', '1')
 
-from gi.repository import Gtk, Adw, Gdk, GLib
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+
+from datetime import UTC, datetime
+from gettext import ngettext
 from pathlib import Path
-from datetime import datetime
+
+from gi.repository import Gtk, Adw, GLib
+
 from ...utils.i18n import _
 from ...utils.config_manager import ConfigManager
 
@@ -31,20 +34,20 @@ def _markup_escape(value) -> str:
 class DashboardView(Gtk.Box):
     """Dashboard view widget with Welcome Screen"""
 
-    def __init__(self, on_scan_clicked=None, on_process_clicked=None):
+    def __init__(self, on_add_library, on_open_paths):
         """
         Initialize dashboard.
 
         Args:
-            on_scan_clicked: Callback for scan action (receives directory path)
-            on_process_clicked: Callback for process action
+            on_add_library: Called with no argument to choose a folder
+            on_open_paths: Called with the list of Paths a recent library opens
         """
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
 
-        # Store callbacks
-        self.on_scan_clicked = on_scan_clicked
-        self.on_process_clicked = on_process_clicked
+        self.on_add_library = on_add_library
+        self.on_open_paths = on_open_paths
         self.config_manager = ConfigManager()
+        self.recent_group = None
 
         # Set expansion
         self.set_vexpand(True)
@@ -55,7 +58,6 @@ class DashboardView(Gtk.Box):
 
         # Build UI
         self._build_ui()
-        self._setup_drag_drop()
 
     def _build_ui(self):
         """Build dashboard UI with Welcome Screen"""
@@ -108,8 +110,12 @@ class DashboardView(Gtk.Box):
         # Drop text
         drop_label = Gtk.Label()
         drop_label.set_markup(
-            "<span size='large'>" + _("Drop a folder here") + "</span>\n" +
-            "<span size='small' alpha='60%'>" + _("or click the button below") + "</span>"
+            "<span size='large'>"
+            + _("Drop a folder here")
+            + "</span>\n"
+            + "<span size='small' alpha='60%'>"
+            + _("or click the button below")
+            + "</span>"
         )
         drop_label.set_justify(Gtk.Justification.CENTER)
         drop_content.append(drop_label)
@@ -134,9 +140,13 @@ class DashboardView(Gtk.Box):
         content.append(self.drop_zone)
 
         # Recent libraries section
+        self._content = content
         self._build_recent_libraries(content)
 
-        self.append(content)
+        # Scrolled, so the recent list never raises the window's minimum height.
+        scrolled = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
+        scrolled.set_child(content)
+        self.append(scrolled)
 
     def _build_recent_libraries(self, parent):
         """Build recent libraries section"""
@@ -146,23 +156,17 @@ class DashboardView(Gtk.Box):
             return
 
         # Recent libraries group
-        self.recent_group = Adw.PreferencesGroup(
-            title=_("Recent Libraries")
-        )
+        self.recent_group = Adw.PreferencesGroup(title=_("Recent Libraries"))
         self.recent_group.set_margin_top(16)
 
         for lib in recent_libs:
-            path = lib.get('path', '')
-            timestamp = lib.get('timestamp', '')
+            path = lib.get("path", "")
+            timestamp = lib.get("timestamp", "")
 
             # Format time ago
             time_text = self._format_time_ago(timestamp)
 
-            row = Adw.ActionRow(
-                title=_markup_escape(Path(path).name),
-                subtitle=_markup_escape(path),
-                activatable=True
-            )
+            row = Adw.ActionRow(title=_markup_escape(Path(path).name), subtitle=_markup_escape(path), activatable=True)
             row.add_prefix(Gtk.Image.new_from_icon_name("folder-symbolic"))
 
             # Time label
@@ -179,10 +183,7 @@ class DashboardView(Gtk.Box):
             self.recent_group.add(row)
 
         # Add clear button
-        clear_row = Adw.ActionRow(
-            title=_("Clear recent libraries"),
-            activatable=True
-        )
+        clear_row = Adw.ActionRow(title=_("Clear recent libraries"), activatable=True)
         clear_row.add_prefix(Gtk.Image.new_from_icon_name("user-trash-symbolic"))
         clear_row.add_css_class("destructive-action")
         clear_row.connect("activated", self._on_clear_recent_clicked)
@@ -198,135 +199,63 @@ class DashboardView(Gtk.Box):
     def _format_time_ago(self, timestamp_str: str) -> str:
         """Format timestamp as time ago string"""
         try:
-            timestamp = datetime.fromisoformat(timestamp_str)
-            now = datetime.now()
-            diff = now - timestamp
-
-            if diff.days > 7:
-                return f"{diff.days // 7} " + _("weeks ago")
-            elif diff.days > 0:
-                return f"{diff.days} " + _("days ago")
-            elif diff.seconds > 3600:
-                return f"{diff.seconds // 3600} " + _("hours ago")
-            else:
-                return _("Just now")
-        except Exception:
+            # A timestamp without an offset was written in local time.
+            diff = datetime.now(UTC) - datetime.fromisoformat(timestamp_str).astimezone(UTC)
+        except (TypeError, ValueError):
             return ""
 
-    def _setup_drag_drop(self):
-        """Setup drag and drop for folder"""
-        # Create drop target for multiple files
-        drop_target = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
-        drop_target.connect("drop", self._on_drop)
-        drop_target.connect("enter", self._on_drag_enter)
-        drop_target.connect("leave", self._on_drag_leave)
+        if diff.days >= 7:
+            weeks = diff.days // 7
+            return ngettext("%d week ago", "%d weeks ago", weeks) % weeks
+        if diff.days >= 1:
+            return ngettext("%d day ago", "%d days ago", diff.days) % diff.days
+        if diff.seconds >= 3600:
+            hours = diff.seconds // 3600
+            return ngettext("%d hour ago", "%d hours ago", hours) % hours
+        if diff.seconds >= 60:
+            minutes = diff.seconds // 60
+            return ngettext("%d minute ago", "%d minutes ago", minutes) % minutes
+        return _("Just now")
 
-        self.drop_zone.add_controller(drop_target)
-
-    def _on_drag_enter(self, drop_target, x, y):
-        """Handle drag enter"""
-        self.drop_zone.add_css_class("drop-active")
-        return Gdk.DragAction.COPY
-
-    def _on_drag_leave(self, drop_target):
-        """Handle drag leave"""
-        self.drop_zone.remove_css_class("drop-active")
-
-    def _on_drop(self, drop_target, value, x, y):
-        """Handle folder drop - supports multiple folders and files"""
-        self.drop_zone.remove_css_class("drop-active")
-
-        if isinstance(value, Gdk.FileList):
-            # Get all files from the list
-            files = list(value.get_files())
-            paths = []
-
-            # Collect all paths (both files and directories)
-            for file in files:
-                if file:
-                    path = Path(file.get_path())
-                    paths.append(path)
-
-            if not paths:
-                return False
-
-            if len(paths) == 1:
-                # Single item
-                path = paths[0]
-                if path.is_dir():
-                    # Single directory - scan it directly
-                    self._start_scan(path, selected_paths=[path])
-                else:
-                    # Single file - scan its parent directory but select only this file
-                    self._start_scan(path.parent, selected_paths=[path])
-                return True
-            else:
-                # Multiple items - find common parent directory
-                # Get parent of each path (if it's a file, already the parent; if dir, get parent)
-                parents = []
-                for path in paths:
-                    if path.is_dir():
-                        # For directories, we want the parent that contains them
-                        parents.append(path.parent)
-                    else:
-                        # For files, use their parent directory
-                        parents.append(path.parent)
-                
-                # Find most common parent
-                # Check if all parents are the same
-                if len(set(parents)) == 1:
-                    # All items are in the same directory - scan that directory
-                    self._start_scan(parents[0], selected_paths=paths)
-                else:
-                    # Items are in different directories
-                    # Find the common ancestor
-                    common_parent = parents[0]
-                    for parent in parents[1:]:
-                        # Find common ancestor
-                        while common_parent not in parent.parents and common_parent != parent:
-                            common_parent = common_parent.parent
-                            if common_parent == Path('/'):
-                                # Reached root, scan first item's parent
-                                self._start_scan(parents[0], selected_paths=paths)
-                                return True
-                    self._start_scan(common_parent, selected_paths=paths)
-                return True
-
-        return False
+    def highlight_drop_zone(self, active: bool):
+        """Show that a drag over the window will open what it carries."""
+        if active:
+            self.drop_zone.add_css_class("drop-active")
+        else:
+            self.drop_zone.remove_css_class("drop-active")
 
     def _on_add_library_clicked(self, button):
         """Handle add library button click"""
-        if self.on_scan_clicked:
-            self.on_scan_clicked(button)
+        self.on_add_library()
 
     def _on_recent_library_clicked(self, row):
         """Handle recent library click"""
         path = Path(row.library_path)
-        if path.exists() and path.is_dir():
-            self._start_scan(path)
+        if path.is_dir():
+            self.on_open_paths([path])
+            return
 
-    def _start_scan(self, directory: Path, selected_paths=None):
-        """Start scanning a directory"""
-        # Add to recent libraries
-        self.config_manager.add_recent_library(str(directory))
+        dialog = Adw.AlertDialog(
+            heading=_("Folder Not Found"),
+            body=_("“%s” no longer exists. Remove it from the recent libraries?") % path,
+        )
+        dialog.add_response("cancel", _("Cancel"))
+        dialog.add_response("remove", _("Remove from List"))
+        dialog.set_response_appearance("remove", Adw.ResponseAppearance.DESTRUCTIVE)
+        dialog.set_default_response("cancel")
+        dialog.set_close_response("cancel")
 
-        # Trigger scan callback - we need to simulate the scan flow
-        # The main_window will handle this through operations_handler
-        if self.on_scan_clicked:
-            # Create a fake event and pass directory info
-            self.selected_directory = directory
-            self.selected_paths = selected_paths
-            self.on_scan_clicked(self)
+        def on_response(_dialog, response):
+            if response == "remove":
+                self.config_manager.remove_recent_library(row.library_path)
+                self.refresh_recent_libraries()
+
+        dialog.connect("response", on_response)
+        dialog.present(self)
 
     def refresh_recent_libraries(self):
         """Refresh the recent libraries list"""
-        # Remove old recent group if exists
-        if hasattr(self, 'recent_group'):
-            parent = self.recent_group.get_parent()
-            if parent:
-                parent.remove(self.recent_group)
-
-        # Rebuild
-        content = self.get_first_child()
-        if content:
-            self._build_recent_libraries(content)
+        if self.recent_group is not None:
+            self._content.remove(self.recent_group)
+            self.recent_group = None
+        self._build_recent_libraries(self._content)

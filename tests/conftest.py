@@ -15,3 +15,9 @@ if str(_JELLYFIX_ROOT.parent) not in sys.path:
 def tmp_media(tmp_path: Path):
     """Create a temporary media directory with sample files."""
     return tmp_path
+
+
+@pytest.fixture(autouse=True)
+def private_subtitle_cache(monkeypatch, tmp_path):
+    """Keep subliminal's session cache and account marker out of the real home."""
+    monkeypatch.setattr("jellyfix.core.subtitle_manager._cache_dir", lambda: tmp_path / "cache")

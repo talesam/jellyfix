@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # gui/app.py - Main GTK4 application
 #
@@ -12,8 +11,9 @@ the application lifecycle.
 """
 
 import gi
-gi.require_version('Gtk', '4.0')
-gi.require_version('Adw', '1')
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
 
 from gi.repository import Gtk, Adw, Gio, Gdk
 from pathlib import Path
@@ -21,37 +21,31 @@ from ..utils.config import APP_VERSION
 from ..utils.logger import get_logger
 from ..utils.i18n import _
 from .windows.main_window import JellyfixMainWindow
-from .windows.preferences_window import PreferencesWindow
+from .windows.preferences_window import PreferencesDialog
 
 
 class JellyfixApplication(Adw.Application):
     """Main Jellyfix GTK4 application"""
-    
+
     def __init__(self):
         """Initialize application"""
-        super().__init__(
-            application_id='org.talesam.jellyfix',
-            flags=Gio.ApplicationFlags.HANDLES_OPEN
-        )
-        
+        super().__init__(application_id="org.talesam.jellyfix", flags=Gio.ApplicationFlags.HANDLES_OPEN)
+
         self.logger = get_logger()
         self.window = None
         self.initial_paths = []  # Paths passed via command line
-    
+
     def do_activate(self):
         """Activate application (create main window)"""
         # Create window if not exists
         if not self.window:
             self.window = JellyfixMainWindow(application=self)
-        
-        # If we have initial paths, load them
+
+        self.window.present()
         if self.initial_paths:
             self.window.load_paths(self.initial_paths)
             self.initial_paths = []
-        
-        # Present window
-        self.window.present()
-    
+
     def do_open(self, files, n_files, hint):
         """Handle files/folders passed as arguments"""
         # Store the paths
@@ -60,12 +54,12 @@ class JellyfixApplication(Adw.Application):
             path = gfile.get_path()
             if path:
                 self.initial_paths.append(path)
-        
+
         self.logger.info(f"Received {len(self.initial_paths)} path(s) to process")
-        
+
         # Activate the application (this will create window and load paths)
         self.do_activate()
-    
+
     def do_startup(self):
         """Startup application (setup actions, etc)"""
         Adw.Application.do_startup(self)
@@ -78,31 +72,19 @@ class JellyfixApplication(Adw.Application):
 
     def _load_css(self):
         """Load custom CSS styles"""
-        try:
-            # Get CSS file path
-            gui_dir = Path(__file__).parent
-            css_file = gui_dir / 'style.css'
+        css_file = Path(__file__).parent / "style.css"
+        if not css_file.exists():
+            self.logger.warning(f"CSS file not found: {css_file}")
+            return
 
-            if not css_file.exists():
-                self.logger.warning(f"CSS file not found: {css_file}")
-                return
+        # GTK reports CSS syntax errors through the provider's parsing-error signal, never by raising.
+        css_provider = Gtk.CssProvider()
+        css_provider.load_from_path(str(css_file))
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(), css_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+        self.logger.debug("CSS loaded successfully")
 
-            # Load CSS
-            css_provider = Gtk.CssProvider()
-            css_provider.load_from_path(str(css_file))
-
-            # Apply to display
-            Gtk.StyleContext.add_provider_for_display(
-                Gdk.Display.get_default(),
-                css_provider,
-                Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
-            )
-
-            self.logger.debug("CSS loaded successfully")
-
-        except Exception as e:
-            self.logger.error(f"Failed to load CSS: {e}")
-    
     def _setup_actions(self):
         """Setup application-level actions"""
         # Quit action
@@ -134,11 +116,10 @@ class JellyfixApplication(Adw.Application):
         self.set_accels_for_action("app.quit", ["<Control>q"])
         self.set_accels_for_action("app.preferences", ["<Control>comma"])
         self.set_accels_for_action("app.help", ["F1"])
-    
+
     def _on_about(self, action, param):
         """Show about dialog"""
-        about = Adw.AboutWindow(
-            transient_for=self.window,
+        about = Adw.AboutDialog(
             application_name=_("Jellyfix"),
             application_icon="jellyfix",
             developer_name="talesam",
@@ -148,34 +129,24 @@ class JellyfixApplication(Adw.Application):
             copyright="© 2024 talesam",
             license_type=Gtk.License.MIT_X11,
             developers=["talesam"],
-            translator_credits=_("translator-credits")
+            translator_credits=_("translator-credits"),
         )
-        about.present()
-    
+        about.present(self.window)
+
     def _on_preferences(self, action, param):
-        """Show preferences window"""
-        preferences = PreferencesWindow(self.window)
-        preferences.present()
+        """Show preferences dialog"""
+        assert self.window is not None, "the menu holding this action belongs to the window"
+        image_cache = self.window.operations_handler.image_manager.cache
+        PreferencesDialog(image_cache).present(self.window)
 
     def _on_configure_api(self, action, param):
         """Show API configuration dialog"""
         from .windows.api_config_dialog import APIConfigDialog
-        dialog = APIConfigDialog(self.window)
-        dialog.present()
+
+        APIConfigDialog().present(self.window)
 
     def _on_help(self, action, param):
         """Show help window"""
         from .windows.help_window import HelpWindow
-        help_window = HelpWindow(self.window)
-        help_window.present()
 
-
-def run_gui():
-    """
-    Run the GUI application.
-    
-    Returns:
-        Exit code
-    """
-    app = JellyfixApplication()
-    return app.run(None)
+        HelpWindow().present(self.window)

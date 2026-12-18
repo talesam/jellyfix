@@ -173,3 +173,12 @@ cython_debug/
 .pypirc
 
 PLANNING.md
+
+# Review and planning notes, kept in a git repository of their own
+/.agent/
+
+# makepkg output (pkgbuild/jellyfix is the clone its git source makes)
+/pkgbuild/jellyfix/
+/pkgbuild/src/
+/pkgbuild/pkg/
+*.pkg.tar.*
